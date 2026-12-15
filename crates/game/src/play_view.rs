@@ -530,6 +530,7 @@ type Capsule = (Vec3, Vec3, f32);
 /// lamps inside it could not be fitted with a shadow tile (issue 371).
 fn cast_shadows(
     (view, scene): (Option<Res<View>>, Option<Res<SceneContent>>),
+    residents: Query<(Entity, &SceneModel), With<crate::scene::MarketResident>>,
     globals: Query<(&GlobalTransform, &InheritedVisibility)>,
     nodes: Query<&GlobalTransform>,
     mut casters: ResMut<crate::shadows::Casters>,
@@ -543,7 +544,12 @@ fn cast_shadows(
         casters.sight = None;
         return;
     };
-    for (sim_id, root, model, body, doll, severed) in view.cast.shadow_bodies() {
+    // Use the same visibility, bounds and hardware skinning path for
+    // ambient residents. Their animated root follows the promenade.
+    let extras = residents
+        .iter()
+        .map(|(root, model)| (None, root, model.index, model.nodes.as_slice(), None, 0));
+    for (sim_id, root, model, body, doll, severed) in view.cast.shadow_bodies().chain(extras) {
         let Ok((placed, shown)) = globals.get(root) else {
             continue;
         };

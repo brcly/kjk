@@ -1346,7 +1346,7 @@ const V0_24_0_EFFECTS: [(&str, &str); 5] = [
     ("display.rt_reflections", "true"),
 ];
 
-const DEFAULTS: [(&str, &str); 92] = [
+const DEFAULTS: [(&str, &str); 93] = [
     ("mouse.sensitivity", "0.50"),
     ("pad.sensitivity", "0.50"),
     (ui::screens::options::ADS_SENSITIVITY, "1"),
@@ -1371,6 +1371,7 @@ const DEFAULTS: [(&str, &str); 92] = [
     (ui::screens::options::SHARPENING, "0.35"),
     ("display.frame_gen", "off"),
     ("display.preset", "custom"),
+    (ui::screens::graphics::REMASTERED, "true"),
     (GRAPHICS_REVISION, "1"),
     ("display.shadows", "high"),
     ("display.lighting", "classic"),
@@ -1597,7 +1598,9 @@ pub struct DuelOptions {
 /// as the options have it now. A joined player takes the host's instead
 /// (`net_join`).
 pub fn fix_session_collision() {
-    session::set_collision(Settings::read().collision());
+    let settings = Settings::read();
+    session::set_collision(settings.collision());
+    settings.note_remaster();
 }
 
 /// Each part of the mix and the setting of its slider.
@@ -1822,6 +1825,7 @@ fn page_keys(page: &str) -> &'static [&'static str] {
         ],
         "options_graphics_quality" => &[
             "display.preset",
+            ui::screens::graphics::REMASTERED,
             "display.lighting",
             "display.msaa",
             ui::screens::options::SHARPENING,
@@ -2695,11 +2699,18 @@ impl Settings {
     pub fn values_shown(&self) -> BTreeMap<String, String> {
         let mut shown = self.values.clone();
         shown.remove(UNDO_ON_START);
+        if std::env::var_os("KJK_MARKET").is_none() {
+            shown.remove(ui::screens::graphics::REMASTERED);
+        }
         if let Some(rules) = self.held_rules {
             shown.insert(SABER_RULES.into(), rules.name().into());
             shown.insert(SABER_RULES_HELD.into(), "true".into());
         }
         shown
+    }
+
+    fn note_remaster(&self) {
+        collision_odyssey::set_remastered(self.on(ui::screens::graphics::REMASTERED));
     }
 
     /// The player looks through its own eyes (`play_view::CameraMode`).
@@ -3622,6 +3633,7 @@ impl Plugin for SettingsPlugin {
         if windowed && let Some(reset) = crate::display::recover(&mut settings) {
             app.insert_resource(reset);
         }
+        settings.note_remaster();
         crate::scene::set_anisotropy(settings.anisotropy());
         crate::fp_hands::set_sights(settings.aim_sights());
         crate::fp_hands::set_pistol_grip(settings.pistol_grip());
@@ -3777,6 +3789,7 @@ pub(crate) fn apply(
         display.set_if_neq(settings.display());
         shadows.set_if_neq(settings.shadows());
         duel.set_if_neq(settings.duel());
+        settings.note_remaster();
         crate::lighting_bakes::note_picked(settings.lightmaps_picked(), scene.is_some());
         lighting.set_if_neq(settings.lighting());
         effects.set_if_neq(settings.effects());

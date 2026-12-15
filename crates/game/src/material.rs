@@ -210,6 +210,20 @@ pub const SOFT_PARTICLES_BIT: u32 = 64;
 pub const RT_DIRECT_BIT: u32 = 128;
 pub const RT_GI_BIT: u32 = 256;
 pub const RT_REFLECTIONS_BIT: u32 = 512;
+/// Local relighting of the optional Taris apartment and its portraits.
+pub const RADIANCE_BIT: u32 = 1024;
+/// Sunset lighting in the optional Upper City South market.
+pub const HORIZON_BIT: u32 = 2048;
+/// Neon reflections and stage lights in the remastered Upper City Cantina.
+pub const CANTINA_BIT: u32 = 4096;
+/// Lower City street lighting and damp deck reflections.
+pub const LOWER_CITY_BIT: u32 = 8192;
+/// Javyar's Cantina, including the card room and dance floor.
+pub const JAVYAR_BIT: u32 = 16384;
+/// The two Lower City apartment blocks share a corridor and floor level.
+pub const FLATS_BIT: u32 = 32768;
+pub const RESIDENCE_BIT: u32 = 65536;
+pub const NORTH_BIT: u32 = 131072;
 
 /// Whether Phase 4 PBR material response, normal mapping, and directional GI
 /// shading are enabled under Enhanced mode (`KJK_PBR=off` disables for A/B).
@@ -1045,6 +1059,8 @@ pub struct Fog {
 /// its opaque surfaces (a module's world, not a 3D view's stage).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AreaLight {
+    pub(crate) remastered: bool,
+    pub(crate) haven: bool,
     pub ambient: [f32; 3],
     pub fog: Option<Fog>,
     pub shadowed: bool,
@@ -1071,6 +1087,8 @@ impl AreaLight {
             fog: None,
             shadowed: false,
             probed: false,
+            remastered: false,
+            haven: false,
             dark_unlit: false,
             baked: false,
             fitted: false,

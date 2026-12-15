@@ -40,6 +40,7 @@ const LIGHTMAPPED: u32 = 2u;
 const BAKED: u32 = 4u;
 const LINEAR_LIGHTMAP: u32 = 8u;
 const VERTEX_LIT: u32 = 16u;
+const WETLAND: u32 = 32u;
 // A baked area's room lightmaps are stored at 1 / `BAKED_GAIN` of their
 // level, as in `odyssey.wesl`.
 const BAKED_GAIN: f32 = 2.0;
@@ -95,6 +96,11 @@ fn pushed(base: vec3<f32>, eye: vec3<f32>, sway: f32, seconds: f32) -> vec2<f32>
     let near2 = grass.shape.z;
     let wind = vec2<f32>(grass.wind.x, -grass.wind.y);
     let near = 1.0 - smoothstep(near2 * SWAY_EASE, near2, distance2);
+    if (u32(grass.shape.w) & WETLAND) != 0u {
+        let wave = sin(seconds*1.46 + base.x*.72 + base.z*.51);
+        let flutter = sin(seconds*3.15 + base.x*2.92-base.z*3.34);
+        return wind * sway * (.42 + .67*wave + .23*flutter) * near;
+    }
     let gust = 0.6 + 0.4 * sin(seconds * 1.7 + base.x * 0.3 + base.z * 0.3);
     return wind * sway * grass.shape.x * gust * near;
 }
@@ -171,6 +177,7 @@ fn vertex(vertex: Vertex) -> Varyings {
 
 /// Whether the main pass draws this texel at all (its alpha test).
 fn covered(in: Varyings) -> bool {
+    if (u32(grass.shape.w) & WETLAND) != 0u { return in.uv.x < 12.; }
     return textureSampleBias(art_texture, art_sampler, in.uv, view.mip_bias).a > ALPHA_TEST;
 }
 
@@ -237,12 +244,44 @@ fn hidden(vertex: Vertex) -> Varyings {
     return out;
 }
 
+// The strip carries pigment in the integer band, width across it, and
+// distance up the blade in v. Light catches the folded edges and midrib.
+fn leaf(uv: vec2<f32>, p: vec3<f32>) -> vec4<f32> {
+    let kind = floor(uv.x * .5);
+    let across = abs(uv.x - 2.*kind - .5)*2.;
+    let t = uv.y;
+    var pigment = vec3<f32>(.41,.48,.235);
+    if kind==1. { pigment=vec3<f32>(.26,.51,.405); }
+    if kind==2. { pigment=vec3<f32>(.66,.475,.244); }
+    if kind==3. { pigment=vec3<f32>(.265,.565,.458); }
+    if kind==4. { pigment=vec3<f32>(.54,.285,.335); }
+    if kind==5. { pigment=vec3<f32>(.855,.52,.195); }
+    if kind==6. {
+        let distance = length(vec2<f32>(across,2.*t-1.));
+        return vec4<f32>(.025,.021,.013,.67*(1.-smoothstep(.08,.96,distance)));
+    }
+    let sun = .96 + .17*sin(p.x*2.43 + p.z*3.56);
+    let vein = 1.-smoothstep(.012,.083,across);
+    let rim = smoothstep(.79,1.,across);
+    let ribs = .034*cos(54.*t-7.*across);
+    var body = pigment*(.81+.28*across+ribs) + vec3<f32>(.171,.168,.115)*(vein+.78*rim);
+    body *= sun*(.26+.95*smoothstep(0.,.76,t));
+    if kind==5. { body = pigment*(.74+.38*t+.09*cos(35.*t)); }
+    return vec4<f32>(body,1.);
+}
+
 @fragment
 fn fragment(in: Varyings) -> @location(0) vec4<f32> {
     // The view's mip bias, as on the scene's surfaces (`odyssey.wesl`); the
     // lightmap takes none.
-    let texel = textureSampleBias(art_texture, art_sampler, in.uv, view.mip_bias);
-    if texel.a <= ALPHA_TEST {
+    var texel: vec4<f32>;
+    if (u32(grass.shape.w) & WETLAND) != 0u {
+        texel = leaf(in.uv, in.world_position);
+    } else {
+        texel = textureSampleBias(art_texture, art_sampler, in.uv, view.mip_bias);
+    }
+    let footprint = (u32(grass.shape.w) & WETLAND) != 0u && in.uv.x>=12.;
+    if texel.a <= select(ALPHA_TEST,.017,footprint) {
         discard;
     }
 @if(OVERDRAW_DEBUG) {

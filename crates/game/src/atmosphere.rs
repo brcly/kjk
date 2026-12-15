@@ -280,6 +280,8 @@ fn spawn_atmosphere(
         fogged: false,
     };
     let unlit_area = AreaLight {
+        remastered: false,
+        haven: false,
         ambient: area.ambient,
         fog: None,
         shadowed: false,

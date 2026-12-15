@@ -323,6 +323,14 @@ const SOFT_PARTICLES_BIT: u32 = 64u;
 const RT_DIRECT_BIT: u32 = 128u;
 const RT_GI_BIT: u32 = 256u;
 const RT_REFLECTIONS_BIT: u32 = 512u;
+const RADIANCE_BIT: u32 = 1024u;
+const HORIZON_BIT: u32 = 2048u;
+const CANTINA_BIT: u32 = 4096u;
+const LOWER_CITY_BIT: u32 = 8192u;
+const JAVYAR_BIT: u32 = 16384u;
+const FLATS_BIT: u32 = 32768u;
+const RESIDENCE_BIT: u32 = 65536u;
+const NORTH_BIT: u32 = 131072u;
 const DDGI_NEAR_DIM_X: u32 = 16u;
 const DDGI_NEAR_DIM_Y: u32 = 8u;
 const DDGI_NEAR_DIM_Z: u32 = 16u;
@@ -5443,6 +5451,2524 @@ fn plain_reflection(pbr: PbrProps) -> f32 {
 }
 }
 
+// A small floor contact for the fixed patrons. Moving actors use the
+// engine's regular lighting. Group by frontage to bound per-pixel work.
+fn stall_contact(xy:vec2<f32>) -> f32 {
+    var d2=9.0;
+    if xy.x>68.0 && xy.x<85.0 && xy.y>107.0 && xy.y<112.0 {
+        {let v=xy-vec2<f32>(75.2200,108.8200); d2=min(d2,dot(v,v));}
+        {let v=xy-vec2<f32>(76.1500,108.5100); d2=min(d2,dot(v,v));}
+        {let v=xy-vec2<f32>(72.5800,108.3500); d2=min(d2,dot(v,v));}
+        {let v=xy-vec2<f32>(73.3200,109.1000); d2=min(d2,dot(v,v));}
+        {let v=xy-vec2<f32>(78.4300,109.3600); d2=min(d2,dot(v,v));}
+        {let v=xy-vec2<f32>(81.2700,110.4520); d2=min(d2,dot(v,v));}
+        {let v=xy-vec2<f32>(82.6757,110.4539); d2=min(d2,dot(v,v));}
+        {let v=xy-vec2<f32>(82.1000,109.5700); d2=min(d2,dot(v,v));}
+        {let v=xy-vec2<f32>(70.1100,109.3500); d2=min(d2,dot(v,v));}
+    }
+    if xy.x>75.0 && xy.x<84.0 && xy.y>83.0 && xy.y<88.0 {
+        {let v=xy-vec2<f32>(77.8800,84.7480); d2=min(d2,dot(v,v));}
+        {let v=xy-vec2<f32>(79.2081,84.7442); d2=min(d2,dot(v,v));}
+        {let v=xy-vec2<f32>(78.3600,86.5700); d2=min(d2,dot(v,v));}
+        {let v=xy-vec2<f32>(81.8700,85.3100); d2=min(d2,dot(v,v));}
+        {let v=xy-vec2<f32>(82.8000,86.1300); d2=min(d2,dot(v,v));}
+    }
+    if xy.x>100.0 && xy.x<115.0 && xy.y>107.0 && xy.y<112.0 {
+        {let v=xy-vec2<f32>(109.4500,108.9700); d2=min(d2,dot(v,v));}
+        {let v=xy-vec2<f32>(108.4300,108.4700); d2=min(d2,dot(v,v));}
+        {let v=xy-vec2<f32>(112.7000,109.4800); d2=min(d2,dot(v,v));}
+        {let v=xy-vec2<f32>(113.2300,109.7800); d2=min(d2,dot(v,v));}
+        {let v=xy-vec2<f32>(102.4943,110.4539); d2=min(d2,dot(v,v));}
+        {let v=xy-vec2<f32>(103.6400,109.6100); d2=min(d2,dot(v,v));}
+        {let v=xy-vec2<f32>(104.6700,109.8100); d2=min(d2,dot(v,v));}
+    }
+    if xy.x>102.0 && xy.x<108.0 && xy.y>83.0 && xy.y<87.0 {
+        {let v=xy-vec2<f32>(105.6946,84.7268); d2=min(d2,dot(v,v));}
+        {let v=xy-vec2<f32>(105.0300,85.5900); d2=min(d2,dot(v,v));}
+    }
+    if xy.x>179.0 && xy.x<195.0 && xy.y>77.0 && xy.y<80.0 {
+        {let v=xy-vec2<f32>(182.1200,78.0500); d2=min(d2,dot(v,v));}
+        {let v=xy-vec2<f32>(181.3700,78.2300); d2=min(d2,dot(v,v));}
+        {let v=xy-vec2<f32>(193.5300,78.1200); d2=min(d2,dot(v,v));}
+        {let v=xy-vec2<f32>(192.4000,78.6200); d2=min(d2,dot(v,v));}
+    }
+    return 1.0-0.50*exp(-10.0*d2)-0.16*exp(-2.5*d2);
+}
+
+// Apartment lighting in metres. Local Y points toward the window and
+// local Z points up. Ray queries and DDGI both take world coordinates.
+fn bay_world(d: vec3<f32>) -> vec3<f32> {
+    return vec3<f32>((d.x-d.y)*.70710678, d.z, -(d.x+d.y)*.70710678);
+}
+
+fn bay_enabled() -> bool {
+    return (lights.enhanced & RADIANCE_BIT) != 0u;
+}
+
+fn bay_traced() -> bool {
+@if(RAY_QUERIES) {
+    return shadows.rays != 0u;
+}
+@if(!RAY_QUERIES) {
+    return false;
+}
+}
+
+// First opaque surface along the ray, in metres. Ray starts are lifted
+// off the receiving surface by the caller. No stochastic input without RT.
+fn bay_hit(p: vec3<f32>, dir: vec3<f32>, reach: f32, actors: bool) -> f32 {
+    return surface_hit(p,bay_world(dir),reach,actors);
+}
+
+fn surface_hit(p: vec3<f32>, dir: vec3<f32>, reach: f32, actors: bool) -> f32 {
+@if(RAY_QUERIES) {
+    var query: ray_query;
+    if shadows.rays != 0u && reach > .01 {
+        let mask = RAY_ROOM_DOORS | RAY_PROPS | select(0u, RAY_CHARS, actors);
+        rayQueryInitialize(&query, scene_rays, RayDesc(RAY_FLAG_FORCE_OPAQUE, mask, .006, reach, p, dir));
+        _ = rayQueryProceed(&query);
+        let hit = rayQueryGetCommittedIntersection(&query);
+        if hit.kind != RAY_QUERY_INTERSECTION_NONE { return hit.t; }
+    }
+}
+    return reach;
+}
+
+fn bay_bounce(p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>) -> vec3<f32> {
+@if(RAY_QUERIES) {
+    if (lights.enhanced & RT_GI_BIT) != 0u {
+        let gi = ddgi_sample(p, bay_world(n), bay_world(eye), false);
+        // Faded probe coverage near a cascade edge must not erase the fill.
+        return clamp(gi.rgb, vec3<f32>(0.), vec3<f32>(.75))*gi.w;
+    }
+}
+    return vec3<f32>(0.);
+}
+
+fn bay_jitter() -> vec2<f32> {
+@if(RAY_QUERIES) {
+    if shadows.rays != 0u { return ray_noise().xy; }
+}
+    return vec2<f32>(.5);
+}
+
+fn bay_reflections() -> bool {
+    return (lights.enhanced & RT_REFLECTIONS_BIT) != 0u;
+}
+
+
+fn concourse_noise(q: vec2<f32>) -> f32 {
+    let cell = floor(q);
+    let w = smoothstep(vec2<f32>(0.0),vec2<f32>(1.0),fract(q));
+    let x = cell.x + vec4<f32>(0.0,1.0,0.0,1.0);
+    let y = cell.y + vec4<f32>(0.0,0.0,1.0,1.0);
+    let a = fract(x*0.1031+y*0.1379);
+    let h = fract(a*(a+33.33)*(a+7.01));
+    return mix(mix(h.x,h.y,w.x),mix(h.z,h.w,w.x),w.y);
+}
+
+
+// Local coordinates in metres, with +Y towards the bay window.
+fn haven_vector(v:vec3<f32>) -> vec3<f32> {
+    return vec3<f32>((v.x-v.z)*0.70710678,(-v.x-v.z)*0.70710678,v.y);
+}
+// Distances to a projected animated capsule on the apartment floor.
+// Project onto the inside edge of the rounded opening. Both the room and
+// the character pass use the same sill, mullions and apparent sun radius.
+fn bay_pane(at: vec2<f32>, blur: f32) -> f32 {
+    let d = abs(at-vec2<f32>(0.,2.31))-vec2<f32>(4.75,.68);
+    let edge = length(max(d,vec2<f32>(0.)))+min(max(d.x,d.y),0.)-.8;
+    let bar = abs(abs(at.x)-4.);
+    return (1.-smoothstep(-blur,blur,edge))*smoothstep(.038-blur,.038+blur,bar);
+}
+
+fn bay_sun(p: vec3<f32>, q: vec3<f32>, normal: vec3<f32>, actors: bool) -> f32 {
+    let depth = 14.27-q.y;
+    if depth <= .01 { return 0.; }
+    let direction = vec3<f32>(-.232,1.,.128);
+    let pane = bay_pane(q.xz+direction.xz*depth,.025+.009*depth);
+    if pane <= .001 || !bay_traced() { return pane; }
+    // Sample a pair of opposite points on the solar disc. Leave the frame
+    // itself to bay_pane so that its edge remains stable at a distance.
+    let r = bay_jitter();
+    let angle = 6.2831853*r.x;
+    let delta = vec3<f32>(cos(angle),0.,sin(angle))*sqrt(r.y)*.013;
+    let origin = p+bay_world(normal)*.013;
+    let reach = max(.012,(depth-.18)*length(direction));
+    let a = bay_hit(origin,normalize(direction+delta),reach,actors);
+    let b = bay_hit(origin,normalize(direction-delta),reach,actors);
+    return pane*(select(0.,.5,a>=reach)+select(0.,.5,b>=reach));
+}
+
+fn bay_contact(p: vec3<f32>, n: vec3<f32>) -> f32 {
+    if !bay_traced() { return 1.; }
+    let axis = select(vec3<f32>(0.,0.,1.),vec3<f32>(1.,0.,0.),abs(n.z)>.9);
+    let t = normalize(cross(n,axis));
+    let b = cross(n,t);
+    let angle = bay_jitter().y*1.5707963;
+    let u = t*cos(angle)+b*sin(angle);
+    let v = b*cos(angle)-t*sin(angle);
+    let origin = p+bay_world(n)*.012;
+    var blocked = 0.;
+    for (var i=0u; i<4u; i++) {
+        let side = select(u,v,i>=2u)*select(-1.,1.,(i&1u)==0u);
+        let hit = bay_hit(origin,.64*n+.768375*side,.83,true);
+        blocked += 1.-smoothstep(.015,.83,hit);
+    }
+    return 1.-.133*blocked;
+}
+
+// The nearest point on each continuous rail gives a line highlight.
+// The small lamps fade by squared distance, with a finite source radius.
+fn bay_fixtures(q: vec3<f32>, n: vec3<f32>, refl: vec3<f32>, polish: f32) -> vec3<f32> {
+    var sum = vec3<f32>(0.);
+    // Only the work lamp and the occupied bunk still have power.
+    for (var i=0u; i<2u; i++) {
+        let source = select(vec3<f32>(-.27,12.5,1.33),vec3<f32>(10.61,5.33,1.65),i==1u);
+        let power = select(vec3<f32>(.42,.69,.87),vec3<f32>(.63,.275,.09),i==1u);
+        let delta = source-q;
+        let d2 = dot(delta,delta);
+        let dir = delta*inverseSqrt(max(.0001,d2));
+        let angular = .12+.88*max(0.,dot(n,dir));
+        let highlight = pow(clamp(dot(dir,refl),0.,1.),mix(12.,72.,polish));
+        sum += (angular+polish*highlight*1.6)*power/(.29+d2);
+    }
+    return sum;
+}
+
+// Integrate through the lit portion of the view segment, clipped to the
+// apartment. Only the projected opening shapes the scattering volume.
+fn bay_air(q: vec3<f32>, ray: vec3<f32>, distance: f32) -> vec3<f32> {
+    let along = max(0.,dot(ray,normalize(vec3<f32>(-.232,1.,.128))));
+    let reach = min(19.,distance);
+    var weight = 0.;
+    for (var i=0u;i<10u;i++) {
+        let at = q-ray*((f32(i)+.5)*reach*.1);
+        let depth = 14.27-at.y;
+        let beam = bay_pane(at.xz+vec2<f32>(-.232,.128)*depth,.12+.01*max(0.,depth));
+        weight += beam*smoothstep(.6,1.2,at.y)*smoothstep(0.,.6,depth);
+    }
+    return vec3<f32>(1.,.525,.25)*(.0019+.011*pow(along,9.))*weight*reach*.1;
+}
+
+// The skyline is a backdrop, outside the room shadow structure. Approximate
+// the nearest tapered towers in haven.py with their rounded profiles. The
+// footprint widens with distance to the reflected object.
+fn bay_skyline(q: vec3<f32>, r: vec3<f32>) -> f32 {
+    let towers = array<vec4<f32>,6>(
+        vec4<f32>(-11.,29.,2.05,5.92),vec4<f32>(7.,34.,2.29,3.71),
+        vec4<f32>(-1.4,44.,1.77,6.69),vec4<f32>(16.,31.,1.92,4.),
+        vec4<f32>(-15.,39.,1.88,6.65),vec4<f32>(-2.1,29.,.90,3.7));
+    var silhouette = 0.;
+    for (var i=0u; i<6u; i++) {
+        let tower = towers[i];
+        let depth = (tower.y-q.y)/max(.01,r.y);
+        let point = q.xz+depth*r.xz;
+        let offset = (point.x-tower.x)/tower.z;
+        let height = max(0.,point.y/tower.w);
+        let shape = offset*offset+height*height*height;
+        let blur = .033*depth/tower.z;
+        silhouette = max(silhouette,1.-smoothstep(1.-blur,1.+blur,shape));
+    }
+    return silhouette;
+}
+
+// A glossy ray sees the window only if it reaches the pane. Projected
+// trim and luminaires give the reflection a stable shape below pixel size.
+fn bay_gloss(p: vec3<f32>, q: vec3<f32>, r: vec3<f32>, sun: vec3<f32>, grazing: f32) -> vec3<f32> {
+    if r.z<=.01 { return vec3<f32>(0.); }
+    let forward = max(.001,r.y);
+    let depth = (14.27-q.y)/forward;
+    let pane = q.xz+r.xz*depth;
+    let reveal = bay_pane(pane,.083+.034*abs(depth))*smoothstep(.01,.35,r.y);
+    let plane = (2.94-q.z)/r.z;
+    let rail = q.xy+r.xy*plane;
+    let width = .083+.019*plane;
+    let path = abs(abs(rail.x)-5.73)/width;
+    let line = exp(-path*path)*smoothstep(.3,1.,rail.y)*(1.-smoothstep(13.5,14.3,rail.y));
+    var transmission = 1.;
+    if bay_traced() && bay_reflections() {
+        let blur = (bay_jitter()-.5)*.042;
+        let reflected = normalize(r+vec3<f32>(blur.x,0.,blur.y));
+        let reach = clamp(min(depth,plane),.02,24.);
+        let hit = bay_hit(p+vec3<f32>(0.,.018,0.),reflected,reach,true);
+        transmission = .08+.92*smoothstep(.84,1.,hit/reach);
+    }
+    let highlight = pow(max(0.,dot(r,sun)),155.);
+    var sky = mix(vec3<f32>(1.,.501,.31),vec3<f32>(.48,.393,.90),smoothstep(.65,3.8,pane.y));
+    if reveal>0. { sky = mix(sky,vec3<f32>(.14,.105,.18),bay_skyline(q,r)*.86); }
+    return transmission*(.04+.22*grazing)*(reveal*(sky+vec3<f32>(2.15,1.08,.46)*highlight)
+        +vec3<f32>(1.,.55,.24)*line*.08);
+}
+
+fn lumen_distance(a:vec2<f32>, b:vec2<f32>) -> f32 {
+    let ab=b-a;
+    return length(a + ab*clamp(-dot(a,ab)/max(1.0e-6,dot(ab,ab)),0.,1.));
+}
+fn lumen_floor(p:vec3<f32>, refl:vec3<f32>, direct:f32) -> f32 {
+    var shade = 0.;
+    let sun=vec2<f32>(-.232,1.)/.128;
+    let mirror=refl.xy/max(.22,refl.z);
+    for(var i=0u;i<min(shadows.count,CASTERS);i++) {
+        let actor=caster_at(i);
+        let c=haven_vector(actor.sphere.xyz-p);
+        let r=actor.sphere.w;
+        if abs(c.x) > r+3.6 || c.y < -r-3. || c.y>r+9. {continue;}
+        let stop=capsules_end(actor.lights.y,actor.lights.z);
+        for(var j=actor.lights.y;j<stop;j++) {
+            let limb=capsule_at(j);
+            let a=haven_vector(limb.a.xyz-p);
+            let b=haven_vector(limb.b.xyz-p);
+            let height=max(0.,min(a.z,b.z)-limb.a.w);
+            let d=lumen_distance(a.xy,b.xy)-limb.a.w;
+            let contact=(1.-smoothstep(-.023,.34,d))*exp(-height*4.8);
+            let penumbra=.074+height*.31;
+            let ds=lumen_distance(a.xy-sun*a.z,b.xy-sun*b.z)-limb.a.w;
+            let cast_shadow=(1.-smoothstep(-.065,penumbra,ds))*direct;
+            let dm=lumen_distance(a.xy-mirror*a.z,b.xy-mirror*b.z)-limb.a.w;
+            let shadow_image=1.-smoothstep(-.05,.161+height*.29,dm);
+            shade=max(shade,.56*contact+.41*cast_shadow+.22*shadow_image);
+        }
+    }
+    return 1.-min(shade,.78);
+}
+
+// A dielectric lobe with Schlick Fresnel and a height-correlated
+// visibility approximation. Inputs and output are linear radiance.
+fn lumen_spec(n:vec3<f32>,v:vec3<f32>,l:vec3<f32>,rough:f32,f0:f32)->f32 {
+    let h=safe_normalize(l+v,n);
+    let nv=clamp(dot(n,v),.04,1.);
+    let nl=clamp(dot(n,l),.0,1.);
+    let nh=clamp(dot(n,h),0.,1.);
+    let a=rough*rough;
+    let d=1.+nh*nh*(a*a-1.);
+    let f=f0+(1.-f0)*pow(1.-clamp(dot(v,h),0.,1.),5.);
+    let vis=.5/max(.001,mix(2.*nv*nl,nv+nl,a));
+    return min(2.3,f*vis*nl*a*a/(3.14159*d*d));
+}
+
+// Pixel footprint in texture space and gradients on the animated surface.
+// Taken before fragment divergence. These also work for mirrored UV islands.
+struct PortraitGradients {
+    dx: vec3<f32>,
+    dy: vec3<f32>,
+    uv_dx: vec2<f32>,
+    uv_dy: vec2<f32>,
+    across: vec2<f32>,
+}
+
+fn essence_normal(g:PortraitGradients,n:vec3<f32>,slope:vec2<f32>)->vec3<f32> {
+    let a=cross(g.dy,n);
+    let b=cross(n,g.dx);
+    let u=a*g.uv_dx.x+b*g.uv_dy.x;
+    let v=a*g.uv_dx.y+b*g.uv_dy.y;
+    let scale=inverseSqrt(max(1e-20,max(dot(u,u),dot(v,v))));
+    return safe_normalize(n-(u*slope.x+v*slope.y)*scale,n);
+}
+
+
+fn lumen_portrait(pos:vec3<f32>,normal:vec3<f32>,eye:vec3<f32>,uv:vec2<f32>,
+                    pigment:vec3<f32>,tag:vec3<f32>,old:vec3<f32>,lod:f32,g:PortraitGradients)->vec3<f32> {
+    // Essence uses a second range of the same per-vertex material codes.
+    let essence=tag.g < -40.;
+    let material_tag=tag+vec3<f32>(0.,select(0.,32.,essence),0.);
+    let q=haven_vector(pos-vec3<f32>(90.75,0.,-134.25));
+    if q.y<.56 || q.y>14.6 || abs(q.x)>11.6 || q.z>4.9 || q.z<-.15 { return old; }
+    let v=haven_vector(eye);
+    let reference=haven_vector(normal);
+    let head_a=abs(material_tag.g+22.)<.58;
+    let head_b=abs(material_tag.g+24.)<.58;
+    let head=head_a || head_b;
+    let iris_a=abs(material_tag.g+26.)<.25;
+    let iris_b=abs(material_tag.g+28.)<.25;
+    let cornea=iris_a || iris_b;
+    let face=head || abs(material_tag.g+11.)<.4;
+    let eye_surface=cornea || abs(material_tag.g+12.)<.4;
+    let hair=abs(material_tag.g+13.)<.4;
+    let facing=abs(material_tag.g+20.)<.4 || abs(material_tag.g+21.)<.4;
+    let vest_body=abs(material_tag.g+29.)<.4;
+    let gloved=abs(material_tag.g+32.)<.4;
+    let bare=abs(material_tag.g+34.)<.4;
+    let hand_weight=select(0.,clamp((-material_tag.g-select(32.,34.,bare))*4.,0.,1.),gloved || bare);
+    let tailored=vest_body || abs(material_tag.g+30.)<.4 || gloved;
+    let cloth=abs(material_tag.g+14.)<.4 || tailored || bare || facing;
+    // Hair uses head UVs. Its fibre coordinates are carried in red and blue.
+    let lock=abs(material_tag.g+16.)<.4;
+    let piping=abs(material_tag.g+17.)<.4;
+    let welt=abs(material_tag.g+18.)<.4;
+    let fitting=abs(material_tag.g+19.)<.4;
+    let layered=material_tag.g< -15.5 && material_tag.g> -19.5;
+    // Keep the masks in the moving mesh, including during a turn or blink.
+    let x=select(0.,abs(material_tag.g+select(24.,22.,head_a))*200.,head);
+    let z=select(0.,material_tag.b*1000.,head);
+    let front=select(0.,smoothstep(.376,.422,material_tag.r),head);
+    let mouth_z=select(1620.,1628.5,head_a);
+    let mouth_w=select(30.,27.,head_a);
+    let mouth_x=x/mouth_w;
+    let lip_y=z-mouth_z-select(-.88,1.16,head_a)*mouth_x*mouth_x;
+    let corners=(1.-smoothstep(.58,1.05,mouth_x))*front;
+    let lip_line=corners*exp(-lip_y*lip_y*.43);
+    let lip=corners*(1.-smoothstep(3.,9.4,abs(lip_y-.5)));
+    let lower_lip=corners*exp(-.081*(lip_y-4.5)*(lip_y-4.5));
+    let lid_z=select(1556.,1558.,head_a);
+    let socket_dist=vec2<f32>((x-28.)/18.,(z-lid_z)/10.8);
+    let socket=front*exp(-dot(socket_dist,socket_dist));
+    let cheek_delta=vec2<f32>((x-37.)/17.,(z-1584.)/14.);
+    let cheek=front*exp(-dot(cheek_delta,cheek_delta));
+    let brow_delta=vec2<f32>((x-28.)/20.,(z-1541.)/4.6);
+    let brow=front*exp(-dot(brow_delta,brow_delta));
+    let strip=select(uv,material_tag.rb,lock);
+    let ridge=max(0.,4.*strip.x*(1.-strip.x));
+    let thread=abs(fract(uv.y*173.)-.5);
+    let stitch=(1.-smoothstep(.24,.401,thread))*(1.-smoothstep(.025,.091,abs(abs(uv.x-.5)-.286)));
+    let lock_uv=vec2<f32>(strip.x*10.+sin(strip.y*51.+strip.x*7.)*.23,strip.y*5.2);
+    let strand=concourse_noise(lock_uv)*.6+concourse_noise(lock_uv*vec2<f32>(2.1,1.31))*.4;
+    var colour=max(pigment,vec3<f32>(0.));
+    if piping || welt {
+        let thread_colour=select(vec3<f32>(.207,.175,.155),vec3<f32>(.534,.252,.093),welt);
+        colour=thread_colour*material_tag.r*(.53+.49*ridge)+vec3<f32>(.224,.179,.127)*stitch;
+    } else if fitting {
+        colour=vec3<f32>(.477,.364,.259)*material_tag.r*(.57+.56*ridge);
+    }
+    let value=dot(colour,LUMA);
+    let skin_tone=smoothstep(.031,.122,colour.r-colour.b)*smoothstep(.099,.31,value);
+    let flesh=skin_tone*(1.-smoothstep(.18,.39,colour.r-colour.g));
+    var skin=mix(select(select(0.,flesh,cloth),smoothstep(.052,.186,value),face),
+        select(0.,1.,bare),hand_weight);
+    if essence && cloth {
+        // Carth's upper arm and hand share a mesh. The jacket's warm
+        // leather panels can otherwise be mistaken for skin.
+        skin=select(0.,1.,bare);
+    }
+    let fibre=select(0.,1.-skin,cloth);
+    let dark_hair=1.-smoothstep(.085,.265,value);
+    let hairline=select(0.,max(1.-smoothstep(1495.,1529.,z),1.-smoothstep(.206,.342,material_tag.r)),head);
+    let crown=select(0.,1.-smoothstep(1481.,1508.,z),head);
+    let scalp=select(max(crown,select(0.,dark_hair*hairline,head)),1.,hair || lock);
+    let resolved=1.-smoothstep(.5,3.4,lod);
+    let fine=concourse_noise(uv*1560.)-.5;
+    let medium=concourse_noise(uv*489.)-.5;
+    let twill=sin(uv.x*2406.+sin(uv.y*2511.)*1.4)*cos(uv.y*2650.);
+    let fibres=concourse_noise(uv*vec2<f32>(750.,57.))-.5;
+    let detail=(.041*fine+.025*medium+fibre*(.09*twill+.074*medium)+scalp*.173*fibres)*resolved;
+    // A small texture-locked slope breaks up broad highlights on cloth.
+    let up=select(vec3<f32>(0.,0.,1.),vec3<f32>(1.,0.,0.),abs(reference.z)>.96);
+    let u_dir=normalize(cross(up,reference));
+    let v_dir=cross(reference,u_dir);
+    let bump=(u_dir*(fine+.41*fibres)+v_dir*(medium+.38*twill))*resolved;
+    var n=normalize(reference+bump*select(.088*skin+.162*fibre+.109*scalp,0.,eye_surface || layered));
+    // Low-pass the painted highlights under raised strands. The fine
+    // variation on the strand follows its length instead of crossing it.
+    let mip=select(clamp(lod+1.28,1.28,5.),clamp(lod+1.,4.6,6.),lock);
+    let soft=textureSampleLevel(base_texture,base_sampler,uv,mip).rgb;
+    let warmth=vec3<f32>(1.,.938,.935);
+    let tone=mix(colour,vec3<f32>(value),.062+.062*skin);
+    let tinted=mix(tone,tone*warmth,cheek);
+    let lip_tone=mix(tinted,tinted*vec3<f32>(1.02,.867,.904),lip);
+    let woven=lip_tone*(1.-.24*lip_line-.084*brow-.085*socket);
+    let surface=max(vec3<f32>(0.),woven+select((colour-soft)*.225,vec3<f32>(0.),layered && !lock))*(1.+detail);
+    var albedo=decode_22(surface);
+    let matte=mix(.617-.119*skin-.077*lower_lip,.815,scalp);
+    var rough=select(clamp(matte+.073*medium*resolved,.365,.9),.305,eye_surface);
+    var specular=select(mix(.031+.012*fibre,.014,scalp),.027,eye_surface);
+    var base_light=old;
+    let footprint=max(length(g.uv_dx),length(g.uv_dy));
+    if essence && !eye_surface && !lock {
+        // Keep the broad dye and grain after individual fibres fall
+        // below a pixel. Filter by UV density even on lower-res mods.
+        let pores=1.-smoothstep(.31,.82,footprint*980.);
+        let weave=1.-smoothstep(.22,.49,footprint*296.);
+        let grain=1.-smoothstep(.4,1.12,footprint*318.);
+        let fleck=concourse_noise(uv*980.)-.5;
+        let grain_uv=uv*vec2<f32>(318.,242.);
+        let pebble=concourse_noise(grain_uv+medium*.42)-.5;
+        let pigment_shift=concourse_noise(uv*62.)-.5;
+        var relief=vec2<f32>(0.);
+        var dye=vec3<f32>(1.);
+        if face || bare {
+            let pore=(fleck-.76*max(0.,-fleck-.23))*pores;
+            let flush=cheek*.045+pigment_shift*.047*grain;
+            dye+=skin*(vec3<f32>(flush,-flush*.34,-flush*.54)+.115*pore+.047*pebble*grain);
+            // A broader lobe on cheeks, a narrower one on lips and nose.
+            let nose=front*(1.-smoothstep(6.,19.,x))*exp(-abs(z-1582.)*.039);
+            rough=clamp(.552+.058*cheek-.105*nose-.16*lip+.095*pore,.36,.72);
+            relief=vec2<f32>(pore,medium*grain)*skin*.125;
+            if bare {
+                let crease=max(0.,1.-material_tag.b)*hand_weight;
+                dye*=1.-.42*crease;
+                rough+=.035;
+            }
+        } else if cloth {
+            // The warm jacket panels and glove are leather. Keep the
+            // blue-grey sleeves and the dark vest matte.
+            let leather=max(hand_weight,select(smoothstep(.038,.17,colour.r-colour.b),0.,vest_body));
+            let yarn=uv*vec2<f32>(296.,263.)*6.2831853;
+            let warp=sin(yarn.x+.4*sin(yarn.y));
+            let weft=cos(yarn.y);
+            let rib=sin((yarn.x-yarn.y)*.33);
+            let nap=(.094*warp*weft+.048*rib)*weave;
+            let hide=(pebble*.156+medium*.053)*grain;
+            dye+=mix(nap,hide,leather)+.051*pigment_shift*grain;
+            relief=mix(vec2<f32>(warp,weft)*weave*.118,vec2<f32>(pebble,medium)*grain*.23,leather);
+            rough=mix(.754,.444,leather)+hide*.61;
+            specular=mix(.026,.048,leather);
+        } else if fitting || piping || welt {
+            rough=select(.64,.34,fitting);
+            specular=select(.031,.16,fitting);
+        }
+        // Most of the original painted shading is in old, so apply the
+        // same modulation to both diffuse contributions, never to glints.
+        n=essence_normal(g,reference,relief);
+        albedo=decode_22(surface/(1.+detail))*dye;
+        base_light*=dye;
+    }
+    let sun=normalize(vec3<f32>(-.232,1.,.128));
+    let dz=14.27-q.y;
+    let pane=q.x-.232*dz;
+    let window_height=q.z+.128*dz;
+    let open=(1.-smoothstep(5.05,5.65,abs(pane)))*smoothstep(.7,.92,window_height)*
+        (1.-smoothstep(3.46,3.92,window_height))*smoothstep(.02,.19,abs(abs(pane)-4.));
+    var sunset=vec3<f32>(3.1,1.67,.96)*open;
+    if bay_enabled() {
+        sunset=vec3<f32>(3.62,1.86,.85)*bay_sun(pos,q,reference,false);
+    }
+    let sky=safe_normalize(vec3<f32>(-q.x,dz,1.34),sun);
+    let ceiling=safe_normalize(vec3<f32>(.0,8.1,4.62)-q,vec3<f32>(0.,0.,1.));
+    let warm=vec3<f32>(1.,.765,.61);
+    let window=vec3<f32>(.42,.405,.72);
+    let violet=vec3<f32>(.19,.197,.33);
+    let bounced=vec3<f32>(.174,.105,.092);
+    let underside=mix(bounced,violet,.5+.5*n.z);
+    // A wider red wrap approximates the warm diffuse terminator on skin.
+    let scatter=select(vec3<f32>(.21,.094,.047),vec3<f32>(.36,.17,.098),essence)*skin;
+    let radiance=underside+sunset*max(vec3<f32>(0.),(dot(n,sun)+scatter)/(1.+scatter))
+        +window*(.18+.55*max(0.,dot(n,sky)))+warm*(.136+.49*max(0.,dot(n,ceiling)));
+    var glint=sunset*lumen_spec(n,v,sun,rough,specular)
+        +warm*lumen_spec(n,v,ceiling,rough,specular)*.76;
+    var local=vec3<f32>(0.);
+    // The two long luminous strips and two opposing bedside lamps.
+    for(var i=0u;i<4u;i++){
+        let rail=i<2u;
+        let source=select(vec3<f32>(9.4,select(4.43,9.76,i==3u),1.23),
+            vec3<f32>(select(-5.42,5.42,i==1u),clamp(q.y,1.,13.),2.903),rail);
+        let d=source-q;
+        let l=safe_normalize(d,ceiling);
+        let energy=warm*select(1.24,1.915,rail)/(1.+dot(d,d)*.53);
+        local+=energy*max(0.,(dot(n,l)+.16)/1.16);
+        glint+=energy*lumen_spec(n,v,l,rough,specular);
+    }
+    if bay_enabled() {
+        let indirect=bay_bounce(pos,reference,v);
+        let fixtures=bay_fixtures(q,n,reflect(-v,n),.17);
+        local+=indirect*.83+fixtures*.55+vec3<f32>(.141,.17,.28)*max(0.,dot(n,sky));
+        base_light*=vec3<f32>(.935,.962,1.02);
+    }
+    let rim=pow(1.-abs(clamp(dot(n,v),-1.,1.)),3.);
+    let cloth_sheen=vec3<f32>(.072,.054,.048)*rim*(fibre+.083*scalp);
+    let chin=select(1.,1.-.53*smoothstep(1.455,1.56,q.z)*(1.-smoothstep(1.57,1.61,q.z)),
+        cloth && skin>.31);
+    let occlusion=select(material_tag.r,1.,layered || head || cornea)*mix(.25,1.,smoothstep(0.,.37,q.z))*chin;
+    let key=safe_normalize(vec3<f32>(-.71,-.58,.39),ceiling);
+    let bounce=vec3<f32>(.37,.316,.382)*smoothstep(-.18,.85,dot(n,key));
+    let spill=vec3<f32>(1.,.531,.376)*rim*pow(max(0.,dot(n,sun)),.7)*(.037+.165*skin);
+    let diffuse=albedo*(radiance+local+bounce);
+    let spec=glint*select(.35,.71,eye_surface)+cloth_sheen;
+    if facing {
+        // Follow the underlying textile, with a folded binding, darker
+        // edge turns and a row of short contrasting stitches.
+        let pocket=material_tag.r>1.5;
+        let u=material_tag.r-select(0.,2.,pocket);
+        let h=material_tag.b;
+        let edge=min(1.-u,u);
+        let turn=smoothstep(.01,.11,min(h,1.-h))*smoothstep(.0,.078,edge);
+        let roll=exp(-abs(h-.83)*19.)+.54*exp(-abs(h-.17)*22.);
+        let shade=.43+.55*turn+.18*roll;
+        let thread_x=abs(fract(u*select(24.,20.,pocket))-.5);
+        let thread_y=abs(h-select(.81,.19,pocket));
+        let seam=(1.-smoothstep(.24,.44,thread_x))*(1.-smoothstep(.018,.052,thread_y))*smoothstep(.048,.093,edge);
+        let yarn=select(vec3<f32>(.61,.49,.34),vec3<f32>(.49,.32,.21),material_tag.g> -20.5);
+        let flap=mix(old*.77+diffuse*.29,vec3<f32>(.054,.036,.028),select(.21,.094,pocket));
+        let cord=vec3<f32>(.012,.008,.006)*roll;
+        return (flap+cord+.052*glint+seam*yarn*.116)*shade*(.96+.062*fine+.054*twill);
+    }
+    if piping || welt || fitting {
+        let steel=select(.099,.77,fitting);
+        return diffuse*.252+glint*steel+.019*ridge*ridge*warm;
+    }
+    var skin_light=vec3<f32>(0.);
+    if face {
+        let edge_light=pow(max(0.,dot(-v,sun)),3.)*rim;
+        skin_light=skin*(vec3<f32>(.33,.094,.043)*edge_light+
+            vec3<f32>(.026,.021,.023)*smoothstep(-.21,.94,dot(n,key)));
+    }
+    if cornea {
+        // A local iris on the moving eyeball keeps the original gaze.
+        let radial=vec2<f32>(material_tag.r,material_tag.b-.5)*50.;
+        let radius=length(radial);
+        let angle=atan2(radial.y,radial.x+.00001);
+        let iris_width=select(5.68,5.91,iris_a);
+        let pupil=1.-smoothstep(2.08,2.61,radius);
+        let iris=1.-smoothstep(iris_width-.28,iris_width+.24,radius);
+        let ring=1.-smoothstep(.17,.88,abs(radius-iris_width+.56));
+        let spokes=concourse_noise(normalize(radial+vec2<f32>(.0001,.0))*29.+radius*.31);
+        let iris_base=select(vec3<f32>(.172,.107,.046),vec3<f32>(.121,.058,.032),iris_a);
+        let stroma=iris_base*(.56+.61*spokes+.13*sin(69.*angle+radius))*(1.-ring*.74);
+        let pigment_eye=mix(stroma,vec3<f32>(.009,.006,.006),pupil);
+        let sclera=mix(albedo,vec3<f32>(.507,.456,.42),.49);
+        let iris_diffuse=mix(sclera,pigment_eye,iris);
+        let key_glint=pow(clamp(dot(n,safe_normalize(v+vec3<f32>(-.32,.035,.271),v)),0.,1.),462.);
+        let ambient_eye=clamp(.74+.18*dot(n,sky)+.09*n.z,.44,1.);
+        if essence {
+            // Rounded tear film over the iris. The catchlight moves with
+            // the view, and falls away as the eye turns from the window.
+            // The original eye mesh is almost flat. Approximate the curved
+            // lens over the moving iris in its own millimetre coordinates.
+            let offset=vec2<f32>(1.48+1.2*dot(v,key),1.64+1.7*v.z);
+            let spot=(radial-offset)/vec2<f32>(.79,.61);
+            let wet=exp(-dot(spot,spot))*(.57+.43*max(0.,dot(n,sky)));
+            let strip_light=pow(clamp(dot(n,safe_normalize(v+ceiling,v)),0.,1.),260.);
+            let film=vec3<f32>(.58,.61,.72)*wet+warm*.19*strip_light;
+            let inner=iris*(1.-pupil)*(1.-ring)*smoothstep(-3.,4.,-radial.y);
+            let iris_light=iris_diffuse*(1.18+inner*1.32);
+            return iris_light*ambient_eye*(.219*(radiance+.49*local+bounce)+.154)
+                +glint*.039+film+vec3<f32>(.35,.33,.31)*key_glint;
+        }
+        return iris_diffuse*ambient_eye*(.198*(radiance+.49*local+bounce)+.136)
+            +glint*.027+vec3<f32>(.61,.608,.599)*key_glint;
+    }
+    if eye_surface {
+        skin_light=glint*.02;
+    }
+    // Bind-space creases track the sculpted ear bowl and sides of the nose.
+    let ear_v=(z-select(1566.,1570.,head_a))/select(24.,27.,head_a);
+    let ear_u=((material_tag.r-.25)*500.+select(-.2,26.,head_a)-4.2*ear_v)/select(15.,16.8,head_a);
+    let ear_p=vec2<f32>(ear_u,ear_v);
+    let ear_mask=smoothstep(64.,73.,x)*(1.-smoothstep(.91,1.14,length(ear_p)));
+    let hollow=(ear_p-vec2<f32>(.13,.01))/vec2<f32>(.39,.41);
+    let bowl=ear_mask*exp(-dot(hollow,hollow));
+    let tip_z=select(1588.,1591.,head_a);
+    let alar=vec2<f32>((x-16.6)/3.5,(z-tip_z-7.5)/6.4);
+    let nostril=vec2<f32>((x-7.1)/3.2,(z-tip_z-9.)/2.7);
+    let crease=front*(.14*exp(-dot(alar,alar))+.32*exp(-dot(nostril,nostril)));
+    let face_shadow=1.-.24*socket-.108*brow-.18*lip_line-.22*bowl-crease;
+    let lips=lower_lip*vec3<f32>(.010,.006,.005)*max(0.,dot(n,key));
+    let shaped=(base_light*.861+(diffuse*.268+spec)*occlusion+spill+skin_light+lips)*face_shadow;
+    if hand_weight>0. {
+        // Keep the painted glove panels and skin tones. Joint relief travels
+        // with the bones, including the shadow under each knuckle.
+        let joint=clamp(material_tag.b-1.,-.56,.41);
+        let grazing=pow(1.-abs(clamp(dot(n,v),-1.,1.)),2.);
+        let hand_rim=select(vec3<f32>(.019,.017,.014),vec3<f32>(.029,.013,.008),bare)
+            *grazing*(.18+.82*max(0.,dot(n,ceiling)));
+        let finger_light=(base_light*.614+(diffuse*.436+spec*.61)*occlusion+hand_rim)
+            *(1.+joint*.54);
+        return mix(shaped,finger_light,hand_weight);
+    }
+    if tailored {
+        // Cloth folds are measured on the rig. The troughs receive less
+        // fill light, while the ridges pick up the ceiling and window.
+        let amount=clamp(abs(material_tag.b-1.)*5.,0.,1.);
+        let fold=clamp(material_tag.b-1.,-.8,.8);
+        let nap=select(.018,.032,vest_body);
+        let edge=pow(1.-abs(clamp(dot(n,v),-1.,1.)),2.0);
+        let velvet=vec3<f32>(1.,.854,.733)*nap*edge*(.22+.78*max(0.,dot(n,ceiling)));
+        let hem_light=.92+.20*max(0.,dot(n,ceiling))+.17*fold;
+        let bounce_light=select(vec3<f32>(.004,.003,.003),vec3<f32>(.009,.007,.006),vest_body);
+        let finished=(base_light*.64+(diffuse*.425+spec*.79)*occlusion+velvet+bounce_light*max(0.,dot(n,key)))*hem_light;
+        return mix(shaped,finished,amount);
+    }
+    var hair_colour=albedo;
+    var hair_fill=old*.254;
+    if lock {
+        let tint=soft*min(1.,.114/max(.001,dot(soft,LUMA)));
+        hair_colour=decode_22(mix(tint,vec3<f32>(dot(tint,LUMA)),.12));
+        hair_fill=.037*old+hair_colour*.109;
+    }
+    var raw_hair=hair_fill+hair_colour*(.164*radiance+.083*local+.143)+glint*.016+spill*.041;
+    if essence && lock {
+        // Follow a line of constant ribbon width along the hair. A soft,
+        // tinted sheen leaves the roots and outer edges close to the scalp.
+        let axis=safe_normalize(g.dx*g.across.y-g.dy*g.across.x,v_dir);
+        let along=dot(axis,safe_normalize(ceiling+v,n));
+        let band=exp(-22.*along*along)*max(0.,dot(n,ceiling));
+        raw_hair+=warm*.009*band*ridge*(.52+.88*strand);
+    }
+    // Same absorption and lighting on both layers. Narrow strands
+    // modulate luminance gently, fading to the root colour at the edges.
+    let visible=select(1.,1.-smoothstep(.018,.066,length(g.across)),essence);
+    let filament=select(1.,1.+ridge*(.028+visible*1.01*(strand-.5)),lock);
+    let base_hair=raw_hair*filament/(1.+raw_hair*9.);
+    return max(vec3<f32>(0.),mix(shaped,base_hair,scalp));
+}
+// The rear of each residence meets a different part of the old exterior
+// shell. Intersect the view ray with three ranks of tapering towers beyond
+// the glass, without placing geometry through an adjacent room.
+fn residence_sky(q:vec3<f32>, ray:vec3<f32>, sun:vec3<f32>, seed:f32) -> vec3<f32> {
+    let amber = vec3<f32>(1.,.61,.31);
+    let a = max(0.,dot(ray,sun));
+    let plane = vec2<f32>(atan2(ray.x,ray.y)*4.6+seed,ray.z*13.);
+    let noise = concourse_noise(plane)*.48+concourse_noise(plane*2.3)*.29+
+                concourse_noise(plane*5.2)*.14+concourse_noise(plane*14.)*.09;
+    let cloud = smoothstep(.24,.70,noise);
+    let air = mix(vec3<f32>(.97,.54,.38),vec3<f32>(.32,.24,.53),smoothstep(-.06,.33,ray.z));
+    var sky = air*(1.12-.54*cloud)+vec3<f32>(.14,.086,.185)*cloud;
+    sky += amber*(.18*exp(-abs(noise-.39)*24.)+3.5*pow(a,6900.));
+    for (var i=0u; i<3u; i++) {
+        let j = f32(i);
+        let spacing = 6.8-.95*j;
+        let depth = 78.-24.*j;
+        let t = (depth-q.y)/max(.015,ray.y);
+        let hit = q.xz+ray.xz*t;
+        let col = hit.x/spacing+seed+j*.43;
+        let id = vec2<f32>(floor(col),7.*j+seed);
+        let rnd = concourse_noise(id*17.913);
+        let h = (depth-13.)*(.063+.223*rnd)+1.24;
+        let width = spacing*(.266+.156*concourse_noise(id*5.1));
+        let u = (fract(col)-.5)*spacing/width;
+        let z = max(0.,hit.y/h);
+        let r = 1.-z*z*z;
+        let shape = r-u*u;
+        if shape>0. && (i!=2u || abs(hit.x+3.9)>3.) {
+            let front = sqrt(shape);
+            let theta = atan2(u,front)+z*z*1.76+5.*rnd;
+            let wrap = fract(theta*.31831);
+            let normal = normalize(vec3<f32>(u,-front,1.5*z*z*width/h));
+            let rim = pow(1.-abs(clamp(dot(normal,ray),-1.,1.)),2.);
+            let rv = reflect(ray,normal);
+            let gloss = pow(max(0.,dot(rv,sun)),26.);
+            let uv = vec2<f32>(theta*width,hit.y-front*.25);
+            let seam = abs(fract(uv*vec2<f32>(1.,.59)+.5)-.5);
+            let tile = smoothstep(.003,.029,min(seam.x,seam.y));
+            let lit = step(.62,concourse_noise(floor(uv*vec2<f32>(3.1,2.1))*6.21));
+            let glass = .5+.5*cos(uv.y*14.);
+            var body = vec3<f32>(.27,.20,.29)*(.71+.41*rnd)*(.75+.25*tile);
+            body += vec3<f32>(.44,.40,.70)*rim+amber*(.21*exp(-abs(rv.z-.08)*6.)+.89*gloss);
+            if wrap<.17 { body = vec3<f32>(.094,.07,.134)+amber*(.12*gloss+glass*lit*.77); }
+            if abs(wrap-.17)<.007 { body += amber*.57; }
+            let haze = .12+.18*(2.-j);
+            sky = mix(sky,mix(body,air,haze),smoothstep(0.,.019,shape));
+        }
+    }
+    return sky + amber*(.25*pow(a,38.)+.49*pow(a,395.));
+}
+
+// Work in the same right, forward, up coordinates as the hideout. The
+// normal and the shadow ray rotate with the flat around the hallway.
+fn residence_light(p:vec3<f32>, n:vec3<f32>, ray:vec3<f32>, packed:vec3<f32>, dist:f32) -> vec3<f32> {
+    let xy = vec2<f32>(p.x,-p.z)-112.5;
+    let sector = round(atan2(xy.y,xy.x)*1.273239545);
+    let a = sector*.7853981634;
+    let forward = vec3<f32>(cos(a),0.,-sin(a));
+    let right = vec3<f32>(sin(a),0.,cos(a));
+    let axes = mat3x3<f32>(right,forward,vec3<f32>(0.,1.,0.));
+    let q = vec3<f32>(dot(xy,vec2<f32>(sin(a),-cos(a))),dot(xy,vec2<f32>(cos(a),sin(a)))-30.76,p.y);
+    let v = ray*axes;
+    let m = n*axes;
+    let r = reflect(v,m);
+    let code = -packed.x-1.;
+    let kind = floor((code+.3)*.5);
+    let base = vec3<f32>(code-2.*kind,packed.yz);
+    let sun = normalize(vec3<f32>(-.232,1.,.128));
+    if kind>15.5 { return residence_sky(q,v,sun,base.x*17.); }
+    if kind>13.5 && kind<14.5 { return base*1.48; }
+    let floor_mat = kind>12.5 && kind<13.5;
+    let cloth = kind>11.5 && kind<12.5;
+    let depth = 14.27-q.y;
+    let aperture = q.xz+vec2<f32>(-.232,.128)*depth;
+    let blur = .025+.01*max(0.,depth);
+    var beam = bay_pane(aperture,blur)*(1.-smoothstep(4.61,4.85,abs(aperture.x)));
+    if beam>.001 && bay_traced() {
+        let jitter = (bay_jitter()-.5)*.024;
+        let dir = normalize(sun+vec3<f32>(jitter.x,0.,jitter.y));
+        let reach = max(.02,(depth-.24)*1.034);
+        let t = surface_hit(p+.014*n,axes*dir,reach,true);
+        beam *= step(reach,t);
+    }
+    let ao = bay_contact(p,haven_vector(n));
+    let indirect = bay_bounce(p,haven_vector(n),haven_vector(-ray));
+    let uv = select(vec2<f32>(q.x+.787*q.y,q.z+.13*q.y),q.xy,abs(m.z)>.94);
+    let coarse = concourse_noise(uv*3.6);
+    let fine = concourse_noise(uv*vec2<f32>(59.,87.));
+    let brush = concourse_noise(uv*vec2<f32>(4.1,147.));
+    let grain = .90+.086*coarse+.052*fine+.062*brush;
+    let grazing = pow(1.-abs(clamp(dot(m,v),-1.,1.)),3.);
+    let amber = vec3<f32>(1.,.52,.22);
+    let plum = vec3<f32>(.46,.36,.69);
+    let facing = max(0.,dot(m,sun));
+    let sky = max(0.,dot(m,normalize(vec3<f32>(-q.x,depth,2.31-q.z))));
+    let task = vec3<f32>(0.,6.8,4.13)-q;
+    let pool = (.19+.81*max(0.,dot(m,normalize(task))))/(1.+.14*dot(task,task));
+    let cove = exp(-abs(abs(q.x)-3.88)*.91-abs(q.z-2.91)*1.28);
+    let edge = smoothstep(3.9,5.91,abs(q.x))*exp(-abs(q.z-1.65)*.9);
+    let reflected = vec3<f32>(.067,.066,.105)+indirect*.48+
+        vec3<f32>(.39,.33,.54)*(.21+.79*sky)/(1.+.022*depth*depth);
+    let fill = reflected + amber*(.60*pool+.44*cove+.173*edge+.043);
+    let dye = decode_22(base);
+    let direct = vec3<f32>(2.73,1.26,.52)*beam*facing;
+    var result = dye*(fill*ao+direct)*grain;
+    if floor_mat {
+        let hit = q.xz+r.xz*(depth/max(.02,r.y));
+        let reveal = bay_pane(hit,.085+.031*depth)*smoothstep(.03,.33,r.y);
+        let rail = q.xy+r.xy*(2.91/max(.03,r.z));
+        let line = exp(-abs(abs(rail.x)-3.88)*4.)*smoothstep(.7,1.1,rail.y)*(1.-smoothstep(13.,14.,rail.y));
+        var image = mix(vec3<f32>(.94,.48,.34),plum,smoothstep(.63,3.8,hit.y));
+        image *= 1.-.64*bay_skyline(q,r);
+        let path = pow(max(0.,dot(r,sun)),129.);
+        result += (.05+.27*grazing)*(reveal*(image+amber*1.97*path)+amber*line*.94)*ao;
+        result += beam*amber*.118;
+    } else if cloth {
+        result *= .91+.18*fine;
+        result += .032*plum*grazing;
+    } else {
+        let shine = select(.38,1.,kind>10.5);
+        let highlight = pow(max(0.,dot(r,sun)),34.);
+        result += shine*(amber*(.012+.13*highlight+.056*exp(-abs(r.z-.46)*9.))+
+                  plum*(.042+.23*grazing))*ao;
+    }
+    return encode_22(max(result*vec3<f32>(.89,.965,.93)+bay_air(q,v,dist)*.84,vec3<f32>(0.)));
+}
+
+fn haven_light(p:vec3<f32>, n:vec3<f32>, eye:vec3<f32>, packed:vec3<f32>, distance:f32) -> vec3<f32> {
+    if (lights.enhanced & RESIDENCE_BIT)!=0u {
+        return residence_light(p,n,eye,packed,distance);
+    }
+    let q = haven_vector(p-vec3<f32>(90.75,0.,-134.25));
+    let v = haven_vector(eye);
+    let normal = haven_vector(n);
+    let refl = reflect(v,normal);
+    let code = -packed.x-1.;
+    let kind = floor((code+.3)*.5);
+    let base = vec3<f32>(code-2.*kind,packed.yz);
+    let sun = normalize(vec3<f32>(-.232,1.,.128));
+    let amber = vec3<f32>(1.,.59,.28);
+    let violet = vec3<f32>(.37,.31,.56);
+    let brass = vec3<f32>(1.,.79,.54);
+    let alignment = clamp(dot(v,sun),0.,1.);
+    let flare = pow(alignment,43.);
+    let glow = pow(alignment,340.);
+    if kind > 15.5 {
+        let atmospheric = mix(vec3<f32>(.96,.54,.37),vec3<f32>(.36,.29,.56),smoothstep(-.05,.36,v.z));
+        if kind < 16.5 {
+            let plane = vec2<f32>(atan2(v.x,v.y)*4.6,v.z*13.);
+            let noise = concourse_noise(plane)*.48+concourse_noise(plane*2.3)*.29+
+                  concourse_noise(plane*5.2)*.14+concourse_noise(plane*14.)*.09;
+            let clouds = smoothstep(.24,.70,noise);
+            let lining = exp(-abs(noise-.39)*24.);
+            return atmospheric*(1.12-.54*clouds)+vec3<f32>(.14,.086,.185)*clouds+
+                amber*(.18*lining+.26*flare+.51*glow+3.5*pow(alignment,6900.));
+        }
+        let uv = packed.yz;
+        let belt = exp(-abs(refl.z-.08)*5.);
+        let rim = pow(1.-abs(clamp(dot(v,normal),-1.,1.)),3.);
+        let polished = pow(max(0.,dot(refl,sun)),19.);
+        let surface = concourse_noise(uv*vec2<f32>(4.,1.3));
+        let edge = min(abs(fract(uv.x+.5)-.5),abs(fract(uv.y*.55+.5)-.5));
+        var colour = (vec3<f32>(.215,.174,.27)+base.x*.128+violet*rim*.4
+                 +amber*(.17*belt+.8*polished+.24*max(0.,dot(normal,sun))))*
+                 (.84+.17*surface)*(.74+.26*smoothstep(.002,.018,edge));
+        if kind>17.5 {
+            let grid = uv*vec2<f32>(2.15,1.22);
+            let f = abs(fract(grid)-.5);
+            let pane = 1.-smoothstep(.25,.45,max(f.x,f.y*1.6));
+            let lit = smoothstep(.47,.99,concourse_noise(floor(grid)*13.992));
+            colour = vec3<f32>(.079,.061,.104)+amber*(.19*polished+.07*belt)+brass*pane*lit;
+        }
+        return mix(colour,atmospheric,.65*smoothstep(20.,108.,q.y)) + amber*(.13*flare+.36*glow);
+    }
+    if kind>13.5 && kind<14.5 {return base*select(1.29,1.56,bay_enabled());}
+    let wall = vec2<f32>(q.x+q.y*.787,q.z+q.y*.18-q.x*.062);
+    let floor_mat = kind>12.5 && kind<13.5;
+    let cloth = kind>11.5 && kind<12.5;
+    let ceramic = kind<10.5;
+    let uv = select(wall,q.xy,floor_mat || (ceramic && abs(normal.z)>.965));
+    let coarse = concourse_noise(uv*1.94)+concourse_noise(uv*4.4)*.4;
+    let pit = concourse_noise(uv*9.7+coarse*.7);
+    let grain = concourse_noise(uv*vec2<f32>(66.,84.));
+    let scrape = concourse_noise(uv*vec2<f32>(4.6,146.));
+    // Dust settles on horizontal faces and collects at the foot of the walls.
+    let variation = select(1.,.78,ceramic);
+    let stain = concourse_noise(uv*.58+pit*.12);
+    let residue = smoothstep(.53,1.12,stain*.78+coarse*.34+grain*.12);
+    let dirt = residue*(.28+.35*exp(-abs(q.z)*3.));
+    let dust = max(0.,normal.z)*(.046+.18*residue);
+    let relief = .5 + (pit-.5)*variation;
+    let rough = .85+grain*.045+relief*.084+(.7+(coarse-.7)*variation)*.102+.047*scrape;
+    let fresnel = pow(1.-abs(clamp(dot(normal,v),-1.,1.)),3.);
+    let side = abs(q.x);
+    let lamp = max(0.,normal.z);
+    let facing = max(0.,dot(normal,sun));
+    let offset = 14.27-q.y;
+    let aperture = q.x-.232*offset;
+    let high = q.z+.128*offset;
+    let sunbeam = (1.-smoothstep(4.93,5.41,abs(aperture)))*smoothstep(.763,.828,high)*(1.-smoothstep(3.53,3.84,high));
+    let bars = min(abs(aperture-3.99),abs(aperture+3.99));
+    var light = sunbeam*smoothstep(.043,.16,bars);
+    if bay_enabled() { light = bay_sun(p,q,normal,true); }
+    let distance_to_table = length(q.xy-vec2<f32>(.01,8.10));
+    let near_table = min(distance_to_table,length(q.xy-vec2<f32>(-6.015,3.837)));
+    let pool = exp(-abs(side-8.7)*.94)*(1.-smoothstep(2.3,3.32,q.z));
+    let recess = exp(-abs(q.z-2.38)*1.9)*smoothstep(6.,9.,side);
+    let sconce = exp(-abs(side-5.58)*1.45)*exp(-abs(q.z-1.9)*.95);
+    let cove = exp(-abs(side-5.1)*1.4)*exp(-abs(q.z-3.12)*2.4);
+    let reading = exp(-1.12*length(q-vec3<f32>(10.61,5.33,1.65)));
+    let slant = max(0.,dot(normal,normalize(vec3<f32>(-q.x*.12,1.,.37))));
+    let horizon = smoothstep(4.,13.5,q.y)*(.18+slant*.65);
+    let ledge = exp(-abs(q.z-.20)*4.)*exp(-abs(side-7.69)*1.55);
+    let wash = .03*pool+.12*recess+.04*sconce+.07*cove+.53*reading+.12*ledge;
+    var ambient = vec3<f32>(.357,.32,.388)+violet*(.19*lamp+.14*horizon)+amber*wash;
+    let plate = abs(fract(uv*vec2<f32>(.751,1.21)+.5)-.5);
+    let seam = min(plate.x,plate.y);
+    if ceramic {
+        ambient *= (.74+.26*smoothstep(.001,.007,seam))*(.94+.06*concourse_noise(floor(uv*vec2<f32>(.751,1.21))));
+    }
+    let sparkle = pow(max(0.,dot(refl,sun)),36.);
+    let overhead = exp(-abs(refl.z-.53)*8.);
+    let softbox = abs(dot(refl,vec3<f32>(0.,.94,.341)));
+    let reflection = mix(violet,brass,.51+.40*sin(q.z*2.83));
+    let intensity = select(select(1.,.41,ceramic),.14,cloth);
+    var paint = base*(ambient + amber*(.6*light*facing+.085*horizon))*rough;
+    paint += intensity*(reflection*(.079+.15*overhead+.31*fresnel+.13*pow(softbox,8.))+
+        amber*(.44*sparkle+.13*wash))*(.63+.49*relief);
+    if cloth {
+        let weave = .91+.075*sin(uv.x*610.)*sin(uv.y*570.)+.13*grain;
+        paint = paint*weave+violet*.13*fresnel;
+    }
+    if floor_mat && !bay_enabled() {
+        // Match actual slab boundaries. Keep the mean finish independent
+        // of the small differences in polish that break up reflected light.
+        let slab = (q.xy-vec2<f32>(.68,.75))/vec2<f32>(1.36,1.24);
+        let tile = floor(slab);
+        let wear = .555+.039*(grain-.5)+.022*(pit-.5)+.026*(coarse-.7)+.028*(scrape-.5);
+        let sun_path = pow(max(0.,dot(refl,sun)),86.);
+        let projected = q.xy+refl.xy*1.75/max(.025,refl.z);
+        let pane = 1.-smoothstep(4.,5.6,abs(projected.x));
+        let line = exp(-abs(abs(projected.x)-5.54)*2.);
+        let sheen = smoothstep(.05,.7,refl.y)*(.071+fresnel*.57)*pane;
+        let table_shade = .37+.63*smoothstep(.42,1.47,near_table);
+        let bench = length((q.xy-vec2<f32>(-.27,13.22))*vec2<f32>(.55,1.));
+        let shade = min(min(bench,14.3-q.y),min(q.y-.72,7.9-side));
+        let seat = min(length(q.xy-vec2<f32>(-6.6,1.76)),length(q.xy-vec2<f32>(-8.26,4.55)));
+        let seating = min(seat,min(length(q.xy-vec2<f32>(5.91,1.76)),length(q.xy-vec2<f32>(6.31,12.68))));
+        let footprint = length((q.xy-vec2<f32>(.41,6.54))*vec2<f32>(1.,.48));
+        let occl = table_shade*(.54+.46*smoothstep(.87,1.5,footprint))*
+             (.38+.62*smoothstep(.0,1.19,shade))*(.38+.62*smoothstep(.48,1.,seating));
+        let gloss = .604+.084*(grain-.5)+.032*(pit-.5)+.029*(coarse-.7)+.064*(scrape-.5);
+        let streak = (sun_path*(.13+.63*light)+.36*light+line*.11)*amber + sheen*vec3<f32>(.78,.52,.68);
+        paint = (base*(ambient+.075*lamp)*(.50+.45*wear+.03*concourse_noise(tile))+
+            streak*gloss+brass*(.10*reading+.19*pool+.04*recess))*occl;
+        let joints=abs(fract(slab+.5)-.5);
+        let grout=min(joints.x,joints.y);
+        paint *= .32+.68*smoothstep(.001,.009,grout);
+        paint += brass*.085*exp(-abs(grout-.009)*340.)*(.26+light);
+        paint *= lumen_floor(p,refl,light);
+    }
+    paint = mix(paint*(1.-.58*dirt),vec3<f32>(.50,.45,.41),dust);
+    if bay_enabled() {
+        // Compute the new response in linear light. The rest of the Haven
+        // path returns display colours to finish_surface, so encode once.
+        let ao = bay_contact(p,normal);
+        let indirect = bay_bounce(p,normal,-v);
+        let window_dir = safe_normalize(vec3<f32>(-q.x,offset,2.31-q.z),sun);
+        let broad = (.16+.84*max(0.,dot(normal,window_dir)))/(1.+offset*offset*.018+side*side*.014);
+        let polish = select(select(.78,.24,ceramic),.06,cloth);
+        let fixtures = bay_fixtures(q,normal,refl,polish);
+        let fill = vec3<f32>(.074,.071,.122)+vec3<f32>(.36,.33,.57)*broad+indirect*.52;
+        let direct = vec3<f32>(2.76,1.28,.53)*light*facing;
+        let dye = decode_22(max(base,vec3<f32>(0.)));
+        let environment = fill+fixtures*.49+vec3<f32>(.56,.285,.15)*wash;
+        var result = dye*(environment*ao+direct)*rough;
+        if floor_mat {
+            let grid = (q.xy-vec2<f32>(.68,.75))/vec2<f32>(1.36,1.24);
+            let groove = abs(fract(grid+.5)-.5);
+            let joint = min(groove.x,groove.y);
+            let occluded = lumen_floor(p,refl,select(light,0.,bay_traced()));
+            let polish_mask = .94+.10*(grain-.5)+.04*(pit-.5);
+            let image = bay_gloss(p,q,refl,sun,fresnel)*(.48-.33*residue);
+            let diffuse = dye*(environment*.72*ao+direct*.86);
+            let beam = vec3<f32>(.176,.071,.035)*light*polish_mask;
+            result = ((diffuse+beam)*occluded+image*ao)*polish_mask;
+            result *= .27+.73*smoothstep(.001,.009,joint);
+            result += vec3<f32>(.036,.022,.016)*exp(-abs(joint-.009)*326.)*(.13+light);
+        } else {
+            let spec = lumen_spec(normal,-v,sun,mix(.72,.36,polish),.042);
+            result += vec3<f32>(2.04,1.19,.6)*light*spec;
+            result += (.012+.081*fresnel)*polish*(fixtures+fill)*ao;
+            // Retain the fine surface finish and existing furnishing colours.
+            result = mix(decode_22(max(paint,vec3<f32>(0.)))*ao,result,select(.66,.51,cloth));
+        }
+        result = mix(result*(1.-dirt),vec3<f32>(.24,.19,.15)*(environment+direct)*ao,dust);
+        result += bay_air(q,v,distance);
+        return encode_22(max(result,vec3<f32>(0.)));
+    }
+    return paint + amber*(.052*flare+.039*glow);
+}
+
+// Upper City South. All directions here are in world space (+Y up).
+// Attenuate daylight in linear space as the sky cools and the sun reddens.
+// Counters, windows and basin lights keep their own exposure at dusk.
+const HORIZON_SKYLIGHT = vec3<f32>(.61,.53,.73);
+const HORIZON_SUNLIGHT = vec3<f32>(.58,.46,.44);
+
+fn horizon_sun() -> vec3<f32> {
+    return normalize(vec3<f32>(-1.,.165,.068));
+}
+
+fn horizon_direct(p:vec3<f32>, n:vec3<f32>, actors:bool) -> f32 {
+    let sun=horizon_sun();
+    if dot(n,sun)<=0. { return 0.; }
+    if !bay_traced() { return .72; }
+    let r=(bay_jitter()-.5)*.022;
+    let offset=vec3<f32>(0.,r.x,r.y);
+    let origin=p+n*.018;
+    // Limit the query to the nearby district. The distant silhouettes
+    // and sky dome are a backdrop and must not eclipse the whole street.
+    let a=surface_hit(origin,normalize(sun+offset),48.,actors);
+    let b=surface_hit(origin,normalize(sun-offset),48.,actors);
+    return .5*(smoothstep(39.,48.,a)+smoothstep(39.,48.,b));
+}
+
+fn horizon_pool(xy:vec2<f32>) -> f32 {
+    return length(vec2<f32>(min(abs(xy.x-90.),abs(xy.x-187.5)),xy.y-97.5));
+}
+
+// Finite strips following the stall fronts, gallery and the two basins.
+// Light customers and merchandise from the same fixtures.
+fn horizon_lamps(p:vec3<f32>, n:vec3<f32>) -> vec3<f32> {
+    let xy=vec2<f32>(p.x,-p.z);
+    if (lights.enhanced & NORTH_BIT)!=0u {
+        // The market runs east-west. The two cross streets have their own
+        // paired openings, with a lower amber wash at the showroom.
+        let span=abs(xy.y-97.5);
+        let market=smoothstep(122.,131.,xy.x)*(1.-smoothstep(207.,216.,xy.x));
+        let awning=market*exp(-.7*abs(span-6.7)-.44*abs(p.y-3.18));
+        let rib=abs(fract((xy.x-133.125)/18.75+.5)-.5)*18.75;
+        let arch=market*exp(-1.2*rib-.54*abs(p.y-5.7))*(1.-smoothstep(5.,8.,span));
+        let west=abs(xy.x-112.5);
+        let east=abs(xy.x-221.25);
+        let bay=exp(-.58*abs(span-21.7)-.6*abs(p.y-3.25))*(1.-smoothstep(12.,14.,west));
+        let port=exp(-.36*abs(span-29.2)-.61*abs(east-4.8)-.3*abs(p.y-2.2));
+        return vec3<f32>(1.,.49,.21)*(.62*awning+.69*arch+.57*bay)
+            +mix(vec3<f32>(1.,.47,.21),vec3<f32>(.16,.64,.82),step(97.5,xy.y))*.86*port;
+    }
+    let x=select(75.,109.,xy.x>92.);
+    let north=vec2<f32>(clamp(xy.x,x-2.1,x+2.1),109.65);
+    let e=select(182.,193.,xy.x>187.5);
+    let east=vec2<f32>(clamp(xy.x,e-1.43,e+1.43),76.7);
+    let counter=select(north,east,xy.x>147.);
+    let d=vec3<f32>(counter.x,2.52,-counter.y)-p;
+    let facing=max(0.,.18+.82*dot(n,safe_normalize(d,n)));
+    let strip=length(vec3<f32>(max(0.,abs(xy.x-141.)-19.),xy.y-83.9,p.y-3.1));
+    let amber=4.3*facing/(1.34+dot(d,d))+.45*exp(-.65*strip);
+    let pool=exp(-.96*abs(horizon_pool(xy)-4.49)-.86*abs(p.y-.31));
+    return vec3<f32>(1.,.47,.19)*amber+vec3<f32>(.075,.74,1.)*pool;
+}
+
+// Rough reflection. Use the first hit for visibility and parallax. Estimate
+// its radiance from the height of the windows and the nearby luminous bands.
+fn horizon_image(p:vec3<f32>, r:vec3<f32>, noise:vec2<f32>) -> vec3<f32> {
+    let dir=normalize(r+vec3<f32>(noise.x,noise.y,-noise.x)*.052);
+    let sky=mix(vec3<f32>(.79,.48,.46),vec3<f32>(.19,.32,.57),smoothstep(.01,.44,dir.y));
+    var reach=48.;
+    if bay_traced() && bay_reflections() {
+        reach=surface_hit(p+vec3<f32>(0.,.021,0.),dir,48.,true);
+    } else {
+        // Gallery and fountain planes for the raster path.
+        var z=select(-108.7,-86.2,dir.z>0.);
+        if (lights.enhanced & NORTH_BIT)!=0u {
+            let width=select(21.,29.,p.x>179.);
+            z=select(-97.5-width,-97.5+width,dir.z>0.);
+            if p.x>126. && p.x<210. && abs(p.z+97.5)<6.8 {
+                z=select(-104.3,-90.7,dir.z>0.);
+            }
+        }
+        let t=(z-p.z)*sign(dir.z)/max(.0001,abs(dir.z));
+        if t>0. && t<48. && t*dir.y<8. { reach=t; }
+    }
+    let hit=p+dir*reach;
+    let xy=vec2<f32>(hit.x,-hit.z);
+    let radius=horizon_pool(xy);
+    let blur=.12+.038*reach;
+    if (lights.enhanced & NORTH_BIT)!=0u {
+        let eave=exp(-abs(hit.y-3.46)/blur);
+        let pane=exp(-abs(hit.y-5.11)/(blur+.71))*concourse_noise(floor(xy*.8));
+        let city=vec3<f32>(.041,.047,.095)+horizon_lamps(hit,vec3<f32>(0.,1.,0.))
+            +vec3<f32>(.8,1.1,1.24)*eave+vec3<f32>(.69,.35,.2)*pane;
+        return mix(city,sky*HORIZON_SKYLIGHT,smoothstep(31.,48.,reach));
+    }
+    let pool=1.-smoothstep(4.5,4.95,radius);
+    let ring=exp(-abs(hit.y-.3)/blur);
+    let rail=exp(-abs(hit.y-3.39)/blur)*smoothstep(5.,7.,radius);
+    let gallery=smoothstep(4.,5.,hit.y)*(.25+.75*concourse_noise(floor(xy*.65)));
+    let reflected=horizon_lamps(hit,vec3<f32>(0.,1.,0.));
+    let trim=mix(vec3<f32>(.02,.62,1.25)*ring,vec3<f32>(1.15,.48,.12),smoothstep(.46,.91,hit.y));
+    let city=vec3<f32>(.042,.053,.095)+pool*trim+reflected*.9+
+        vec3<f32>(1.12,1.46,1.55)*rail+vec3<f32>(.63,.26,.115)*gallery;
+    return mix(city,sky*HORIZON_SKYLIGHT,smoothstep(31.,48.,reach));
+}
+
+// The fallback shadow uses the live body bounds. The hardware path sees
+// the skinned triangles, including the moving feet and gaps between limbs.
+fn horizon_feet(p:vec3<f32>) -> f32 {
+    var occlusion=0.;
+    let sun=horizon_sun();
+    for(var i=0u;i<min(shadows.count,CASTERS);i++) {
+        let actor=caster_at(i);
+        let c=actor.sphere.xyz-p;
+        if abs(c.z)>1.5 || c.x>1.2 || c.x< -10. || abs(c.y)>2. { continue; }
+        let contact=.59*(1.-smoothstep(.08,.58,length(c.xz)));
+        let shadow=lumen_distance(c.xz,c.xz-sun.xz*clamp(2.*c.y/sun.y,0.,9.));
+        occlusion=max(occlusion,contact+.31*(1.-smoothstep(.07,.46,shadow)));
+    }
+    return 1.-min(.8,occlusion);
+}
+
+// Inlaid limestone. Sweep the centre lane round each fountain, with
+// radial cuts on the apron and the same paired brass border on the bridge.
+fn horizon_paving(p:vec3<f32>, ray:vec3<f32>, dist:f32) -> vec3<f32> {
+    let xy=vec2<f32>(p.x,-p.z);
+    let n=vec3<f32>(0.,1.,0.);
+    let north=(lights.enhanced & NORTH_BIT)!=0u;
+    // North has straight crossing lanes and no fountain aprons.
+    let radius=select(horizon_pool(xy),100.,north);
+    let center=select(select(90.,187.5,xy.x>138.75),select(112.5,221.25,xy.x>166.875),north);
+    let lane=min(abs(xy.x-center),abs(xy.y-97.5));
+    let side=max(lane-3.45,6.45-radius);
+    let border=min(abs(side),abs(radius-6.45));
+    let aa=clamp(dist*.00086,.003,.065);
+    var slab=(xy-vec2<f32>(select(90.,112.5,north),97.5))/vec2<f32>(1.875,1.25);
+    if radius<6.45 {
+        slab=vec2<f32>(atan2(xy.y-97.5,xy.x-center)*5.092958,(radius-4.45)*1.5);
+    }
+    let tile=concourse_noise(floor(slab)*12.3);
+    let edge=abs(fract(slab+.5)-.5);
+    let joint=min(edge.x,edge.y);
+    let bevel=1.-smoothstep(.002,.009+aa,joint);
+    let groove=1.-smoothstep(.001,.004+aa,joint);
+    let grain=concourse_noise(xy*vec2<f32>(32.,39.))-.5;
+    let cut=concourse_noise(xy*vec2<f32>(4.,7.))-.5;
+    let cloud=concourse_noise(xy*.86+cut*.14)-.5;
+    let finish=1.+.171*(tile-.5)+.142*cut+.14*grain+.135*cloud;
+    let inlay=1.-smoothstep(.21-aa,.21+aa,border);
+    let brass=1.-smoothstep(.016,.021+aa,abs(border-.136));
+    var base=mix(vec3<f32>(.159,.159,.18),vec3<f32>(.085,.101,.135),smoothstep(-.2,.2,side));
+    base=mix(base,vec3<f32>(.045,.057,.094),inlay);
+    base=mix(base,vec3<f32>(.47,.235,.079),brass);
+    let drainage=abs(abs(xy.y-97.5)-9.62);
+    if drainage<.132 && xy.x>67.5 && xy.x<select(116.,210.,north) {
+        let grate=smoothstep(.12,.27,abs(fract(xy.x*16.)-.5));
+        base*=select(.081+.205*grate,.57,drainage>.104);
+    }
+    let r=reflect(ray,n);
+    let sun=horizon_sun();
+    let facing=max(dot(r,sun),0.);
+    let light=horizon_direct(p,n,true);
+    let bounce=bay_bounce(p,haven_vector(n),haven_vector(-ray));
+    let lamps=horizon_lamps(p,n);
+    let fill=(vec3<f32>(.298,.36,.512)+.28*bounce)*HORIZON_SKYLIGHT+lamps;
+    let gold=vec3<f32>(1.,.506,.208)*HORIZON_SUNLIGHT;
+    let diffuse=base*finish*(fill+gold*.82*light);
+    let grazing=pow(1.-clamp(r.y,0.,1.),4.);
+    let reflected=horizon_image(p,r,vec2<f32>(grain,cut));
+    let gloss=(.041+.158*grazing+.031*inlay)*(.91+grain*.33+cut*.22);
+    let glitter=pow(facing,87.)*.31+pow(facing,581.)*1.78;
+    let spec=gold*glitter*(.019+.77*light)*(.94+.43*cut+.4*grain);
+    let contact=bay_contact(p,haven_vector(n));
+    let seam=1.+(.19*bevel-.79*groove)*min(1.,.012/aa);
+    var occlusion=contact*contact*(1.-.64*exp(-3.8*max(0.,radius-4.46)));
+    if !bay_traced() { occlusion*=horizon_feet(p); }
+    return (diffuse+reflected*gloss+spec+.061*lamps)*seam*occlusion;
+}
+
+// Keep the authored cloud shapes and distant towers, cooling the upper
+// sky while concentrating the warm scatter along the western sightline.
+fn horizon_air(linear:vec3<f32>, ray:vec3<f32>, dist:f32) -> vec3<f32> {
+    let west=pow(max(0.,dot(ray,horizon_sun())),8.);
+    let gold=vec3<f32>(1.,.42,.156)*HORIZON_SUNLIGHT;
+    let mist=mix(vec3<f32>(.353,.326,.505)*HORIZON_SKYLIGHT,gold,.72*west);
+    let depth=1.-exp(-max(0.,dist-16.)*.0036);
+    let scatter=(.068*west+.31*pow(west,31.))*(1.-exp(-.027*dist));
+    return mix(linear,mist,depth*.49)+gold*scatter;
+}
+
+fn horizon_surface(p:vec3<f32>, n:vec3<f32>, ray:vec3<f32>, dist:f32,
+                   tag:vec3<f32>, paint:vec3<f32>) -> vec3<f32> {
+    let sun=horizon_sun();
+    let gold=vec3<f32>(1.,.526,.24)*HORIZON_SUNLIGHT;
+    let kind=select(-1.,floor((-.7-tag.r)*.5),tag.r<-.5);
+    let linear=decode_22(max(paint,vec3<f32>(0.)));
+    if kind<0. && tag.b< -1.5 {
+        let cosine=clamp(dot(ray,sun),0.,1.);
+        let zenith=smoothstep(.04,.62,ray.y);
+        let clouds=linear*mix(vec3<f32>(1.19,1.08,.97),vec3<f32>(.47,.84,1.27),zenith);
+        return (clouds+vec3<f32>(.008,.019,.052)*zenith)*HORIZON_SKYLIGHT+
+            gold*(.11*pow(cosine,10.)+.46*pow(cosine,166.)+3.8*pow(cosine,4300.));
+    }
+    if kind<0. && n.y>.93 && abs(p.y)<.32 {
+        return horizon_air(horizon_paving(p,ray,dist),ray,dist);
+    }
+    if kind==2. || kind==4. || kind==6. || tag.r < -20.2 {
+        // Emission survives the fall of shadow across the window reveals.
+        return horizon_air(linear*vec3<f32>(1.16,1.29,1.56),ray,dist);
+    }
+    let r=reflect(ray,n);
+    let nl=max(0.,dot(n,sun));
+    var direct=1.;
+    var ao=1.;
+    var fill=vec3<f32>(0.);
+    if dist<52. {
+        let near=1.-smoothstep(33.,52.,dist);
+        direct=mix(1.,horizon_direct(p,n,true),near);
+        if dist<24. {
+            let weight=1.-smoothstep(16.,24.,dist);
+            ao=mix(1.,bay_contact(p,haven_vector(n)),weight);
+            fill=bay_bounce(p,haven_vector(n),haven_vector(-ray))*.31*weight;
+        }
+    }
+    let fixture=horizon_lamps(p,n);
+    let back=pow(1.-clamp(abs(dot(n,ray)),0.,1.),3.);
+    let strip=exp(-abs(r.y-.135)*8.);
+    let sky_color=mix(vec3<f32>(.12,.25,.48)*HORIZON_SKYLIGHT,gold,pow(max(0.,-r.x),4.));
+    let metal=kind==1. || kind==3. || kind==5. || kind==9.;
+    let rough=select(.61,.39,metal);
+    let spec=lumen_spec(n,-ray,sun,rough,.048);
+    let trim=select(.026,.145,metal);
+    let shine=sky_color*(strip+.55*back)*trim+gold*direct*spec*.76;
+    var material=linear;
+    if kind==0. || kind==1. {
+        let base=decode_22(max(vec3<f32>(0.),vec3<f32>(-tag.r-1.-2.*kind,tag.gb)));
+        material=mix(linear,base,.48);
+    }
+    if kind==7. || kind==8. {
+        let foam=pow(clamp(paint.g,0.,1.),4.);
+        return horizon_air(linear*vec3<f32>(.65,1.14,1.19)+foam*vec3<f32>(.33,.19,.11)+shine,ray,dist);
+    }
+    let ambient=vec3<f32>(.59,.74,1.04)+.21*n.y;
+    let reflected=material*((ambient+fill)*HORIZON_SKYLIGHT+fixture+gold*nl*direct*1.44);
+    let result=reflected+shine+.055*fixture;
+    return horizon_air(result*ao*ao,ray,dist);
+}
+
+// Keep the engine's fitted lights, tint and animation on pedestrians.
+// Add broad skylight to shaded faces and directional light to backlit coats.
+fn horizon_actor(p:vec3<f32>, n:vec3<f32>, v:vec3<f32>, dist:f32,
+                 albedo:vec3<f32>, old:vec3<f32>) -> vec3<f32> {
+    let sun=horizon_sun();
+    let direct=horizon_direct(p,n,false);
+    let gold=vec3<f32>(1.,.54,.265)*HORIZON_SUNLIGHT;
+    let sky=vec3<f32>(.236,.306,.48)*(.78+.33*n.y);
+    let fill=sky*HORIZON_SKYLIGHT+.71*horizon_lamps(p,n);
+    let light=gold*direct*(.81*max(0.,dot(n,sun))+.31*lumen_spec(n,v,sun,.5,.035));
+    let edge=pow(1.-clamp(dot(n,v),0.,1.),4.)*smoothstep(-.42,.61,n.y);
+    return horizon_air(.79*old+decode_22(albedo)*(fill+light)+
+        edge*(vec3<f32>(.026,.049,.084)*HORIZON_SKYLIGHT+.135*light),-v,dist);
+}
+
+// Sample the same local light grid as the room. On glossy floors use
+// the scene hit for parallax and visibility, then gather the light there.
+fn district_image(p:vec3<f32>, n:vec3<f32>, ray:vec3<f32>, grain:f32) -> vec3<f32> {
+@if(FITTED_LIGHTS) {
+    if bay_traced() && bay_reflections() {
+        let dir = normalize(reflect(ray,n)+vec3<f32>(grain,.0,-grain)*.034);
+        let start = p+n*.024;
+        let reach = surface_hit(start,dir,17.,true);
+        if reach<16.99 {
+            let q = start+dir*max(.0,reach-.058);
+            let lit = fitted_lights(q,-dir,-dir,-dir,true,VIS_ROOMS,no_casters(),
+                1.,1.,.32,false,false,false,-dir,.6,vec3<f32>(.04));
+            return min(vec3<f32>(1.3),sqrt(max(vec3<f32>(0.),lit.lit)))*exp(-.075*reach);
+        }
+    }
+}
+    return vec3<f32>(0.);
+}
+
+// Sewer fittings use the water finish's low red codes as flow directions.
+// XY here is the module plan. Keep the current anchored to the machinery.
+fn sewer_water(p:vec3<f32>, n:vec3<f32>, ray:vec3<f32>, mode:f32) -> vec3<f32> {
+    let xy = vec2<f32>(p.x,-p.z);
+    let time = globals.time;
+    if mode==8. {
+        // Faulty ballast with a short double dip, never a total blackout.
+        let phase = fract(.22*time+floor(xy.x*.23+xy.y*.31)*.37);
+        let pulse = exp(-abs(phase-.12)*97.)+.67*exp(-abs(phase-.194)*116.);
+        return vec3<f32>(.82,.49,.245)*(.91-.54*pulse);
+    }
+    let fall = mode==3.;
+    let well = mode==0.;
+    let cross = mode==1.;
+    var flow = select(xy.yx,xy,cross);
+    var froth = 0.;
+    var scum = 0.;
+    if well {
+        var centre = select(vec2<f32>(178.856,202.796),vec2<f32>(254.99,112.51),xy.x>220.);
+        let tower = xy.y>155. && xy.y<188.;
+        if tower { centre = vec2<f32>(209.527,172.15); }
+        if xy.y>300. {
+            centre = select(vec2<f32>(95.066,369.84),vec2<f32>(194.816,390.468),xy.x>150.);
+        }
+        let v = xy-centre;
+        let r = length(v);
+        // Two overlapping eddies avoid a reset when the river turns.
+        let theta = .153*r + .164*time;
+        let spin = mat2x2<f32>(cos(theta),sin(theta),-sin(theta),cos(theta));
+        flow = spin*v + .23*vec2<f32>(sin(1.74*v.x+.65*time),cos(2.16*v.y-.49*time));
+        froth = .84*exp(-abs(r-2.37)*6.)+.54*exp(-abs(r-7.24)*4.);
+        if tower {
+            let near_pipe = length(abs(v)-vec2<f32>(6.144,2.545));
+            froth = .71*exp(-near_pipe*1.6);
+        }
+        for(var j=0; j<4; j++) {
+            let a = f32(j)*1.570796+.785398;
+            let dist = length(v-vec2<f32>(cos(a),sin(a))*5.69);
+            froth += .95*(1.-smoothstep(.29,1.28,dist))
+                + .24*exp(-dist)*sin(dist*19.-time*6.);
+        }
+        scum = smoothstep(6.2,7.45,r);
+    }
+    if fall {
+        flow = vec2<f32>(p.y,p.x-.68*p.z);
+    }
+    let rate = select(.73,2.42,fall);
+    let drift = select(-rate,rate,fall || !cross);
+    let uv = flow + vec2<f32>(time*drift,0.);
+    let large = concourse_noise(uv*vec2<f32>(.96,3.6));
+    let wave = concourse_noise((uv+vec2<f32>(.26*time,.17*large))*vec2<f32>(3.1,11.3));
+    let fine = concourse_noise(uv*vec2<f32>(8.4,34.)+large*2.);
+    let chop = concourse_noise(xy*5.3+vec2<f32>(time*.51,.34*time)+wave*.78);
+    let ripple = (wave-.5)*.54+(fine-.5)*.28+(large-.5)*.32+(chop-.5)*.55;
+    let foam = smoothstep(.694,.978,.26*large+.22*wave+.12*fine+.4*chop+froth*(.29+.33*chop));
+    let grazing = pow(1.-clamp(abs(dot(n,ray)),0.,1.),3.);
+    let body = mix(vec3<f32>(.065,.104,.129),vec3<f32>(.175,.203,.136),clamp(large*.74+scum,0.,1.));
+    var color = body*(.83+.63*ripple);
+    color += vec3<f32>(.19,.286,.318)*(.09+.59*grazing+.26*ripple);
+    if fall {
+        let strand = concourse_noise(vec2<f32>(flow.y*33.,uv.x*1.46));
+        let broken = smoothstep(.35,.84,.33*fine+.41*wave+.26*strand);
+        color += vec3<f32>(.49,.54,.52)*(.051+.29*strand+.36*broken+.17*ripple);
+    } else if n.y>.7 && distance(p,view.world_position)<19. {
+        let bent = normalize(n+vec3<f32>(.093*ripple,0.,.12*(large-.5)));
+        let reflection = district_image(p,bent,ray,ripple);
+        color += min(vec3<f32>(.56),reflection)*(.29+.36*grazing)*(.77+.46*ripple);
+        let line = pow(max(.0,1.-abs(reflect(ray,bent).y-.28)),23.);
+        color += mix(vec3<f32>(.15,.38,.37),vec3<f32>(.74,.38,.14),large)*line*(.27+wave*.43);
+    }
+    return mix(color,vec3<f32>(.55,.63,.57)*(.68+.48*fine),foam);
+}
+
+// Integrate short jets of vapour along the viewing ray. Clip to the visible
+// surface, including actors, so mist stays behind a foreground silhouette.
+fn vent_cloud(eye:vec3<f32>, ray:vec3<f32>, d:f32, at:vec3<f32>, size:f32) -> f32 {
+    let to = vec3<f32>(at.x,at.z+size,-at.y)-eye;
+    let along = dot(to,ray);
+    let across = to-ray*along;
+    let reach = size*1.41;
+    let chord = reach*reach-dot(across,across);
+    if chord<=0. || along < -reach || along>d+reach { return 0.; }
+    let radius = sqrt(chord);
+    let lo = max(0.,along-radius);
+    let hi = min(d,along+radius);
+    if lo>=hi { return 0.; }
+    var fog = 0.;
+    let t = globals.time;
+    for(var i=0; i<5; i++) {
+        let u = mix(lo,hi,(f32(i)+.5)*.2);
+        let p = (ray*u-to)/size;
+        let h = p.y+1.;
+        let width = .09+.33*h;
+        let curl = vec2<f32>(.21*sin(t*1.4+h*3.),.18*cos(t*1.63+h*2.))*h;
+        let rad = length(p.xz-curl);
+        let puff = concourse_noise(vec2<f32>(p.x+p.z*.73,h-t*.84)*3.2);
+        let edge = smoothstep(0.,.12,h)*(1.-smoothstep(.27,2.19,h));
+        fog += edge*(1.-smoothstep(0.,width*(.51+puff),rad))*(.37+puff);
+    }
+    return (hi-lo)*fog*.19/size;
+}
+
+fn sewer_air(ray:vec3<f32>, d:f32, body:vec3<f32>) -> vec3<f32> {
+    let eye = view.world_position;
+    let x = eye.x;
+    let y = -eye.z;
+    var mist = 0.;
+    var hue = vec3<f32>(.56,.735,.69);
+    if y<265. {
+        if y<109. {
+            mist += vent_cloud(eye,ray,d,vec3<f32>(274.61,64.54,21.2),1.34);
+            mist += vent_cloud(eye,ray,d,vec3<f32>(292.04,91.5,22.21),.91);
+            mist += vent_cloud(eye,ray,d,vec3<f32>(287.1,81.16,22.),1.3);
+        }
+        if y>90. && y<159. {
+            mist += vent_cloud(eye,ray,d,vec3<f32>(249.6,107.12,25.2),2.17);
+            mist += vent_cloud(eye,ray,d,vec3<f32>(281.45,148.46,27.8),1.36);
+            mist += vent_cloud(eye,ray,d,vec3<f32>(224.52,124.44,27.92),.94);
+        }
+        if y>145. && x<227. {
+            mist += vent_cloud(eye,ray,d,vec3<f32>(177.24,194.45,29.44),1.4);
+            mist += vent_cloud(eye,ray,d,vec3<f32>(203.62,174.88,29.73),1.62);
+            mist += vent_cloud(eye,ray,d,vec3<f32>(215.42,169.42,29.73),1.62);
+        }
+        if y>149. && x>213. {
+            mist += vent_cloud(eye,ray,d,vec3<f32>(235.,170.62,30.18),1.16);
+            mist += vent_cloud(eye,ray,d,vec3<f32>(225.17,207.1,30.14),.93);
+            mist += vent_cloud(eye,ray,d,vec3<f32>(241.73,186.66,29.37),1.61);
+            mist += vent_cloud(eye,ray,d,vec3<f32>(239.23,223.2,29.66),1.37);
+        }
+    } else if y>352. {
+        mist += vent_cloud(eye,ray,d,vec3<f32>(89.7,375.23,29.16),2.3);
+        mist += vent_cloud(eye,ray,d,vec3<f32>(189.46,385.08,29.15),2.31);
+        mist += vent_cloud(eye,ray,d,vec3<f32>(140.5,388.94,30.16),1.06);
+        mist += vent_cloud(eye,ray,d,vec3<f32>(166.7,392.02,30.16),1.21);
+    } else {
+        hue = vec3<f32>(.58,.67,.64);
+        mist += vent_cloud(eye,ray,d,vec3<f32>(213.94,344.4,27.79),1.07);
+        mist += vent_cloud(eye,ray,d,vec3<f32>(229.2,317.84,24.),2.73);
+        mist += vent_cloud(eye,ray,d,vec3<f32>(244.2,303.41,24.),2.56);
+        mist += vent_cloud(eye,ray,d,vec3<f32>(254.6,317.68,24.),3.42);
+        mist += vent_cloud(eye,ray,d,vec3<f32>(263.7,307.22,23.93),1.85);
+    }
+    return mix(body,hue,1.-exp(-1.78*mist));
+}
+
+// Additive garage details carry a local radius and face centre. The fan
+// blades turn behind a stationary hub, safety cage and stepped housing.
+fn pit_instrument(p:vec3<f32>, n:vec3<f32>, code:vec3<f32>, grain:f32) -> vec3<f32> {
+    let time = globals.time;
+    if code.x>.81 {
+        // Test stand readout. Smoked phosphor with several independent traces.
+        let uv = vec2<f32>(p.x-.83*p.z,p.y);
+        let row = floor(uv.y*7.);
+        let bar = step(.32,fract(uv.y*7.))*step(.14,fract(uv.x*12.));
+        let level = .48+.33*sin(row*71.4+time*.85)+.11*cos(time*3.7+row*7.);
+        let light = bar*(1.-smoothstep(level,level+.02,fract(uv.x*.76)));
+        let trace = smoothstep(.94,.993,cos(uv.x*4.8-time*1.3));
+        let ink = select(vec3<f32>(.23,.72,.76),vec3<f32>(.99,.58,.21),code.y>.5);
+        return vec3<f32>(.033,.063,.071)+ink*(.071+light*.77+trace*.18+grain*.06);
+    }
+    let side = select(p.x,-p.z,abs(n.x)>.7);
+    let uv = (vec2<f32>(side,p.y)-code.yz*vec2<f32>(256.,16.))/max(.1,code.x*2.);
+    let r = length(uv);
+    let a = atan2(uv.y,uv.x+.00001);
+    let phase = a+time*(.82+.18*sin(.72*time))+r*.54;
+    let blade = fract(phase*2.069);
+    let fin = smoothstep(.09,.14,blade)*(1.-smoothstep(.67,.74,blade));
+    let rim = exp(-abs(blade-.62)*43.);
+    let light = .56+.27*cos(a-1.1)+.11*cos(phase*3.);
+    let alloy = vec3<f32>(.47,.5,.48)*(fin*(.44+.44*blade)+.64*rim)*light;
+    return vec3<f32>(.057,.061,.059)+alloy*(.73+.39*r)+grain*.045;
+}
+
+fn exhaust_air(ray:vec3<f32>, d:f32, body:vec3<f32>) -> vec3<f32> {
+    let eye = view.world_position;
+    // The annex shares this district but is a storey lower.
+    if eye.y<2.3 || length(eye.xz-vec2<f32>(153.,-86.))>25. { return body; }
+    let fog = vent_cloud(eye,ray,d,vec3<f32>(150.31,85.54,3.17),.74)
+            + vent_cloud(eye,ray,d,vec3<f32>(156.15,85.54,3.17),.53);
+    return mix(body,vec3<f32>(.63,.54,.43),min(.41,fog*.84));
+}
+
+// One automated repair head in the main workshop. Cull the whole effect
+// beyond the bay and clip the individual incandescent chips against depth.
+fn pit_air(ray:vec3<f32>, d:f32, body:vec3<f32>) -> vec3<f32> {
+    let eye = view.world_position;
+    let source = vec3<f32>(83.25,5.85,-90.45);
+    let delta = source-eye;
+    let t = dot(delta,ray);
+    if t< -3. || t>d+3. || dot(delta,delta)>740. { return body; }
+    let miss = length(delta-t*ray);
+    if miss>3.25 { return body; }
+    let time = globals.time;
+    let pulse = smoothstep(-.4,.36,sin(time*2.87)+.39*sin(time*5.73));
+    let arc = pulse*(.72+.24*sin(49.*time));
+    let fog = vent_cloud(eye,ray,d,vec3<f32>(83.25,90.45,5.86),.87);
+    var out = mix(body,vec3<f32>(.52,.58,.62),min(.42,fog*(.72+arc)));
+    if miss>2.88 { return out; }
+    if t>0. && t<d+.065 {
+        out += vec3<f32>(.53,.82,1.1)*arc*(1.7*exp(-miss*36.)+.24*exp(-miss*4.4));
+    }
+    let hit = delta-ray*d;
+    out += vec3<f32>(.35,.56,.77)*arc*exp(-dot(hit,hit)*1.65);
+    for (var i=0;i<18;i++) {
+        let tick = time*1.48+f32(i)*.618;
+        let age = fract(tick)/1.48;
+        let birth = time-age;
+        if sin(birth*2.87)+.39*sin(birth*5.73)<.02 { continue; }
+        let seed = f32(i)*19.17+floor(tick)*5.2;
+        let v = vec3<f32>(3.04*sin(seed),.92+1.5*cos(seed*2.9),1.+1.73*sin(seed*1.73));
+        let rel = delta+age*(v-vec3<f32>(0.,4.91*age,0.));
+        let z = dot(rel,ray);
+        if z<0. || z>d || rel.y+eye.y<3.77 { continue; }
+        let vel = v-vec3<f32>(0.,9.82*age,0.);
+        let tangent = vel-ray*dot(vel,ray);
+        let tail = clamp(-dot(rel,tangent)/max(.001,dot(tangent,tangent)),-.035,0.);
+        let gap = length(rel-z*ray+tangent*tail);
+        let size = .008+z*.00056;
+        let glow = (1.-smoothstep(size*.18,size*1.48,gap))+.32*exp(-gap*39.);
+        out += vec3<f32>(1.54,.81,.29)*glow*(1.-age*1.36);
+    }
+    return out;
+}
+
+// The base uses finish 5 for the operations globe and inset glass displays.
+// Projecting onto the sphere in world space keeps the map fixed as the camera moves.
+fn command_glass(p:vec3<f32>, n:vec3<f32>, ray:vec3<f32>, code:vec3<f32>) -> vec3<f32> {
+    let t = globals.time;
+    if code.x<.2 {
+        let v = normalize(p-vec3<f32>(-58.77,1.7,-18.03));
+        let a = atan2(v.z,v.x+.000001)+t*.23;
+        let lon = vec2<f32>(sin(a),cos(a))*length(v.xz);
+        let q = lon+vec2<f32>(1.9,.74)*v.y;
+        let land = concourse_noise(q*4.)+.42*concourse_noise(q*11.)+.18*concourse_noise(q*26.);
+        let coast = smoothstep(.78,.83,land);
+        let lat = asin(clamp(v.y,-1.,1.));
+        let grid = smoothstep(.979,.998,max(cos(24.*a),cos(lat*24.)));
+        let scan = exp(-abs(v.y-.78*sin(t*.81))*66.);
+        let rim = pow(1.-clamp(abs(dot(v,ray)),0.,1.),2.);
+        let lights = smoothstep(.73,.92,concourse_noise(floor(q*118.)))*coast;
+        let ink = vec3<f32>(.19,.72,1.)*(.12+.48*coast+.29*grid+rim+.55*scan);
+        return ink*(.88+.12*sin(p.y*206.))+vec3<f32>(1.1,.56,.18)*lights;
+    }
+    let uv = vec2<f32>(select(p.x,-p.z,abs(n.x)>.68),p.y)*code.z;
+    let ink = mix(vec3<f32>(.18,.77,.96),vec3<f32>(1.,.18,.08),code.y);
+    let fine = fract(uv*vec2<f32>(11.,16.));
+    let grid = step(.95,max(fine.x,fine.y));
+    let glass = vec3<f32>(.012,.026,.047)+ink*(.049+.098*grid);
+    if code.x<.54 {
+        let line = floor(uv.y*10.);
+        let bar = step(.34,fract(uv.y*10.))*step(.21,fract(uv.x*19.));
+        let width = .38+.24*sin(line*9.6+t)+.12*cos(t*2.3);
+        let lit = step(fract(uv.x*1.24+.31*line),width);
+        return glass+ink*(.63*bar*lit+.08*sin(t+uv.x*3.));
+    }
+    if code.x<.83 {
+        let x = fract(.75*uv.x-t*.31);
+        let a = .32*exp(-290.*(x-.41)*(x-.41))*sin(57.*x)+.036*sin(x*13.);
+        let d = abs(fract(1.55*uv.y+.5)-.5-a);
+        return glass+ink*(1.-smoothstep(.014,.048,d))*(.82+.18*x);
+    }
+    // Recessed sector plots. The grid continues through the mullions.
+    let cell = floor(uv*2.);
+    let site = fract(uv*2.)-.5;
+    let sweep = smoothstep(.89,1.,cos(uv.x*2.8-t*.93));
+    let active_cell = smoothstep(.58,.87,concourse_noise(cell*4.));
+    let arc = exp(-abs(length(site)-.22)*48.);
+    let path = abs(sin(uv.x*1.6+uv.y*3.2+.51*sin(uv.y*6.)));
+    return glass+ink*(.15*sweep+.42*exp(-path*25.)+.18*grid)
+           +vec3<f32>(.94,.54,.28)*active_cell*(arc+.73*exp(-length(site)*19.));
+}
+
+// Glass and inlaid stone for the Exchange residence. The final two channels
+// on the skyline panels hold the centre of the sun in the plane of the wall.
+fn estate_glass(p:vec3<f32>, n:vec3<f32>, ray:vec3<f32>, code:vec3<f32>) -> vec3<f32> {
+    let t = globals.time;
+    let side = select(p.x,-p.z,abs(n.x)>.72);
+    let rim = 1.-abs(dot(ray,n));
+    if code.x<.22 {
+        let q = vec2<f32>(side,p.y+t*1.46);
+        let rain = concourse_noise(q*vec2<f32>(31.,1.49));
+        let foam = concourse_noise(q*vec2<f32>(91.,5.2));
+        let fall = .58*rain+.42*foam;
+        let crest = smoothstep(.57,.84,fall);
+        let mist = 1.-smoothstep(.59,.92,p.y+.19*foam);
+        return mix(vec3<f32>(.024,.097,.13),vec3<f32>(.32,.78,.78),fall*fall)
+            + vec3<f32>(.61,.75,.79)*(.67*crest+.24*rim+.34*mist);
+    }
+    if code.x<.4 {
+        let q = p.xz*vec2<f32>(7.,13.);
+        let a = concourse_noise(q+vec2<f32>(t*.4,-t));
+        let b = concourse_noise(q*1.6+vec2<f32>(a*2.,.72*t));
+        let ripple = sin(p.z*22.+t*3.+a*5.);
+        let gleam = smoothstep(.61,.94,b+.115*ripple);
+        let reflection = pow(rim,3.)*(.75+.25*ripple);
+        return vec3<f32>(.027,.148,.18)*(.70+.68*b)+vec3<f32>(.56,.93,.87)*gleam*.29
+            + vec3<f32>(.59,.32,.17)*reflection*reflection;
+    }
+    if code.x<.58 {
+        // Flush inset chase lights along the service lanes.
+        let phase = fract(-p.z/16.+t*.37);
+        let pulse = exp(-phase*9.);
+        return mix(vec3<f32>(.15,.33,.33),vec3<f32>(.44,.94,.96),pulse);
+    }
+    if code.x<.78 {
+        let uv = vec2<f32>(side,p.y)*vec2<f32>(1.34,1.);
+        let row = floor(uv.y*11.);
+        let dots = step(.35,fract(uv.y*11.))*step(.13,fract(uv.x*16.));
+        let w = .45+.31*sin(27.*row+t*.93);
+        let bar = 1.-smoothstep(w,w+.022,fract(uv.x+.31*row));
+        let ink = mix(vec3<f32>(.23,.85,.93),vec3<f32>(.99,.53,.14),code.y);
+        return vec3<f32>(.014,.03,.05)+ink*(.072+.74*bar*dots);
+    }
+    // Lacquer triptych with three layers of brass rooftops and a beaten gold sun.
+    let uv = vec2<f32>(side-code.y*128.,p.y-code.z*8.);
+    let r = length(uv);
+    let grain = concourse_noise(uv*117.);
+    var c = mix(vec3<f32>(.21,.066,.074),vec3<f32>(.041,.029,.075),smoothstep(-.69,1.15,uv.y));
+    let gold = vec3<f32>(.92,.57,.23)*(.78+.28*grain);
+    c += gold*(.13*exp(-r*1.38)+.52*(1.-smoothstep(.64,.65,r)));
+    c += gold*(.66*exp(-abs(r-.775)*116.)+.54*exp(-abs(r-1.13)*146.));
+    for (var j=0; j<3; j++) {
+        let k = f32(j);
+        let x = uv.x*(4.-k*1.24)+13.6*k;
+        let id = floor(x);
+        let seed = concourse_noise(vec2<f32>(id*16.7,3.93*k));
+        let w = abs(fract(x)-.5);
+        let h = uv.y+.73+.39*k-1.18*seed+.25*exp(-abs(uv.x));
+        let roof = max(h+.8*pow(w*2.,4.),w-.45);
+        let trim = exp(-abs(roof)*143.);
+        let lamp = step(.85,fract(uv.y*13.))*step(.51,fract(x*5.));
+        let stone = vec3<f32>(.035,.067,.085)*(1.5-.48*k);
+        c = mix(c,stone+gold*lamp*.51,1.-smoothstep(-.008,.003,roof))+gold*trim*.7;
+    }
+    return c+gold*.11*rim;
+}
+
+// Shipboard finishes. The originals retain their lightmaps, bolts and paint.
+// Use metres on the dominant face so wear and seams stay fixed to the hull.
+fn spire_orbit(ray:vec3<f32>, old:vec3<f32>, second:bool) -> vec3<f32> {
+    let t=globals.time;
+    let port=select(vec3<f32>(-.94,-.42,-.17),vec3<f32>(1.,-.34,.16),second);
+    // All panes on the bridge see the same horizon, including the side glass.
+    // Switch projections inside the windowless companionway between compartments.
+    let bow=view.world_position.z < -105. && !second;
+    let axis=normalize(select(port,vec3<f32>(-.22,-.31,-1.),bow));
+    let tangent=normalize(cross(axis,vec3<f32>(0.,1.,0.)));
+    let uv=vec2<f32>(dot(ray,tangent),dot(ray,cross(tangent,axis)));
+    let u=ray.xz*4.+ray.y*vec2<f32>(.87,2.);
+    let dust=concourse_noise(u)*.52+concourse_noise(u*3.1)*.31+concourse_noise(u*9.7)*.17;
+    let band=exp(-abs(ray.y+.16*ray.z-.09)*5.);
+    var sky=vec3<f32>(.018,.031,.068)+old*vec3<f32>(.91,1.06,1.2);
+    sky+=band*pow(dust,2.)*vec3<f32>(.36,.18,.37);
+    let mu=dot(ray,axis);
+    let edge=mu-select(.817,.905,bow);
+    if edge>0. {
+        let land=uv/(.57+sqrt(max(.0,edge))*.52);
+        let wind=land*vec2<f32>(5.,15.)+vec2<f32>(t*.002,0.);
+        let cloud=.48*concourse_noise(wind)+.26*concourse_noise(wind*2.9)+
+            .17*concourse_noise(wind*7.8)+.09*concourse_noise(wind*18.);
+        let day=smoothstep(-.2,.51,uv.x+.48*uv.y+.18);
+        let haze=smoothstep(.33,.67,cloud);
+        let cities=pow(concourse_noise(floor(land*389.)),12.)*smoothstep(.28,.6,cloud);
+        let night=vec3<f32>(.018,.036,.104)+vec3<f32>(.92,.42,.12)*cities;
+        sky=mix(night,mix(vec3<f32>(.08,.22,.39),vec3<f32>(.83,.77,.65),haze),day);
+        sky+=vec3<f32>(.09,.17,.22)*exp(-edge*22.);
+    }
+    sky+=vec3<f32>(.35,.69,1.)*(.61*exp(-abs(edge)*174.)+.26*exp(-abs(edge)*24.));
+    let sun=normalize(axis+select(vec3<f32>(0.,.67,-.23),vec3<f32>(-.24,.409,.03),bow));
+    let sunward=max(0.,dot(ray,sun));
+    return sky+vec3<f32>(1.,.55,.26)*(.44*pow(sunward,47.)+2.8*pow(sunward,1694.));
+}
+
+// Recessed displays use panel-local coordinates, independent of the wall angle.
+fn spire_display(uv:vec2<f32>, mode:f32) -> vec3<f32> {
+    let t=globals.time;
+    let q=uv*2.-1.;
+    let grid=abs(fract(uv*vec2<f32>(24.,14.)+.5)-.5);
+    let reticle=length((q-vec2<f32>(-.28,0.))*vec2<f32>(1.45,1.));
+    let sweep=vec2<f32>(cos(t*.68),sin(t*.68));
+    let accent=select(vec3<f32>(.18,.86,1.),vec3<f32>(1.,.49,.13),mode>.48);
+    let cell=floor(uv*vec2<f32>(9.,16.));
+    let data=concourse_noise(cell+floor(t*1.7));
+    var lines=.17*(1.-smoothstep(.012,.067,min(grid.x,grid.y)));
+    if q.x<.34 && mode<.7 {
+        let radial=abs(fract(reticle*5.+.5)-.5);
+        lines+=.53*(1.-smoothstep(.02,.076,radial))*(1.-step(.82,reticle));
+        let dotp=dot(sweep,vec2<f32>((q.x+.28)*1.45,q.y));
+        lines+=.55*exp(-abs(reticle-dotp)*32.)*(1.-step(.8,reticle));
+        lines+=.3*exp(-abs(q.y)*104.);
+    } else {
+        let stripe=abs(fract(uv.y*16.)-.5);
+        lines+=step(.35,data)*(1.-smoothstep(.09,.2,stripe))*.76;
+    }
+    lines+=.79*step(.90,abs(q.y));
+    let tube=.88+.12*cos(uv.y*491.);
+    return vec3<f32>(.016,.036,.071)+accent*(lines+.075)*tube;
+}
+
+fn spire_finish(p:vec3<f32>, n:vec3<f32>, ray:vec3<f32>, raw:vec3<f32>, code:vec3<f32>, second:bool) -> vec3<f32> {
+    let id=select(-code.r,round(-code.r),code.r < -63.);
+    if id==70. || id==72. {
+        return spire_orbit(ray,select(raw,vec3<f32>(0.),id==72.),second);
+    }
+    let t=globals.time;
+    let xy=vec2<f32>(p.x,-p.z);
+    let dist=length(p-view.world_position);
+    let v= -ray;
+    let r=reflect(ray,n);
+    let facing=1.-clamp(abs(dot(n,v)),0.,1.);
+    let along=select(vec2<f32>(p.x,p.y),vec2<f32>(-p.z,p.y),abs(n.x)>abs(n.z));
+    let uv=select(along,xy,abs(n.y)>.73);
+    let grain=concourse_noise(uv*vec2<f32>(97.,172.))-.5;
+    let patina=concourse_noise(uv*4.63)-.5;
+    let scuff=concourse_noise(uv*vec2<f32>(13.,71.))-.5;
+    let deck=id==66. && abs(n.y)>.8;
+    let repair=select(length(xy-vec2<f32>(50.1,34.)),length(xy-vec2<f32>(62.3,100.4)),second);
+    let heat=exp(-.27*repair);
+    let amber=vec3<f32>(1.,.29,.075);
+    let blue=vec3<f32>(.46,.79,1.);
+    let flash=smoothstep(.4,.97,sin(t*2.18+.13*p.x-.09*p.z));
+    let light=clamp(dot(raw,vec3<f32>(.29,.6,.11)),.0,1.);
+    let fixture=id<63.;
+    let family=floor((id-49.+.25)*.5);
+    var base=vec3<f32>(id-49.-2.*family,code.gb);
+    if fixture && family==5. { return spire_display(code.gb,base.r); }
+    if fixture && family==1. {
+        let alarm=base.r>.94 && base.g<.24;
+        return base*(select(1.18,.48+.97*flash,alarm)+.05*grain-.12*facing);
+    }
+    var gloss=.42;
+    let grey=vec3<f32>(.57,.63,.68);
+    if !fixture {
+        base=mix(grey,clamp(raw,vec3<f32>(.02),vec3<f32>(1.)),.34)*(.18+.57*light);
+        if id==65. { base=vec3<f32>(.68,.086,.05)*(.55+.96*light); }
+        if id==69. { base=vec3<f32>(.24,.30,.36)*(.62+.73*light); gloss=.76; }
+        if id==68. { base=vec3<f32>(.24,.29,.33)*(.55+.89*light); gloss=.07; }
+        if id==71. { base=raw*.87; }
+        if id==67. {
+            let lens=select(.87,.53,p.y < select(-.16,1.1,second || xy.y>105.));
+            return mix(raw,blue,.26)*(.14+lens*light);
+        }
+        if id==66. {
+            base=vec3<f32>(.13,.175,.226)*(.71+.8*light);
+            gloss=.86;
+        }
+    } else {
+        gloss=select(.72,.13,family==6.);
+    }
+    var seam=1.;
+    if !fixture && (deck || id==64. || id==65.) {
+        let tile=uv/select(vec2<f32>(1.58,.81),vec2<f32>(.84,1.19),deck);
+        let local=abs(fract(tile)-.5);
+        let edge=.5-max(local.x,local.y);
+        let aa=clamp(.00094*dist,.002,.032);
+        let join=1.-smoothstep(.002,.006+aa,edge);
+        let roll=1.-smoothstep(.001,.004+aa,abs(edge-.013));
+        let screw=1.-smoothstep(.004,.009+aa,length(local-.46));
+        seam=1.+(.18*roll-.68*join-.44*screw)*min(1.,.012/aa);
+        base*=.9+.15*concourse_noise(floor(tile)*7.85);
+    }
+    let overhead=max(0.,n.y+.27);
+    let key=normalize(vec3<f32>(.46,.86,-.32));
+    let edge=pow(facing,3.);
+    let streak=exp(-abs(r.y-.22)*11.);
+    let metal=(.135*edge+.102*streak+.51*lumen_spec(n,v,key,.41,.052))*gloss;
+    let scratch=.98+.079*grain+.105*patina+.063*scuff;
+    let keylight=vec3<f32>(.083,.104,.138)+blue*(.045+.085*overhead+.18*max(0.,dot(n,key)));
+    var spill=vec3<f32>(0.);
+@if(FITTED_LIGHTS) {
+    if dist<30. {
+        let lit=fitted_lights(p,n,n,n,true,VIS_ROOMS,no_casters(),1.,1.,.48,false,true,false,v,.53,vec3<f32>(.04));
+        spill=min(vec3<f32>(.74),sqrt(max(vec3<f32>(0.),lit.lit)));
+    }
+}
+    let hot=heat*(.72+.18*sin(t*4.)+.074*sin(t*7.));
+    let station=select(xy.y,xy.x,(!second && abs(xy.y-20.71)<4.4 && xy.x>20.7) ||
+        (second && xy.y>115.) || (!second && xy.y>116. && xy.y<125. && xy.x<25.));
+    let pool=.5+.5*cos(1.342*station-1.);
+    let warning=pow(.5+.5*cos(.52*station+.3),4.);
+    let tint=mix(vec3<f32>(.66,.92,1.),vec3<f32>(1.,.178,.06),warning);
+    let ambient=keylight+spill*.24+tint*(.084+.28*pool+.63*warning*flash)+amber*(hot+.056*flash);
+    var colour=base*ambient*scratch+blue*metal+spill*.019;
+    if deck {
+        let reflected=district_image(p,n,ray,grain+.41*patina);
+        let floor_z=select(-1.275,0.,second || xy.y>105.);
+        let hit=xy+vec2<f32>(r.x,-r.z)*((floor_z+2.86-p.y)/max(.06,r.y));
+        let parallel=select(hit.yx,hit,(!second && abs(xy.y-20.71)<4.4 && xy.x>20.7) ||
+            (second && xy.y>115.) || (!second && xy.y>116. && xy.y<125. && xy.x<25.));
+        let row=abs(fract(parallel.x/4.68-.034)-.5)*4.68;
+        let shine=exp(-3.4*max(0.,row-.46))*(.39+.17*scuff+.3*patina);
+        colour+=reflected*(.139+.23*edge)+tint*shine*(.19+.41*edge);
+        colour+=amber*(hot*.27+flash*.087*warning);
+    }
+    var ao=1.;
+    if dist<14. && (!fixture || deck) {
+        ao=mix(1.,bay_contact(p,haven_vector(n)),1.-smoothstep(7.,14.,dist));
+    }
+    let smoke=.012+.035*heat;
+    let air=mix(vec3<f32>(.125,.195,.27),vec3<f32>(.61,.24,.105),heat);
+    return mix(colour*ao*seam,air,1.-exp(-smoke*dist));
+}
+
+
+fn district_kind(red:f32) -> f32 {
+    return floor((-red-49.+.25)*.5);
+}
+
+
+// Aged metal, opal glass, oxidised iron, wet pipework, spun gold,
+// running water and scavenged canvas. Coordinates stay fixed to the room.
+fn district_finish(p:vec3<f32>, n:vec3<f32>, ray:vec3<f32>, code:vec3<f32>) -> vec3<f32> {
+    let tag = -code.x-49.;
+    let kind = district_kind(code.x);
+    let district = (lights.enhanced >> 18u) & 15u;
+    let sewer = district==1u;
+    let club = district==3u || district==4u || district==8u;
+    let base = vec3<f32>(tag-2.*kind,code.yz);
+    let q = vec2<f32>(p.x+.67*p.z,p.y+.31*p.x-.5*p.z);
+    let rough = concourse_noise(q*6.);
+    let grain = concourse_noise(q*114.)-.5;
+    let fres = pow(1.-clamp(abs(dot(n,ray)),0.,1.),3.);
+    if kind==1. {
+        if district==6u {
+            return base*(.84+.14*rough+.089*grain-.07*fres);
+        }
+        if club {
+            let lens = mix(base,vec3<f32>(.8,.78,.67),.19);
+            var flicker = 1.;
+            if district!=3u && base.r>.94 && base.r<.98 && base.g<.21 {
+                let t = globals.time+floor(p.x*.2-p.z*.11);
+                flicker -= .58*smoothstep(1.13,1.48,sin(t*3.1)+.52*sin(t*22.7));
+            }
+            return lens*(.89+.12*rough+.09*grain-.14*fres)*flicker;
+        }
+        if sewer {
+            // Dirt collecting on the protective glass dulls the coloured tubes.
+            let soot = concourse_noise(q*vec2<f32>(19.,3.));
+            let lens = mix(base,vec3<f32>(.69,.70,.53),.35);
+            return lens*(.82+.23*soot+.115*grain-.19*fres);
+        }
+        return base*(1.17+.07*grain-.15*fres);
+    }
+    if kind==5. {
+        if district==6u { return estate_glass(p,n,ray,base); }
+        if district==5u { return command_glass(p,n,ray,base); }
+        if club { return pit_instrument(p,n,base,grain); }
+        if base.r < .04 {
+            return sewer_water(p,n,ray,round(base.r*255.));
+        }
+        let flow = vec2<f32>(q.x*31.,p.y*1.8+globals.time*4.6);
+        return base*(.34+.68*concourse_noise(flow)+fres*.5);
+    }
+    let r = reflect(ray,n);
+    let lap = concourse_noise(q*1.8);
+    let stripe = concourse_noise(vec2<f32>(q.x*12.,p.y*.76));
+    let pit = smoothstep(.57,.79,.56*lap+.23*rough+.21*stripe+.18*grain);
+    let key = max(0.,dot(n,normalize(vec3<f32>(.55,.86,-.27))));
+    let bounce = bay_bounce(p,haven_vector(n),haven_vector(-ray));
+    let lighting = .41+.24*key+.11*n.y+.22*(rough-.5)+grain*.14;
+    let contact = bay_contact(p,haven_vector(n));
+    if kind==6. {
+        if district==6u {
+            let weave = .046*sin(144.*q.x)*cos(143.*q.y);
+            let pile = .058*cos(24.*q.x+2.*lap)*sin(17.*q.y);
+            return base*(lighting+.23*lap+weave+pile+.35*fres)*contact+.24*bounce;
+        }
+        let thread = sin(q.x*115.)*sin(q.y*98.);
+        return base*(lighting+.09*thread-.3*pit+.28*fres)*contact+bounce*.24;
+    }
+    if district==6u && (kind==4. || kind==0.) {
+        let line = exp(-abs(r.y-.44+.07*grain)*12.);
+        let glint = .045+.16*line+.24*fres;
+        let brass = kind==4.;
+        let sheen = select(vec3<f32>(.66,.59,.66),vec3<f32>(1.,.64,.29),brass);
+        return (base*(lighting+.18*lap)+sheen*glint*(.7+.41*rough))*contact+.38*bounce;
+    }
+    if district==5u && kind==0. {
+        let brushed = concourse_noise(vec2<f32>(q.x*5.,p.y*261.+p.z*.4));
+        let glint = exp(-abs(r.y-.42+.04*grain)*15.);
+        let alloy = base*(lighting+.13*(brushed-.5)+.22*stripe);
+        let shine = vec3<f32>(.7,.83,1.)*(.031+.15*fres+.13*glint);
+        return (alloy+shine*(.49+.59*rough))*contact+.46*bounce;
+    }
+    let oxide = select(.28, .93, kind==2. || kind==3.)*pit;
+    let albedo = mix(base,vec3<f32>(.40,.17,.082)*(.7+stripe),oxide);
+    let cut = abs(r.y-.49+.04*grain);
+    let strip = exp(-cut*21.)+.28*exp(-cut*5.);
+    let glint = (.08+.36*fres+strip*.25)*(1.-oxide);
+    let env = mix(vec3<f32>(.38,.74,.90),vec3<f32>(1.,.62,.3),.5+.49*r.x);
+    let gloss = select(.75,1.35,kind==3. || kind==4.);
+    var direct = vec3<f32>(.08);
+    var detail = vec3<f32>(0.);
+@if(FITTED_LIGHTS) {
+    let lit = fitted_lights(p,n,n,n,true,VIS_ROOMS,no_casters(),1.,1.,.13,
+        false,true,true,-ray,select(clamp(.46-.15*gloss+.21*oxide,.22,.7),.48+.24*oxide,sewer),vec3<f32>(.095));
+    direct = .34*min(vec3<f32>(1.55),sqrt(max(vec3<f32>(0.),lit.lit)));
+    detail = .18*min(vec3<f32>(1.5),sqrt(max(vec3<f32>(0.),lit.spec)));
+}
+    if sewer || club {
+        // Temper the exposed alloy with the same olive-grey iron as the
+        // original rails. Rust dulls the reflected lamps, especially at joints.
+        let luma = dot(base,vec3<f32>(.30,.59,.11));
+        let iron = mix(base,luma*vec3<f32>(1.,.97,.88),select(.38,.21,club));
+        let scale = vec3<f32>(.32,.178,.097)*(.55+.86*stripe);
+        let alloy = mix(iron,scale,oxide);
+        let soot = .76+.18*stripe+.20*lap;
+        let lit_metal = alloy*(lighting+direct)*soot;
+        let sheen = (1.-oxide)*(.061+.19*fres+.116*strip)*(.59+.44*rough);
+        let fill = vec3<f32>(.48,.48,.415)+direct*.82;
+        return (lit_metal+detail*.86+sheen*fill)*contact+bounce*.3;
+    }
+    if n.y>.95 && kind==0. && p.y<.03 {
+        detail += (.16+.26*fres)*district_image(p,n,ray,grain);
+    }
+    return (albedo*(lighting+direct)+detail+glint*gloss*mix(env,albedo,select(.23,.77,kind==4.)))*contact+bounce*.32;
+}
+
+// Keep the baked shadows, add deposits that bridge UV seams and a broken
+// grazing sheen on the deck. The wet line follows the actual waterworks.
+// Matched by grass/wetland.rs in game XY. Shorter wavelengths only
+// perturb the margin so the reeds stay on the banks at every distance.
+fn marsh_level(xy:vec2<f32>) -> f32 {
+    let q = xy-vec2<f32>(250.,200.);
+    return .48*sin(.68*q.x+.32*q.y) + .31*sin(.46*q.y-.23*q.x) + .21*sin(1.17*q.y+.92*q.x);
+}
+
+// Displaced, flattened pebbles with an occluded foot and a wet bevel.
+// Each ellipse and its shadow fit inside their jittered cell.
+fn scree_layer(xy:vec2<f32>, noise:f32, light:vec2<f32>) -> vec2<f32> {
+    let cell = floor(xy);
+    var h = fract(vec3<f32>(cell.xyx)*vec3<f32>(.1031,.11369,.13787));
+    h += dot(h,h.yzx+19.19);
+    h = fract((h.xxy+h.yzz)*h.zyx);
+    let point = fract(xy)-(.5+(h.xy-.5)*.34);
+    let local = vec2<f32>(point.x+point.y*(h.z-.5)*.9,point.y*(1.05+.83*h.y));
+    let radius = .093+.148*h.z;
+    let edge = mix(length(local),max(abs(local.x),abs(local.y)),.54*h.x)/radius+.24*noise;
+    let occlusion = 1.-smoothstep(.77,1.44,edge);
+    let cover = 1.-smoothstep(.81,1.02,edge);
+    let dome = sqrt(max(0.,1.-edge*edge));
+    let side = dot(local/radius,light);
+    let shine = smoothstep(.41,.88,side)*smoothstep(.29,.59,edge);
+    let facet = (.57*dome+.34*side+.39*h.x+.18*noise+.47*shine);
+    return vec2<f32>(cover*facet,occlusion);
+}
+
+fn district_surface(p:vec3<f32>, n:vec3<f32>, old:vec3<f32>, room:bool, id:u32, kind:f32) -> vec3<f32> {
+    let delta = p-view.world_position;
+    let d = length(delta);
+    let ray = delta/max(.001,d);
+    let cool = vec3<f32>(.35,.72,.78);
+    let warm = vec3<f32>(1.,.54,.24);
+    var air = vec3<f32>(.17,.22,.29);
+    var dye = vec3<f32>(.96,1.,1.06);
+    var density = .004;
+    var grime = .28;
+    if id==1u {
+        air=vec3<f32>(.12,.32,.34);
+        dye=vec3<f32>(.82,1.04,1.09);
+        density=.018;
+        grime=1.;
+    } else if id==2u {
+        air=vec3<f32>(.39,.35,.34);
+        dye=vec3<f32>(1.08,.94,.89);
+        density=.009;
+        grime=.93;
+    } else if id==3u {
+        dye=vec3<f32>(.85,.99,1.12);
+        grime=.62;
+    } else if id==4u || id==8u {
+        dye=vec3<f32>(1.09,.91,.90);
+        air=vec3<f32>(.33,.21,.21);
+        grime=.81;
+    } else if id==5u {
+        dye=vec3<f32>(.88,.96,1.11);
+        grime=.11;
+    } else if id==6u {
+        dye=vec3<f32>(1.09,.96,.90);
+        air=vec3<f32>(.42,.26,.28);
+        grime=.055;
+    }
+    let fog = min(.74,1.-exp(-density*max(0.,d-2.)));
+    // Carry the masonry's lime deposits, runoff and damp line across fitted
+    // metal. Leave water and illuminated glass on their own shading paths.
+    let fitting = kind>=0.;
+    let club = id==3u || id==4u || id==8u;
+    let hardware = fitting && (id==1u || club) && kind!=1. && kind!=5.;
+    if !hardware && (!room || fitting) {
+        let faded = mix(old,air,fog*.83);
+        if id==1u { return sewer_air(ray,d,faded); }
+        if id==4u { return exhaust_air(ray,d,faded); }
+        if id==8u { return pit_air(ray,d,faded); }
+        return faded;
+    }
+    let flat = smoothstep(.78,.98,n.y);
+    let q = mix(vec2<f32>(p.x+.84*p.z,p.y),p.xz,flat);
+    let blotch = concourse_noise(q*.68);
+    let scale = concourse_noise(q*5.4);
+    let streak = concourse_noise(q*vec2<f32>(24.,1.1));
+    let speckle = concourse_noise(q*94.)-.5;
+    let crust = smoothstep(.54,.79,.49*blotch+.28*scale+.23*streak+.11*speckle);
+    var wet = smoothstep(.38,.56,blotch+.17*(scale-.5)+.035*speckle);
+    // Ground beyond the Outcast settlement. Mud islands follow the runoff
+    // between columns. The crash furrow exposes a lower, charred stratum.
+    let outskirts = id==2u && (p.x>258. || -p.z>210. || (p.x<180. && -p.z>186.)
+                              || (p.x-p.z>453. && p.y>2.98));
+    let soil = outskirts && flat>.86 && p.y<3.43 && p.y>0.;
+    var growth = 0.;
+    var shore = 0.;
+    var scorch = 0.;
+    var ripple = 0.;
+    if soil {
+        let xy = vec2<f32>(p.x,-p.z);
+        let level = marsh_level(xy);
+        let relief = level+.28*(blotch-.5)+.14*(scale-.5)+.031*speckle;
+        growth = smoothstep(-.26,.19,level+.5*(blotch-.5));
+        scorch = (1.-smoothstep(2.1,4.4,abs(dot(xy-vec2<f32>(312.,245.),vec2<f32>(.67,-.74)))))
+                 * (1.-smoothstep(7.,12.,length(xy-vec2<f32>(312.,245.))));
+        wet = smoothstep(.385,.43,relief)*(1.-scorch);
+        shore = smoothstep(.21,.39,relief)*(1.-smoothstep(.41,.5,relief));
+        let cell = floor(xy*.87);
+        let salt = concourse_noise(cell*13.1);
+        let centre = fract(xy*.87)-vec2<f32>(.38+.23*salt,.61-.21*salt);
+        let phase = fract(globals.time*.59+salt*9.);
+        let ring = length(centre)-phase*.34;
+        ripple = cos(ring*159.)*exp(-abs(ring)*30.)*(1.-phase)*smoothstep(.02,.12,phase);
+    }
+    let grazing = pow(1.-clamp(abs(dot(ray,n)),0.,1.),3.);
+    let fresnel = (.04+.19*grazing)*flat;
+    let corrosion = mix(vec3<f32>(.16,.072,.041),vec3<f32>(.065,.11,.087),flat);
+    let flecks = (.15*speckle+.19*(scale-.5)+.15*(streak-.5))*(1.-smoothstep(8.,30.,d));
+    let tint = select(dye,vec3<f32>(1.04,.99,1.),hardware && !club);
+    var body = old*tint*(1.+flecks*(.47+grime));
+    body = mix(body,corrosion,crust*grime*.46);
+    let pool = mix(cool,warm,smoothstep(.25,.77,concourse_noise(q*vec2<f32>(.24,.1))));
+    if id==1u {
+        // Sludge on the tread, carbonate streaks down the walls. Match the
+        // distinct waterlines at the step down to the lair and the lower sumps.
+        let y = -p.z;
+        var level = 29.86;
+        if y<101. { level=21.87; }
+        else if y<154. { level=select(25.51,27.9,p.x>272.); }
+        else if y>265. && y<328. { level=23.95; }
+        else if y>=328. && y<358. && p.x>208. { level=23.95+.2*(y-328.); }
+        let h = p.y-level;
+        let tide = (1.-smoothstep(.07,.74,h+.21*blotch)) * (1.-flat);
+        let scale_line = exp(-abs(h-.47-.085*blotch-.054*scale)*23.) * (1.-flat);
+        let film = smoothstep(.34,.67,.53*blotch+.29*scale+.18*streak+.12*speckle);
+        let seep = smoothstep(.48,.74,.52*streak+.31*blotch+.17*scale)*(1.-flat);
+        let algae = (.23+.63*tide)*film;
+        let lime = vec3<f32>(.52,.58,.42)*(.55+.56*scale);
+        body = mix(body,body*vec3<f32>(.66,.89,.53)+vec3<f32>(.06,.091,.037),algae);
+        body *= 1.-.33*seep-.27*tide;
+        body += lime*(scale_line*(.13+.34*film)+.123*seep);
+        if flat>.81 && h<.32 {
+            let runoff = concourse_noise(p.xz*vec2<f32>(.72,1.27)+.14*scale);
+            wet = smoothstep(.46,.54,.58*runoff+.31*blotch+.11*scale+.03*speckle);
+            let bubbles = smoothstep(.72,.93,scale+.16*speckle);
+            let oil = mix(vec3<f32>(.026,.084,.069),vec3<f32>(.142,.096,.044),blotch);
+            body = mix(body,.48*body+oil*(.51+.5*bubbles),wet);
+            let sparkle = pow(max(0.,1.-abs(reflect(ray,n).y-.32+.046*speckle)),21.);
+            body += pool*wet*sparkle*(.075+.13*scale);
+        }
+    }
+    if soil {
+        let xy = vec2<f32>(p.x,-p.z);
+        let near = 1.-smoothstep(6.,17.,d);
+        let grit = concourse_noise(xy*48.)-.5;
+        let tuft = concourse_noise(xy*2.2+.31*blotch);
+        let moss = smoothstep(.37,.72,tuft+.26*(scale-.5)+.17*grit)*(.24+.76*growth)*(1.-scorch);
+        let ridges = concourse_noise(xy*vec2<f32>(8.,13.)+blotch*.73);
+        let clods = smoothstep(.24,.73,ridges*.63+scale*.37+.19*grit);
+        let loam = mix(vec3<f32>(.125,.097,.087),vec3<f32>(.31,.236,.159),.22+.45*blotch+.33*clods);
+        let peat = mix(loam,vec3<f32>(.169,.228,.119)*(.84+.56*clods),moss);
+        let earth = mix(peat,vec3<f32>(.075,.061,.062),scorch);
+        // Preserve direct light and shadow while suppressing repeated seams
+        // in the old floor. Remove most of its relief under standing water.
+        let lamp = max(vec3<f32>(0.),old-.25);
+        body = body*.29 + earth*.67 + lamp*.43;
+        body *= (1.-.41*shore-.17*scorch)*(1.+near*(.25*grit+.14*speckle));
+        if d<17. && wet<.99 {
+            let turning = mat2x2<f32>(.8,.6,-.6,.8);
+            let stones = scree_layer(turning*(xy*5.91)+.12*scale,grit,vec2<f32>(-.53,.77));
+            let gravel = scree_layer(xy*15.6+.17*ridges,speckle,vec2<f32>(-.15,.91));
+            let bed = smoothstep(.36,.74,tuft+.19*scale-.28*moss);
+            let chips = (stones*bed+gravel*.59)*near*(1.-wet);
+            body = body*(1.-.49*chips.y) + vec3<f32>(.186,.178,.164)*chips.x;
+        }
+        let bottom = vec3<f32>(.039,.061,.061)+.017*scale+lamp*.47;
+        body = mix(body,bottom,wet);
+    }
+    if id==8u && flat>.81 && !fitting && (abs(p.y-3.75)<.12 || abs(p.y-.79)<.12) {
+        // Lube tracked out of the pit. Pool it beneath the strip-down rig
+        // and the two bike cradles. Keep the floor grates visible through it.
+        let xy=vec2<f32>(p.x,-p.z);
+        let rig=length((xy-vec2<f32>(82.23,89.4))*vec2<f32>(.27,.5));
+        let bay=length(vec2<f32>(abs(xy.x-65.85)-5.625,xy.y-54.)*vec2<f32>(.62,.25));
+        let oil=1.-smoothstep(.91,1.13,min(rig,bay)+.86*(blotch-.5)+.25*(scale-.5)+.05*speckle);
+        let trail=abs(abs(xy.y-86.3+.16*sin(xy.x*.6))-.73);
+        let tread=(1.-smoothstep(.05,.15,trail))*smoothstep(.3,.73,scale);
+        body *= 1.-.31*tread;
+        body = mix(body,body*vec3<f32>(.4,.45,.5)+vec3<f32>(.022,.03,.033),oil);
+        wet=max(wet*.77,oil);
+    }
+
+    if flat>.9 && d<19. && (wet>.22 || grime<.3) && !hardware {
+        let reflection = district_image(p,n,ray,select(speckle,.25*speckle+2.*ripple,soil));
+        let amount = select(.12+.24*grazing,.24+.47*grazing,soil);
+        body += reflection*amount*mix(.93,wet,grime)*(1.-smoothstep(12.,19.,d));
+    }
+    if soil {
+        let sky = mix(vec3<f32>(.26,.40,.46),pool,.16);
+        let glint = smoothstep(.55,.9,streak)*smoothstep(.47,.71,scale);
+        body += sky*wet*(.10+.43*grazing+.23*ripple+.07*glint);
+    } else {
+        body = body*(1.-.16*flat*wet*grime)+fresnel*pool*mix(.27+wet,1.1,1.-grime);
+    }
+    body += .025*dye*(.55+.45*n.y);
+    if id==5u {
+        // Brushed panels and a darker tread below the cool overhead strips.
+        let seam = concourse_noise(vec2<f32>(q.x*3.,q.y*207.));
+        let edge = exp(-abs(p.y-.16)*6.)*(1.-flat);
+        let steel = dot(body,vec3<f32>(.28,.6,.12));
+        body = mix(body,steel*vec3<f32>(.83,.92,1.),.24);
+        body *= .83+.14*(seam-.5)-.19*edge;
+        let strip = exp(-abs(abs(p.x-.67)-1.73)*4.)*smoothstep(-4.,-2.,-p.z)*(1.-smoothstep(27.,29.,-p.z));
+        let rim = exp(-abs(length(p.xz-vec2<f32>(66.57,-4.68))-4.49)*3.);
+        body += flat*vec3<f32>(.37,.039,.023)*(strip+rim)*(.46+grazing);
+    }
+    if id==6u {
+        let hangar = -p.z<76.84 && p.x>37.2;
+        let high = smoothstep(.3,2.2,p.y);
+        let vein = abs(sin(q.x*2.7+q.y*3.9+blotch*12.+scale*1.2));
+        let marble = exp(-vein*19.)*(.08+.14*scale);
+        if hangar {
+            let luma = dot(body,vec3<f32>(.27,.62,.11));
+            body = mix(body,luma*vec3<f32>(.69,.78,.91),.29+.21*flat)*(.83-.17*flat);
+            let guide = abs(abs(p.x-61.86)-18.78);
+            body += vec3<f32>(.061,.24,.29)*flat*exp(-guide*2.3);
+        } else {
+            let sheen = vec3<f32>(.23,.134,.079)*marble;
+            body *= .82-.09*high+.049*scale;
+            body += flat*(sheen-.21*body*marble);
+            let r = length(p.xz-vec2<f32>(59.237,-109.754));
+            let glint = exp(-abs(r-5.86+.13*(blotch-.5))*1.71);
+            body += flat*vec3<f32>(.21,.114,.034)*glint;
+        }
+    }
+    let aged = mix(body,air,fog);
+    if id==1u { return sewer_air(ray,d,aged); }
+    if id==4u { return exhaust_air(ray,d,aged); }
+    if id==8u { return pit_air(ray,d,aged); }
+    return aged;
+}
+
+// The two residential rings share their centre and lamp pitch. Reflect
+// the local section of the ceiling in the polished stone below it.
+fn upper_city(p:vec3<f32>, n:vec3<f32>, old:vec3<f32>, room:bool) -> vec3<f32> {
+    let ray = p-view.world_position;
+    let dist = length(ray);
+    let v = -ray/max(.001,dist);
+    let floor_mask = smoothstep(.84,.98,n.y)*(1.-smoothstep(.04,.28,abs(p.y)));
+    let warm = vec3<f32>(1.,.62,.31);
+    let cool = vec3<f32>(.28,.60,1.);
+    if (lights.enhanced & NORTH_BIT)!=0u {
+        // Exterior room meshes already received the full Horizon lighting.
+        if (lights.enhanced & HORIZON_BIT)!=0u { return old; }
+        // Leave the backdrop and characters alone. The bridge opens to
+        // the sunset, with a cool shadow under the covered approaches.
+        if !room || p.y>48. { return old; }
+        let open = smoothstep(69.,84.,-p.z)*(1.-smoothstep(110.,121.,-p.z));
+        let sky = max(0.,dot(n,normalize(vec3<f32>(.7,.28,-.38))));
+        let edge = pow(1.-abs(clamp(dot(n,v),-1.,1.)),3.);
+        let haze = 1.-exp(-.002*dist*open);
+        let tint = mix(vec3<f32>(.88,.94,1.05),vec3<f32>(1.02,.89,.97),open);
+        var sheen = (.053*cool+.081*warm*open)*floor_mask*edge;
+        if floor_mask>.5 && p.x>121. && p.x<222. && abs(p.z+97.5)<9. {
+            // Project the paired ribs and market lights onto the polished
+            // deck. The ribs start at the west abutment, 18.75 m apart.
+            let xy = vec2<f32>(p.x,-p.z-97.5);
+            let hit = xy+vec2<f32>(-v.x,v.z)*(4.86/max(.045,v.y));
+            let arc = abs(fract((hit.x-133.125)/18.75+.5)-.5)*18.75;
+            let streak = exp(-arc*1.64)*(1.-smoothstep(5.,8.,abs(hit.y)));
+            let side = exp(-abs(abs(hit.y)-6.68)*1.8);
+            let grit = concourse_noise(xy*vec2<f32>(19.1,28.5));
+            let zone = smoothstep(121.,130.,hit.x)*(1.-smoothstep(210.,221.,hit.x));
+            let image = (.21*warm*streak+.13*cool*side)*zone;
+            let ao = bay_contact(p,haven_vector(n));
+            let shade = clamp(.46+.54*ao,.55,1.);
+            let gloss = (.72+.47*grit)*edge;
+            let slab = xy/vec2<f32>(1.875,1.25);
+            let joint = abs(fract(slab+.5)-.5);
+            let bevel = 1.-smoothstep(.003,.008+min(.064,dist*.00091),min(joint.x,joint.y));
+            let stone = .73+.094*concourse_noise(floor(slab)*7.3)+.113*grit-.27*bevel;
+            let brass = exp(-abs(abs(xy.y)-3.18)*67.);
+            let pool = exp(-abs(abs(xy.y)-5.55)*1.84);
+            let tinting = mix(vec3<f32>(.97,.88,.99),vec3<f32>(.67,.71,.91),smoothstep(3.24,3.43,abs(xy.y)));
+            let deck = old*stone*tinting+warm*(.32*brass+.086*pool)+sheen;
+            return mix(deck*shade+image*gloss,vec3<f32>(.59,.38,.45),haze);
+        }
+        return mix(old*tint+sheen+.053*warm*sky*open,vec3<f32>(.59,.38,.45),haze);
+    }
+    if !room {
+        let fill = .025+.039*max(0.,dot(n,vec3<f32>(.35,.86,.37)));
+        return old*vec3<f32>(1.04,.97,.97)+fill*vec3<f32>(1.,.83,.71);
+    }
+    let xy = vec2<f32>(p.x,-p.z)-112.5;
+    let radius = length(xy);
+    // Custom interiors already include their window and fixture response.
+    // Keep the corridor grade on the south lobby and the east lift.
+    if radius>31.3 && (xy.x<0. || abs(xy.y)>10.) && abs(xy.x)>10. {
+        return old;
+    }
+    let hall = 1.-smoothstep(29.5,32.,radius);
+    let grit = concourse_noise(p.xz*4.6+vec2<f32>(p.y*2.,p.y*5.));
+    let grey = dot(old,vec3<f32>(.28,.55,.17));
+    var col = mix(old,vec3<f32>(grey),.37)*vec3<f32>(1.08,.91,.98);
+    let strip = exp(-abs(radius-26.25)*.74);
+    col += warm*(.033+.075*strip)*hall + cool*.028*(1.-hall);
+    if floor_mask>.01 {
+        let angle = atan2(xy.y,xy.x);
+        let a = round(angle*5.092958)*.19634954;
+        let lamp = vec2<f32>(cos(a),sin(a))*26.25;
+        let ray_xy = vec2<f32>(-v.x,v.z);
+        let hit = xy+ray_xy*(2.94/max(.09,v.y));
+        let shine = exp(-abs(length(hit)-26.25)*1.7);
+        let fade = smoothstep(.04,.22,v.y);
+        let edge = pow(1.-clamp(v.y,0.,1.),2.);
+        let pool = exp(-.35*length(xy-lamp));
+        let gleam = warm*(.14*pool+.28*shine*fade)+cool*.076*edge;
+        col += floor_mask*(.84+.22*grit)*mix((warm*.068+cool*.08)*edge,gleam,hall);
+    }
+    return col*(.978+.043*grit);
+}
+
+// Keep the street dark between fittings. On the deck, reflect each local
+// lamp about the floor plane and broaden the image along the sightline.
+fn lower_city(p:vec3<f32>, n:vec3<f32>, old:vec3<f32>, room:bool) -> vec3<f32> {
+    let flats = (lights.enhanced & FLATS_BIT)!=0u;
+    let local = vec2<f32>(p.x-112.5,-p.z-112.5);
+    let interior = select(0.,smoothstep(29.8,32.6,length(local)),flats);
+    let ray = p-view.world_position;
+    let dist = length(ray);
+    let v = -ray/max(.001,dist);
+    let teal = vec3<f32>(.13,.45,.58);
+    var result = old*vec3<f32>(.85,.89,1.02);
+    if room {
+        let level = p.y-select(8.25,0.,flats);
+        let up = smoothstep(.74,.98,n.y);
+        let grit = concourse_noise(p.xz*2.75+vec2<f32>(p.y*.72,p.y*1.7));
+        let cool = .035+.033*grit;
+        result += teal*cool*max(0.,1.-max3(old));
+        if flats {
+            // Warm the wall bays. The broken surface is much drier inside.
+            let stain = concourse_noise(p.xz*.54+vec2<f32>(p.y*.31,p.y*.16));
+            let wear = (.81+.14*grit+.13*stain);
+            let warm = vec3<f32>(1.04,.93,.86);
+            result = mix(result,old*warm+vec3<f32>(.045,.029,.028)*max(0.,1.-max3(old)),interior);
+            result *= mix(1.,wear,smoothstep(.05,.52,level));
+        }
+        let deck = up*(1.-smoothstep(.025,.135,abs(level)));
+        if deck>.001 && dist<35. {
+            let moisture = concourse_noise(p.xz*.71)+.39*grit;
+            let wet = smoothstep(.36,.99,moisture);
+            let fine = concourse_noise(p.xz*37.)-.5;
+            let r = reflect(-v,vec3<f32>(0.,1.,0.));
+            var sheen = vec3<f32>(0.);
+            let count = min(combat_light_count(),16u);
+            for (var i = 0u; i<count; i++) {
+                let lamp = light_at(i);
+                let d = lamp.position_radius.xyz-p;
+                let t = dot(d,r);
+                if t>0. && t<lamp.position_radius.w*1.7 && d.y>.1 {
+                    let delta = d-r*t;
+                    let width = .23+.065*t+.19*grit;
+                    let fall = max(0.,1.-t/(lamp.position_radius.w*1.7));
+                    let spec = exp(-dot(delta,delta)/(width*width));
+                    sheen += lamp.color_multiplier.rgb*fall*spec;
+                }
+            }
+            let amount = deck*(1.-smoothstep(19.,35.,dist))*(1.-.74*interior);
+            result *= 1.-amount*wet*.16;
+            result += amount*(.16+.39*wet+.14*fine)*min(sheen,vec3<f32>(1.));
+        }
+    } else {
+        result += teal*.12*pow(1.-clamp(dot(n,v),0.,1.),3.);
+    }
+    if flats {
+        // Only the two service lamps opposite one another at 67.5 and
+        // 247.5 degrees falter. Localise the dimming to the glass and spill.
+        let side = select(-1.,1.,local.y>0.);
+        let d = local-side*vec2<f32>(10.046,24.252);
+        let range2 = dot(d,d);
+        if range2<16. {
+            let beat = fract(globals.time*.152+side*.217);
+            let dip = 1.-smoothstep(.004,.028,abs(beat-.28));
+            let after = 1.-smoothstep(.001,.012,abs(beat-.328));
+            let fade = 1.-smoothstep(1.,16.,range2);
+            let lens = smoothstep(2.26,2.82,p.y);
+            result *= 1.-fade*(.18+.44*lens)*(dip+.47*after);
+        }
+        return result;
+    }
+    // Thin blue-grey air in the shafts, with clear silhouettes up close.
+    let haze = smoothstep(6.,52.,dist);
+    return mix(result,vec3<f32>(.116,.194,.247),.43*haze);
+}
+
+// Bar-centred coordinates in metres, with +Z pointing towards the stage.
+// A softened image of the panel bands on the cylindrical bar. Intersect
+// the reflected ray with the near side so the colours follow the camera.
+fn cantina_image(q:vec3<f32>, r:vec3<f32>, rough:f32) -> vec3<f32> {
+    let d = safe_normalize(vec3<f32>(r.x,0.,r.z),vec3<f32>(1.,0.,0.)).xz;
+    let b = dot(d,q.xz);
+    let disc = b*b-dot(q.xz,q.xz)+10.05;
+    let reach = -b-sqrt(max(disc,0.));
+    if disc<=0. || reach<=0. || r.y<=0. { return vec3<f32>(0.); }
+    let hit = q.xz + reach*d;
+    let band = atan2(hit.y,hit.x)*1.90986;
+    let edge = smoothstep(0.,1.8,disc);
+    let pink = vec3<f32>(1.,.15,.37);
+    let cyan = vec3<f32>(.16,.56,1.);
+    let gold = vec3<f32>(1.,.49,.13);
+    let neon = mix(mix(pink,cyan,smoothstep(-.5,.5,cos(band*2.0944))),
+                   gold,smoothstep(.16,.87,sin(band*1.5708+.65)));
+    let grain = concourse_noise(q.xz*vec2<f32>(31.,47.))-.5;
+    let ripple = concourse_noise(q.xz*5.2)-.5;
+    let h = q.y+reach*r.y/max(length(r.xz),.025) + rough*(.32*grain+.26*ripple);
+    let panel = exp(-abs(h-1.53)*mix(4.,1.9,rough));
+    let letters = .45+.55*smoothstep(.03,.31,abs(fract(band+grain*.11)-.5));
+    let trim = exp(-abs(h-2.13)*6.)+.64*exp(-abs(h-1.04)*9.)+.4*exp(-abs(h-3.15)*6.);
+    return edge*(neon*letters*panel+gold*trim*.63)*(.94+.23*grain+.18*ripple);
+}
+
+// A soft cone in a thin layer of stage haze. Measure the distance to
+// the sloped beam along only the visible segment from camera to surface.
+fn stage_beam(q:vec3<f32>, eye:vec3<f32>, lens:vec2<f32>, slope:vec2<f32>) -> f32 {
+    let ray = q-eye;
+    let a = eye.xz-lens-slope*(3.52-eye.y);
+    let v = ray.xz+slope*ray.y;
+    let t = clamp(-dot(a,v)/max(dot(v,v),.0001),0.,1.);
+    let h = 3.52-eye.y-t*ray.y;
+    let width = .135+.26*clamp(h,0.,3.05);
+    let delta = (a+t*v)/width;
+    let fade = smoothstep(-.06,.07,h)*(1.-smoothstep(2.78,3.12,h));
+    let path = min(1.,min(t,1.-t)*length(ray)/width+.42);
+    return path*fade*exp(-1.65*dot(delta,delta))/(1.+.56*max(h,0.));
+}
+
+// The arena is detached from the lounges. Its four lamps hang 5.69 m
+// above the mat on a six-metre radius. Express the haze in stage-beam
+// coordinates so its width and reach scale with the height of the rig.
+fn arena_surface(q:vec3<f32>, eye:vec3<f32>, n:vec3<f32>, old:vec3<f32>, room:bool) -> vec3<f32> {
+    let warm = vec3<f32>(1.,.43,.12);
+    let blue = vec3<f32>(.12,.57,1.);
+    let white = vec3<f32>(.88,.92,1.);
+    let team = mix(blue,warm,smoothstep(-3.7,3.7,q.x));
+    let radius = length(q.xz);
+    let view_dir = safe_normalize(eye-q,vec3<f32>(0.,1.,0.));
+    let edge = pow(1.-clamp(abs(dot(n,view_dir)),0.,1.),3.);
+    let gallery = smoothstep(12.,14.,radius)*exp(-1.06*abs(q.y-3.72));
+    var result = old;
+    if room {
+        // Bounce off the front of the tiers and silhouette the spectators
+        // against the original light strips at the back of each bay.
+        let apron = exp(-.61*abs(radius-14.8)-1.18*abs(q.y-2.05));
+        result += team*(.24*gallery+.12*apron)+white*.064*gallery;
+        if q.y<.06 && n.y>.65 {
+            let ray = reflect(-view_dir,n);
+            let grain = concourse_noise(q.xz*48.);
+            let brush = concourse_noise(q.xz*vec2<f32>(7.,22.));
+            let spread = .4*grain+.6*brush;
+            let hit = q.xz+ray.xz*(5.69/max(.04,ray.y));
+            let nearest = length(vec2<f32>(min(abs(hit.x),abs(hit.y)),max(abs(hit.x),abs(hit.y))-6.));
+            let highlight = exp(-.72*nearest)*(.45+.72*spread);
+            let band = exp(-.73*abs(length(hit)-10.4))*(.42+.69*spread);
+            let spill = exp(-.54*abs(radius-6.64))+.43*exp(-.66*abs(radius-13.5));
+            let wash = mix(blue,warm,smoothstep(-3.5,3.5,hit.x));
+            result *= (.9+.18*spread)*vec3<f32>(.98,.98,1.04);
+            result += team*.15*spill+wash*band*.11+mix(white,wash,.47)*highlight*.34;
+            result += white*.066*exp(-.027*radius*radius);
+        }
+        if q.y>4.7 {
+            result += team*(.058+.073*edge)*exp(-.38*abs(radius-10.));
+        }
+    } else {
+        // Let the moving performers pick up the same two colours at their edges.
+        result += team*(.042+.22*edge)+white*.048*clamp(n.y+.38,0.,1.);
+    }
+    let scale = 3.52/5.69;
+    let a = q*scale;
+    let b = eye*scale;
+    let w = stage_beam(a,b,vec2<f32>(-6.*scale,0.),vec2<f32>(.64,0.));
+    let e = stage_beam(a,b,vec2<f32>(6.*scale,0.),vec2<f32>(-.64,0.));
+    let s = stage_beam(a,b,vec2<f32>(0.,-6.*scale),vec2<f32>(0.,.58));
+    let north = stage_beam(a,b,vec2<f32>(0.,6.*scale),vec2<f32>(0.,-.58));
+    return result+.34*(blue*w+warm*e)+.22*white*(s+north);
+}
+
+// Javyar's has the same central axis as the Upper City club, but the
+// original displays and performers are still in place. Follow those surfaces.
+fn javyar_surface(p:vec3<f32>, n:vec3<f32>, old:vec3<f32>, room:bool) -> vec3<f32> {
+    let q = vec3<f32>(p.x-110.,p.y,-p.z-110.);
+    let cam = view.world_position;
+    let eye = vec3<f32>(cam.x-110.,cam.y,-cam.z-110.);
+    let v = safe_normalize(eye-q,vec3<f32>(0.,1.,0.));
+    let normal = vec3<f32>(n.x,n.y,-n.z);
+    let rim = pow(1.-clamp(abs(dot(v,normal)),0.,1.),3.);
+    let up = smoothstep(.7,.98,n.y);
+    let radius = length(q.xz);
+    let rose = vec3<f32>(1.,.095,.34);
+    let ice = vec3<f32>(.055,.76,.94);
+    let copper = vec3<f32>(1.,.4,.13);
+    let dark = max(0.,1.-max3(old));
+    var c = old*vec3<f32>(.94,.86,1.02)+vec3<f32>(.018,.031,.058)*dark;
+    if room {
+        let grit = concourse_noise(q.xz*2.7+q.y*vec2<f32>(1.6,4.2));
+        let grime = concourse_noise(q.xz*.73+q.y);
+        c *= .935+.076*grit+.052*grime;
+        let deck = up*(1.-smoothstep(.08,.18,abs(q.y)));
+        c += ice*(.032+.037*grime)*deck;
+        if radius<13.6 && up>0. && q.y<1.15 {
+            let image = cantina_image(q,reflect(-v,normal),.24+.76*deck);
+            c += image*(.16+.18*grit)*up;
+            let groove = exp(-61.*abs(radius-4.57))+.4*exp(-72.*abs(radius-4.72));
+            c += rose*.24*groove*deck;
+        }
+    }
+    if radius<13.6 {
+        let a = atan2(q.z,q.x);
+        let glow = mix(ice,rose,smoothstep(-.47,.47,cos(a*4.)));
+        let spill = exp(-.41*abs(radius-3.77)-.58*abs(q.y-1.32));
+        let wall = exp(-.52*abs(radius-11.)-.43*abs(q.y-3.5));
+        c += glow*(.09+.26*rim)*(spill+wall);
+        // A slow chase along the slotted crown and the metal below it.
+        let chase = pow(.5+.5*sin(a*6.-globals.time*1.95),4.);
+        let band = exp(-6.*abs(radius-3.67)-3.*abs(q.y-2.66));
+        c += rose*chase*band*.48;
+    } else if q.z>18. && abs(q.x)<6.6 {
+        let clock = globals.time*.71;
+        let l = vec2<f32>(-2.35,25.61);
+        let r = vec2<f32>(2.35,25.61);
+        let ls = vec2<f32>(.51+.42*sin(clock),.36+.2*cos(clock));
+        let rs = vec2<f32>(-.51+.42*sin(clock+.8),.36-.2*cos(clock));
+        let dl = q.xz-l-ls*max(3.52-q.y,0.);
+        let dr = q.xz-r-rs*max(3.52-q.y,0.);
+        let fade = smoothstep(18.,23.,q.z);
+        let pool = ice*exp(-dot(dl,dl)) + rose*exp(-dot(dr,dr));
+        c += fade*(ice*stage_beam(q,eye,l,ls)+rose*stage_beam(q,eye,r,rs))*.46;
+        c += fade*pool*(.15+.13*rim+.11*up);
+    } else if q.z < -14. {
+        let line = abs(abs(q.x)-4.07)+max(0.,abs(q.z+23.66)-5.1);
+        c += copper*.16*exp(-1.43*line-1.17*abs(q.y));
+    } else if q.x>14. && q.x<31. {
+        let rail = abs(abs(q.z)-1.)+max(0.,abs(q.x-22.25)-4.);
+        c += ice*.18*exp(-1.37*rail-.94*abs(q.y-.75));
+    }
+    return c;
+}
+
+
+fn cantina_surface(p:vec3<f32>, n:vec3<f32>, old:vec3<f32>, room:bool) -> vec3<f32> {
+    let q = vec3<f32>(p.x-110.,p.y,-p.z-110.);
+    let cam = view.world_position;
+    let eye = vec3<f32>(cam.x-110.,cam.y,-cam.z-110.);
+    let v = safe_normalize(eye-q,vec3<f32>(0.,1.,0.));
+    let normal = vec3<f32>(n.x,n.y,-n.z);
+    if p.x>174. {
+        let centre = vec3<f32>(90.,0.,-10.);
+        return arena_surface(q-centre,eye-centre,normal,old,room);
+    }
+    let rim = pow(1.-clamp(abs(dot(normal,v)),0.,1.),3.);
+    let up = smoothstep(.73,.98,normal.y);
+    let radius = length(q.xz);
+    // Ease across the connecting thresholds and stop at the east lounge.
+    // The adjoining entry shares this module.
+    let edge = (1.-smoothstep(29.9,30.65,q.x))*smoothstep(.02,.78,abs(radius-13.45));
+    if edge<=0. { return old; }
+    let floor_weight = up*(1.-smoothstep(.01,.11,abs(q.y)));
+    let cool = vec3<f32>(.16,.51,1.);
+    let plum = vec3<f32>(.83,.18,.56);
+    let honey = vec3<f32>(1.,.49,.19);
+    var result = old;
+    if radius<13.45 {
+        let radial = q.xz/max(.1,radius);
+        let angle = atan2(q.z,q.x);
+        let sign = mix(cool,plum,smoothstep(-.7,.7,sin(angle*5.+.75)));
+        let wall = exp(-.64*abs(radius-10.9)-.63*abs(q.y-3.4));
+        let spill = exp(-.59*abs(radius-3.57)-.45*abs(q.y-1.71));
+        let facing = .55-.45*dot(normal.xz,radial);
+        let sheen = sign*(wall*.19+spill*(.11+.26*facing))*mix(.51,1.,rim);
+        result = old*vec3<f32>(.96,.94,1.01)+sheen;
+        if room && up>.0 && q.y<1.14 {
+            let polish = cantina_image(q,reflect(-v,normal),.34+.66*floor_weight);
+            let contact = smoothstep(4.16,4.74,radius);
+            let mosaic = concourse_noise(q.xz*3.8);
+            let inlay = exp(-68.*abs(radius-4.83))+.48*exp(-90.*abs(radius-4.96));
+            let light = (.6+.4*contact)*(.94+.12*mosaic);
+            result = mix(result,result*vec3<f32>(.69,.8,1.12)*light+honey*inlay*.25,floor_weight);
+            result += polish*up*mix(.34,.23,floor_weight)*(.75+.25*rim);
+        }
+        if !room {
+            result += (.03+.13*rim)*(sign*wall+honey*spill);
+        }
+    } else if q.z>13.45 && abs(q.x)<6.7 {
+        // The two moving heads pivot at the existing housings. Project the
+        // same axes through the haze and onto the stage and performers.
+        let beat = globals.time*.64;
+        let left_axis = vec2<f32>(.43+.29*sin(beat),.46+.12*cos(beat));
+        let right_axis = vec2<f32>(-.43+.29*sin(beat+.83),.51+.14*cos(beat+.83));
+        let rear_axis = vec2<f32>(.33*sin(.69*beat),-.24);
+        let left_lens = vec2<f32>(-1.46,24.44);
+        let right_lens = vec2<f32>(1.46,24.44);
+        let rear_lens = vec2<f32>(0.,28.32);
+        let left = stage_beam(q,eye,left_lens,left_axis);
+        let right = stage_beam(q,eye,right_lens,right_axis);
+        let rear = stage_beam(q,eye,rear_lens,rear_axis);
+        let reach = clamp(3.52-q.y,0.,3.18);
+        let dl = q.xz-left_lens-reach*left_axis;
+        let dr = q.xz-right_lens-reach*right_axis;
+        let db = q.xz-rear_lens-reach*rear_axis;
+        let spots = cool*exp(-1.4*dot(dl,dl))+plum*exp(-1.4*dot(dr,dr))
+            +honey*.73*exp(-1.3*dot(db,db));
+        let stage = smoothstep(22.3,24.7,q.z);
+        let back = smoothstep(28.8,30.42,q.z);
+        let wash = mix(plum,cool,smoothstep(-2.,2.,q.x));
+        let stripes = pow(abs(cos(q.x*1.35)),5.)*exp(-.78*abs(q.y-.56));
+        let front = exp(-.42*abs(q.z-25.92)-.29*abs(q.x));
+        if room {
+            result *= mix(vec3<f32>(1.),vec3<f32>(.69,.74,.91),stage);
+            result += wash*(back*(.07+.32*stripes)+.17*up*front);
+            result += cool*.1*exp(-abs(q.x)*.65)*floor_weight;
+        } else {
+            result += stage*(wash*(.035+.26*rim)+honey*.037*front);
+        }
+        result += (.14+.10*up)*spots*smoothstep(.15,1.35,reach);
+        result += .41*(cool*left+plum*right)+vec3<f32>(.23,.16,.075)*rear;
+        let table = vec2<f32>(abs(q.x)-3.4,q.z-21.6);
+        let bounce = exp(-.32*dot(table,table))*(.82+.18*sin(beat+q.x));
+        result += mix(cool,plum,smoothstep(-1.,1.,q.x))*bounce*(.048+.068*up);
+    } else if (abs(q.x)>13.45 && abs(q.z)<6.6) || (q.z< -13.45 && abs(q.x)<10.3) {
+        let along = select(q.x,q.z,q.z< -13.45);
+        let side = select(q.z,q.x,q.z< -13.45);
+        let rail = select(select(3.54,4.3,q.x>0.),7.18,q.z< -13.45);
+        let line = exp(-.78*abs(abs(side)-rail));
+        let pool = pow(.5+.5*cos(along*1.36),2.);
+        result *= vec3<f32>(.93,.91,1.);
+        result += honey*line*pool*(.077+.17*rim+.14*up);
+        if q.z < -14. {
+            // The duelling club's long suspended fixture is split into warm
+            // and cool banks. Each forms a broad reflection on the inset.
+            let apron = smoothstep(14.,16.,-q.z);
+            let host = exp(-.22*abs(q.z+34.4)-.21*abs(q.x));
+            let bank = mix(honey,cool,smoothstep(-26.,-21.,q.z));
+            if room {
+                let stone = up*(1.-smoothstep(.08,.14,abs(q.y)));
+                let r = reflect(-v,normal);
+                let hit = q.xz+r.xz*(3.91/max(.12,r.y));
+                let grain = concourse_noise(q.xz*16.7);
+                let beam = exp(-.88*max(abs(hit.x)-.74,0.)-.89*max(abs(hit.y+23.665)-4.69,0.));
+                let bands = .63+.37*cos(hit.y*5.77+grain*.54);
+                let gloss = beam*bands*(.7+.41*grain);
+                result += mix(honey,cool,smoothstep(-25.,-22.,hit.y))*gloss*stone*.18*apron;
+                result += honey*host*(.12*stone+.052);
+                let wall = smoothstep(6.2,7.14,abs(q.x))*smoothstep(3.65,4.59,q.y);
+                result += bank*wall*apron*(.055+.064*pool)*exp(-.43*abs(q.y-4.93));
+            } else {
+                // Keep the club's organiser and contenders readable against the display.
+                let fill = .046+.18*host;
+                result += apron*(vec3<f32>(1.,.8,.59)*fill*(.52+.48*normal.z)
+                    +bank*(.051+.132*rim));
+            }
+        }
+        result += cool*exp(-.77*abs(side))*(.042+.061*rim);
+        if room && floor_weight>0. {
+            let r = reflect(-v,normal);
+            let hit = q.xz+r.xz*(2.86/max(.1,r.y));
+            let cross_rail = select(hit.y,hit.x,q.z< -13.45);
+            let shine = exp(-1.8*abs(abs(cross_rail)-rail));
+            result += honey*shine*.13*floor_weight*(.64+.45*concourse_noise(q.xz*18.));
+        }
+    }
+    return mix(old,result,edge);
+}
+
 // The last steps of a surface's colour and alpha, after its light: the
 // vertex colour, fog, the cut-outs, a clip's fade, the soft particles and
 // an effect's glow. `lit` is the lit colour and `coverage` the alpha so
@@ -5616,13 +8142,354 @@ fn finish_surface(
         alpha = alpha * in.color.a;
     } else {
         var vcol = in.color.rgb;
+        if vcol.g < -10.5 { vcol=vec3<f32>(1.); }
+        if vcol.b < -0.5 || vcol.r < -0.5 { vcol = vec3<f32>(max(vcol.r,1.0),1.0,1.0); }
+        // Static room bevels encode their coverage above white. A lightmap
+        // has no directional response to a newly curved edge. Approximate
+        // broad reflected sky and ceiling light using the view and normal,
+        // keeping the reflection proportional to local surface lighting.
+        if (params.flags & ROOM) != 0u && vcol.r > 1.0 {
+            let band = clamp(vcol.r - 1.0, 0.0, 1.0);
+            vcol.r = 1.0;
+            let n = normalize(in.world_normal);
+            let eye = normalize(view.world_position - in.world_position.xyz);
+            let reflected = reflect(-eye, n);
+            let horizon = 0.5 + 0.5 * reflected.y;
+            let grazing = 1.0 - clamp(abs(dot(eye, n)), 0.0, 1.0);
+            let response = (0.035 + 0.105 * horizon * horizon + 0.16 * grazing * grazing) * band;
+            let energy = max(colour, vec3<f32>(0.0));
+            if linear_output {
+                colour = colour + response * sqrt(energy);
+            } else {
+                colour = colour + response * 0.5 * smoothstep(0.0, 0.16, max(energy.r, max(energy.g, energy.b)));
+            }
+        }
         if linear_output {
             vcol = decode_22(vcol);
         }
         colour = colour * vcol * in.color.a;
+        // Market surfaces carry a negative red material code. Negative
+        // blue identifies the original exterior and its sky dome.
+        if in.color.r < -0.5 || in.color.b < -0.5 {
+            let p = in.world_position.xyz;
+            let n = normalize(in.world_normal);
+            let delta = p - view.world_position;
+            let ray = normalize(delta);
+            let rv = reflect(ray,n);
+            let rim = pow(1.0-clamp(abs(dot(ray,n)),0.0,1.0),3.0);
+            let sunset = normalize(vec3<f32>(-1.0,0.086,0.068));
+            let gold = vec3<f32>(1.0,0.56,0.28);
+            let mauve = vec3<f32>(0.78,0.49,0.51);
+            let stone = vec3<f32>(0.43,0.38,0.54);
+            let haze = mix(mauve,stone,smoothstep(0.0,0.63,ray.y));
+            let raw = select(colour,encode_22(max(colour,vec3<f32>(0.0))),linear_output);
+            let near_sun = pow(max(0.0,dot(ray,sunset)),9.0);
+            var paint = raw;
+            let section = (lights.enhanced >> 18u) & 15u;
+            if (section==9u || section==10u) && in.color.r < -48.5 {
+                paint = spire_finish(p,n,ray,raw,in.color.rgb,section==10u);
+            } else if in.color.r < -48.5 {
+                paint = district_finish(p,n,ray,in.color.rgb);
+            } else if in.color.r < -38.5 {
+                // Cantina fittings. Brushed metal catches the long strips of
+                // the old neon drum, leather has a soft grazing highlight.
+                let tag = -in.color.r-39.;
+                let family = floor((tag+.25)*.5);
+                let base = vec3<f32>(tag-2.*family,in.color.gb);
+                let u = vec2<f32>(p.x+.68*p.z, p.y+.41*p.x-.27*p.z);
+                let fine = 1.-smoothstep(3.,13.,length(delta));
+                let grain = concourse_noise(u*143.)-.5;
+                let wear = concourse_noise(u*5.3)-.5;
+                let light = clamp(.68+.19*n.y+.08*n.x+.09*n.z+.18*wear+.12*grain*fine,.28,1.);
+                let strip = exp(-abs(rv.y-.23)*12.)+.46*exp(-abs(rv.y+.37)*21.);
+                let along = abs(dot(rv.xz,vec2<f32>(.83,.558)));
+                let glint = pow(clamp(along,0.,1.),15.);
+                let glow = mix(vec3<f32>(.36,.70,.93),vec3<f32>(1.,.62,.32),smoothstep(-.62,.73,rv.x));
+                paint = base*light + glow*(.05*strip+.08*rim);
+                if family == 1. {
+                    let brush = concourse_noise(vec2<f32>(u.x*7.,p.y*180.+u.y*4.))-.5;
+                    paint = base*(light+.17*brush*fine)+glow*(.29*strip+.23*glint+.18*rim);
+                } else if family == 2. {
+                    paint = base*(.81+.18*light+.09*grain*fine)+vec3<f32>(.14,.079,.06)*rim;
+                } else if family == 3. {
+                    paint = base*.94;
+                } else if family == 4. {
+                    let vein = concourse_noise(u*1.6+wear*.09);
+                    paint = base*(light+.24*vein)+glow*(.12*strip+.18*rim);
+                }
+                if family != 3. {
+                    paint *= .71;
+                }
+            } else if in.color.r < -20.5 {
+                paint = haven_light(p,n,ray,in.color.rgb,length(delta));
+            } else if in.color.r < -20.2 {
+                // Projected trade signs occupy the gap after the sculpture
+                // tags. Fade the fine bands before they become subpixel.
+                let ink = vec3<f32>((-in.color.r-20.25)*5.,in.color.gb);
+                let phase = p.x*.27+p.z*.19;
+                let sweep = fract(p.y*.71 - globals.time*.32 + phase);
+                let line = cos(p.y*119. + globals.time*2.6);
+                let scan = .13*line*(1.-smoothstep(6.,16.,length(delta)));
+                let crest = smoothstep(.31,.49,.5-abs(sweep-.5));
+                paint = ink*(1.04+scan+.28*crest);
+            } else if in.color.b < -1.5 && in.color.r > -0.5 {
+                let sun = clamp(dot(ray,sunset),0.,1.);
+                let gleam = pow(sun,60.0)*0.22 + pow(sun,480.0)*0.64 + pow(sun,6500.0)*3.2;
+                let clouds = sqrt(max(raw,vec3<f32>(0.0)));
+                let bank = concourse_noise(ray.xz*vec2<f32>(43.,31.)+ray.y*vec2<f32>(60.,12.));
+                let body = mix(vec3<f32>(0.83,0.40,0.30),vec3<f32>(0.24,0.19,0.39),smoothstep(-0.06,0.56,ray.y));
+                paint = clouds*vec3<f32>(0.74,0.63,0.73) + body*(0.56-0.21*clouds.g)
+                    + gold*(gleam+0.09*near_sun+(bank-0.5)*0.12) - 0.045;
+            } else if in.color.r < -0.5 {
+                let code = -in.color.r - 1.0;
+                let kind = floor((code + 0.3) * 0.5);
+                let albedo = vec3<f32>(code-kind*2.0,in.color.gb);
+                let up = smoothstep(-0.12,0.8,n.y);
+                let side = max(0.0,dot(n,sunset));
+                let sky = mix(stone,gold,0.35+0.32*rv.x);
+                let rough = clamp(raw.r*1.3,0.0,0.55);
+                let q = vec2<f32>(p.x + p.z*0.72, p.y + (p.z-p.x)*0.124);
+                let grain = concourse_noise(q * vec2<f32>(63.,78.));
+                let stain = concourse_noise(q * vec2<f32>(8.6,4.5));
+                let streak = concourse_noise(q * vec2<f32>(39.0,1.25));
+                let patina = 0.59 + 0.43*rough + 0.24*stain + 0.17*grain + 0.11*streak;
+                let strip = exp(-abs(rv.y-0.24)*8.5);
+                let soft = vec3<f32>(0.51,0.48,0.53)+up*0.28+gold*side*0.42;
+                paint = (albedo*soft + sky*(0.05+0.13*strip+rim*0.21))*patina;
+                let ceiling = exp(-abs(p.y-3.15)*4.3);
+                let front = min(abs(p.z+109.21),abs(p.z+85.72));
+                paint += gold*(0.21*ceiling*exp(-front*1.8)+0.091*exp(-abs(p.y-2.53)*5.2))*patina;
+                paint += vec3<f32>(0.07,0.12,0.11)*exp(-abs(p.y-2.92)*7.1);
+                if kind > 2.5 {
+                    // Parametric ribbons use unwrapped metres and height.
+                    let uv = in.color.gb;
+                    let tinting = albedo.r;
+                    let specular = pow(clamp(dot(rv,sunset),0.,1.),56.0);
+                    let edge_light = pow(max(0.,1.-abs(dot(ray,n))),4.);
+                    let plates = uv/vec2<f32>(2.6,1.65);
+                    let line = abs(fract(plates+0.5)-0.5);
+                    let seam = min(line.x,line.y);
+                    let brushed = concourse_noise(uv*vec2<f32>(7.,12.));
+                    let cut = concourse_noise(floor(plates)*7.32);
+                    let cloud = concourse_noise(uv*vec2<f32>(0.94,0.37));
+                    let alloy = mix(vec3<f32>(0.29,0.26,0.36),vec3<f32>(0.66,0.54,0.53),tinting);
+                    let sky_band = exp(-abs(rv.y-0.08)*4.7);
+                    let sunlit = gold*(0.41*side+0.85*specular+0.13*sky_band);
+                    let bounce = mix(stone,vec3<f32>(0.23,0.16,0.26),smoothstep(-0.1,0.3,-rv.y));
+                    let metal_light = vec3<f32>(0.44,0.42,0.51) + sunlit + 0.22*up;
+                    let weather = 0.77 + 0.12*cut + 0.13*cloud + 0.12*brushed + 0.1*streak;
+                    paint = (alloy*metal_light + bounce*(0.06+edge_light*0.27) + gold*0.32*specular)*weather;
+                    let sun_line = pow(max(0.,dot(normalize(vec3<f32>(rv.x,0.04,rv.z)),sunset)),24.);
+                    paint += gold*(sun_line*(0.18+0.11*cloud)+0.23*edge_light*near_sun);
+                    paint *= 0.70+0.30*smoothstep(0.002,0.014,seam);
+                    if kind < 3.5 {
+                        paint *= 0.81+0.20*smoothstep(-6.,51.,p.y);
+                        paint += vec3<f32>(0.09,0.09,0.14)*sky_band;
+                    }
+                    if kind > 3.5 && kind < 4.5 {
+                        let window = uv/vec2<f32>(0.81,1.63);
+                        let cell = floor(window);
+                        let f = abs(fract(window)-0.5);
+                        let pane = 1.-smoothstep(0.26,0.42,max(f.x,f.y*1.68));
+                        let light = concourse_noise(cell*13.11);
+                        let lit_pane = smoothstep(0.59,0.94,light);
+                        let warm_light = mix(vec3<f32>(1.0,0.58,0.24),vec3<f32>(1.,0.92,0.68),cloud);
+                        paint = vec3<f32>(0.074,0.055,0.107)+bounce*(0.14*sky_band+0.08*cloud)
+                           + gold*(0.12*side+0.48*specular)+pane*warm_light*(0.042+1.32*lit_pane);
+                    }
+                    if kind > 4.5 {
+                        paint *= 0.67 + 0.24*smoothstep(2.7,5.3,p.y);
+                        paint += gold*(0.18*exp(-abs(p.y-3.32)*4.) + 0.13*strip)*weather;
+                    }
+                    if kind > 5.5 && kind < 6.5 {
+                        // A second, recessed plane behind the curved glazing.
+                        // The view-dependent offset stops at the nearest jamb.
+                        let lateral = dot(ray,vec3<f32>(n.z,0.,-n.x));
+                        let aperture = uv / vec2<f32>(1.33,2.84);
+                        let unit = fract(aperture);
+                        let zone = floor(aperture);
+                        let farwall = unit+vec2<f32>(lateral,ray.y)*0.38/(0.36+abs(dot(n,ray)));
+                        let border = abs(unit-0.5);
+                        let visible = 1.-smoothstep(0.421,0.456,max(border.x,border.y*1.28));
+                        let on = concourse_noise(floor(zone*vec2<f32>(0.5,1.))*17.21);
+                        let glow = mix(vec3<f32>(1.0,0.56,0.23),vec3<f32>(0.61,0.91,1.),smoothstep(0.64,0.85,on));
+                        let soffit = exp(-abs(farwall.y-0.787)*10.0);
+                        let lamps = exp(-abs(farwall.y-0.79)*64.0);
+                        let jamb = smoothstep(0.38,0.56,abs(farwall.x-0.5));
+                        let inside = (0.33+soffit*0.43+lamps*0.48-0.19*jamb)*smoothstep(0.28,0.73,on);
+                        let lower = smoothstep(0.14,0.33,farwall.y);
+                        let dusk = mix(vec3<f32>(0.14,0.09,0.19),vec3<f32>(0.55,0.33,0.31),sky_band);
+                        paint = vec3<f32>(0.07,0.054,0.092)+dusk*(0.085+0.39*visible+edge_light*0.31)
+                             + gold*(0.52*specular+0.15*sun_line)+glow*visible*inside*lower;
+                    }
+                    if kind > 6.5 && kind < 8.5 {
+                        // Pool surface and spillways. The annular disturbances line up
+                        // with the drops from the upper bowl and outer ring of jets.
+                        let time = globals.time;
+                        let origin = vec2<f32>(select(90.0,187.5,p.x>145.0),-97.5);
+                        let pos = p.xz-origin;
+                        let radius = length(pos);
+                        let waves = concourse_noise(pos*11.0 + time*vec2<f32>(-0.28,0.43));
+                        let caustic = concourse_noise(pos*vec2<f32>(18.,29.)-time*0.61);
+                        let r = radius+waves*0.018;
+                        let ring = cos(r*31.-time*6.5)+0.56*sin(r*55.-5.21*time);
+                        let height = ring*0.05+(caustic+waves-1.)*.32;
+                        let incidence = clamp(1.-abs(dot(ray,n))+height,0.,1.);
+                        let reflected_sky = mix(vec3<f32>(0.17,0.26,0.41),vec3<f32>(0.84,0.52,0.42),pow(max(0.,-ray.x),6.));
+                        let bluegreen = vec3<f32>(0.043,0.22,0.25);
+                        let seafoam = vec3<f32>(0.67,0.82,0.88);
+                        let breaker = exp(-abs(r-1.33)*8.)+exp(-abs(r-2.91)*7.);
+                        let spray = max(0.,waves+caustic-0.46);
+                        paint = mix(bluegreen,reflected_sky,incidence*incidence)*(.88+height)
+                            + seafoam*(breaker*.64*spray+0.44*smoothstep(1.46,1.86,waves+caustic));
+                        paint += gold*pow(clamp(dot(rv,sunset)+height*.36,0.,1.),65.)*.65;
+                        if kind > 7.5 {
+                            let flow = concourse_noise(vec2<f32>(uv.x*53.,uv.y*4.+time*6.));
+                            let glimmer = concourse_noise(vec2<f32>(uv.x*84.,uv.y*9.+time*13.));
+                            let sparkle = smoothstep(.52,.92,flow+.14*glimmer);
+                            let spill = vec3<f32>(0.084,0.23,0.26)+0.16*reflected_sky;
+                            paint = spill + seafoam*(.08+.21*rim+.29*flow*glimmer+.38*sparkle)
+                               + vec3<f32>(.58,.41,.22)*pow(max(0.,dot(rv,sunset)),15.);
+                        }
+                    }
+                    if kind > 8.5 {
+                        // Draw the native kinetic sculpture in satin electrum.
+                        let sheen = smoothstep(-.32,.31,rv.y);
+                        let band = exp(-abs(rv.y-0.12)*13.);
+                        let glimmer = pow(max(0.,dot(rv,sunset)),12.);
+                        let axis = atan2(rv.z,rv.x)*6.;
+                        let turning = concourse_noise(vec2<f32>(axis*0.62,0.34));
+                        let silhouettes = smoothstep(0.03,0.14,rv.y-.52*turning+.042);
+                        let sky_tone = mix(vec3<f32>(0.34,0.27,0.33),vec3<f32>(0.88,0.65,0.41),band);
+                        let edge_band = exp(-abs(fract(axis)-.52)*7.);
+                        let highrise = vec3<f32>(0.11,0.095,0.15)+vec3<f32>(.17,.11,.086)*edge_band;
+                        let facade = mix(highrise,sky_tone,silhouettes);
+                        let reflection = mix(vec3<f32>(.165,.14,.158),facade,sheen);
+                        let spec_colour = vec3<f32>(1.,.79,.55);
+                        paint = (reflection + spec_colour*(.20*band+glimmer*.76+side*.26+rim*.27)
+                            + vec3<f32>(.045,.18,.23)*pow(max(0.,-rv.y),2.))*(.54+.45*patina);
+                    }
+                    let aerial = 1.-exp(-0.0023*max(0.,length(delta)-34.));
+                    let flare = pow(max(0.,dot(ray,sunset)),130.);
+                    paint = mix(paint,haze+gold*near_sun*0.17,aerial)+gold*(0.18*flare+0.05*near_sun);
+                } else if kind > 1.5 {
+                    paint = albedo*1.17;
+                } else if kind > 0.5 {
+                    paint = albedo*(0.84+up*0.19)*vec3<f32>(1.16,0.91,0.75)*patina
+                        + gold*(0.038+0.15*strip+rim*0.15);
+                }
+            } else {
+                let side = max(0.0,dot(n,sunset));
+                let up = smoothstep(0.35,0.96,n.y);
+                let air = min(0.52,1.0-exp(-0.0022*length(delta)));
+                let reflective = exp(-abs(rv.y-0.17)*6.1);
+                let glint = pow(max(0.0,dot(rv,sunset)),24.0);
+                let amb = vec3<f32>(0.049,0.037,0.062) + 0.075*side*gold;
+                paint = raw*vec3<f32>(1.055,0.98,1.02)+amb*(0.70+raw);
+                paint += (0.042*reflective + 0.096*rim + 0.24*glint)*mix(haze,gold,0.52)*(0.3+1.7*raw.r);
+                paint = mix(paint,haze+gold*near_sun*0.3,air);
+                if (lights.enhanced & HORIZON_BIT)==0u && up>0.0 && abs(p.y)<0.32 {
+                    let xy = vec2<f32>(p.x,-p.z);
+                    let dx = min(abs(xy.x-75.0),abs(xy.x-109.0));
+                    let entrance = min(abs(xy.x-182.0),abs(xy.x-193.0));
+                    let d = min(length(vec2<f32>(max(0.,dx-1.56),xy.y-109.1)),
+                        length(vec2<f32>(max(0.,entrance-0.9),xy.y-76.65)));
+                    let spec = max(dot(rv,normalize(vec3<f32>(0.,0.48,-1.))),0.0);
+                    let shine = exp(-0.46*d)*(0.28+0.15*pow(spec,4.0));
+                    let shop = min(length(max(abs(xy-vec2<f32>(75.,110.86))-vec2<f32>(2.49,1.05),vec2<f32>(0.))),
+                        length(max(abs(xy-vec2<f32>(109.,110.87))-vec2<f32>(2.27,1.05),vec2<f32>(0.))));
+                    let bench_x = min(abs(xy.x-81.62),abs(xy.x-102.83));
+                    let low_x = min(abs(xy.x-78.25),abs(xy.x-105.37));
+                    let seat = min(length(vec2<f32>(max(0.,bench_x-1.48),xy.y-111.)),
+                        length(vec2<f32>(max(0.,low_x-1.48),xy.y-84.18)));
+                    let opening = length(vec2<f32>(max(0.,entrance-1.53),max(0.,abs(xy.y-76.22)-1.05)));
+                    let contact = min(min(shop,opening),max(0.,seat-0.31));
+                    paint *= stall_contact(xy);
+                    let break_up = concourse_noise(xy*vec2<f32>(8.4,3.4));
+                    let streaks = concourse_noise(xy*vec2<f32>(4.0,0.67));
+                    let reflection = 0.72+0.4*break_up+0.36*streaks;
+                    paint += up*reflection*(gold*shine*(0.34+1.4*raw.r)+mauve*0.061*reflective);
+                    let slab = xy/vec2<f32>(1.57,1.15);
+                    let edge = abs(fract(slab+0.5)-0.5);
+                    let joint = min(edge.x,edge.y);
+                    let tile = concourse_noise(floor(slab)*9.1);
+                    let polish = concourse_noise(xy*vec2<f32>(14.0,4.3));
+                    let glitter = concourse_noise(xy*vec2<f32>(37.0,17.0));
+                    let roughness = 0.17*tile+0.26*break_up+0.23*polish+0.16*glitter+0.18*streaks;
+                    let horizon = clamp(dot(rv,sunset),0.,1.);
+                    let gold_path = pow(horizon,76.)*0.33+pow(horizon,470.)*0.62;
+                    let skylight = vec3<f32>(0.37,0.37,0.58)*(0.063+0.18*rim);
+                    let highlight = gold*gold_path*(0.35+1.3*roughness)+skylight;
+                    let grooved = 0.55+0.45*smoothstep(0.001,0.007,joint);
+                    let base = paint*vec3<f32>(0.69,0.71,0.82)*(0.69+0.56*roughness);
+                    let reflection_mask = max(0.,roughness*1.85-0.32);
+                    let drainage = abs(abs(xy.y-97.5)-9.62);
+                    var finish = (base+highlight*reflection_mask)*grooved;
+                    if drainage<0.132 && xy.x>67.5 && xy.x<116. {
+                        let grille = smoothstep(0.12,0.27,abs(fract(xy.x*16.)-0.5));
+                        finish *= select(0.31+0.42*grille,1.25,drainage>0.104);
+                    }
+                    // Trace a rough floor reflection to the nearest gallery fascia.
+                    let north = rv.z<0.;
+                    let y_edge = select(86.23,108.72,north);
+                    let travel = (xy.y-y_edge)*sign(rv.z)/max(0.001,abs(rv.z));
+                    let hit = p+rv*travel;
+                    let across = select(min(abs(hit.x-78.25),abs(hit.x-105.37))-3.17,
+                                        min(abs(hit.x-77.81)-7.38,abs(hit.x-107.36)-7.84),north);
+                    let falloff = 1.-smoothstep(-0.4,0.8,across);
+                    let blur = abs(hit.y-3.47+0.39*(glitter-0.5));
+                    let line_light = 0.17*exp(-blur*1.6)+0.14*exp(-blur*6.);
+                    let sunbeam = vec3<f32>(0.78,0.95,0.79)*line_light;
+                    let counter_x = min(abs(hit.x-75.),abs(hit.x-109.));
+                    let window_light = exp(-0.76*abs(hit.y-1.72))*exp(-max(0.,counter_x-1.75));
+                    let warm_spill = gold*window_light*select(0.,0.28,north);
+                    finish += (sunbeam+warm_spill)*falloff*reflection_mask*grooved*smoothstep(0.,0.75,travel);
+                    let shade_d = min(max(min(abs(xy.x-77.81)-7.4,abs(xy.x-107.36)-7.85),108.6-xy.y),
+                                      max(min(abs(xy.x-78.25),abs(xy.x-105.37))-3.17,xy.y-86.21));
+                    finish *= 0.65+0.35*smoothstep(-1.15,0.71,shade_d);
+                    let pool_dist = min(distance(xy,vec2<f32>(90.,97.5)),distance(xy,vec2<f32>(187.5,97.5)));
+                    finish *= 1.-0.58*exp(-max(0.,pool_dist-4.44)*2.75);
+                    finish += vec3<f32>(0.15,0.34,0.38)*exp(-abs(pool_dist-4.65)*3.2)*reflection_mask;
+                    paint = mix(paint,finish,up);
+                    paint *= 1.0-0.59*exp(-3.4*contact);
+                }
+            }
+            if (lights.enhanced & HORIZON_BIT)!=0u && in.color.r>= -20.5 {
+                let city=horizon_surface(p,n,ray,length(delta),in.color.rgb,paint);
+                colour=select(encode_22(city),city,linear_output);
+            } else {
+                colour = select(paint,decode_22(max(paint,vec3<f32>(0.0))),linear_output);
+            }
+        }
     }
 }
 }
+    let district = (lights.enhanced >> 18u) & 15u;
+    if (district!=0u || (lights.enhanced & (CANTINA_BIT | LOWER_CITY_BIT | JAVYAR_BIT | FLATS_BIT | RESIDENCE_BIT | NORTH_BIT))!=0u) && (params.flags & ON_TOP)==0u &&
+        (params.flags & (ROOM | OPAQUE_SURFACE))!=0u && !water {
+        let normal = safe_normalize(in.world_normal,vec3<f32>(0.,1.,0.));
+        let raw = select(colour,encode_22(max(colour,vec3<f32>(0.))),linear_output);
+        let room = (params.flags & ROOM)!=0u;
+        var tinted = raw;
+        if district!=0u {
+            var kind = -1.;
+@if(VERTEX_COLORS) {
+            if in.color.r < -48.5 { kind = district_kind(in.color.r); }
+}
+            if district!=9u && district!=10u {
+                tinted = district_surface(in.world_position.xyz,normal,raw,room,district,kind);
+            }
+        } else if (lights.enhanced & (RESIDENCE_BIT | NORTH_BIT))!=0u {
+            tinted = upper_city(in.world_position.xyz,normal,raw,room);
+        } else if (lights.enhanced & (LOWER_CITY_BIT | FLATS_BIT))!=0u {
+            tinted = lower_city(in.world_position.xyz,normal,raw,room);
+        } else if (lights.enhanced & JAVYAR_BIT)!=0u {
+            tinted = javyar_surface(in.world_position.xyz,normal,raw,room);
+        } else {
+            tinted = cantina_surface(in.world_position.xyz,normal,raw,room);
+        }
+        colour = select(tinted,decode_22(max(tinted,vec3<f32>(0.))),linear_output);
+    }
     let fog_active = (params.flags & FOG) != 0u
         && (enhanced || (params.flags & (OPAQUE_SURFACE | DISCARD_ZERO_ALPHA)) != 0u);
     if fog_active {
@@ -5663,7 +8530,15 @@ fn finish_surface(
         }
 } @else {
         let fog_dist = length(in.world_position.xyz - view.world_position);
-        let fog_amount = 1.0 - clamp((params.fog_range.y - fog_dist) / max(params.fog_range.y - params.fog_range.x, 1e-4), 0.0, 1.0);
+        var fog_amount = 1.0 - clamp((params.fog_range.y - fog_dist) / max(params.fog_range.y - params.fog_range.x, 1e-4), 0.0, 1.0);
+        if (lights.enhanced & CANTINA_BIT)!=0u && abs(in.world_position.x-110.)<10.3 {
+            // The club is twice as deep as the bar. Keep its lit end wall
+            // visible from the door without changing haze in the arena.
+            fog_amount *= 1.-.76*smoothstep(-96.,-90.,in.world_position.z);
+        } else if (lights.enhanced & CANTINA_BIT)!=0u && in.world_position.x>174. {
+            // Preserve the opposite gallery across the width of the arena.
+            fog_amount *= .24;
+        }
         if fog_amount > 0.0 {
             if linear_output {
                 // Blend [0, 1] perceptually so distant fog matches Classic contrast
@@ -5793,6 +8668,13 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
     if parallax_wall > 0.001 {
         texel = vec4<f32>(parallax_wall_colour(texel.rgb, uv), texel.a);
     }
+}
+@if(VERTEX_COLORS) {
+    let texsize=vec2<f32>(textureDimensions(base_texture));
+    let portrait_grad=PortraitGradients(haven_vector(dpdx(in.world_position.xyz)),
+        haven_vector(dpdy(in.world_position.xyz)),dpdx(uv),dpdy(uv),
+        vec2<f32>(dpdx(in.color.r),dpdy(in.color.r)));
+    let lumen_lod=log2(max(1.,max(length(portrait_grad.uv_dx*texsize),length(portrait_grad.uv_dy*texsize))));
 }
     // A texture without alpha (DXT1 kept in blocks): its transparent texel
     // is opaque black, as the games drew DXT1.
@@ -7652,6 +10534,22 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
         }
     }
 }
+@if(VERTEX_COLORS) {
+    if in.color.g < -10.5 && (params.flags & ROOM) == 0u && raw_has_normal {
+        let old=select(decode_22(max(vec3<f32>(0.),colour)),colour,linear_output);
+        let result=lumen_portrait(in.world_position.xyz, geom_normal,
+            safe_normalize(view.world_position-in.world_position.xyz,geom_normal),uv,base.rgb,in.color.rgb,old,lumen_lod,portrait_grad);
+        colour=select(encode_22(result),result,linear_output);
+    }
+}
+    if (lights.enhanced & HORIZON_BIT)!=0u && raw_has_normal &&
+        (params.flags & (ROOM | OPAQUE_SURFACE))==OPAQUE_SURFACE {
+        let to_eye=view.world_position-in.world_position.xyz;
+        let prior=select(decode_22(max(vec3<f32>(0.),colour)),colour,linear_output);
+        let city=horizon_actor(in.world_position.xyz,geom_normal,safe_normalize(to_eye,geom_normal),
+            length(to_eye),max(base.rgb,vec3<f32>(0.)),prior);
+        colour=select(encode_22(city),city,linear_output);
+    }
     let finished = finish_surface(
         in,
         colour,

@@ -107,12 +107,18 @@ pub(super) const DISPLAY: [Row; 6] = [
     )),
 ];
 
-pub(super) const QUALITY: [Row; 13] = [
+pub(super) const QUALITY: [Row; 14] = [
     row(
         "display.preset",
         strings::GRAPHICS_PRESET,
         strings::GRAPHICS_PRESET_HELP,
         Kind::Step(Values::Choice(GRAPHICS_PRESETS, "custom")),
+    ),
+    row(
+        REMASTERED,
+        strings::REMASTERED,
+        strings::REMASTERED_HELP,
+        Kind::Toggle(true),
     ),
     row(
         LIGHTING_KEY,
@@ -671,13 +677,19 @@ pub(super) fn size_name(choice: &DisplayChoice) -> String {
 pub fn keys() -> impl Iterator<Item = &'static str> {
     let mut seen = std::collections::BTreeSet::new();
     (0..TABS.len())
-        .flat_map(|tab| rows_of(tab, true).into_iter().map(|row| row.key))
+        .flat_map(|tab| rows_of(tab, true, true).map(|row| row.key))
         .filter(move |key| seen.insert(*key))
 }
 
-/// The rows of tab `tab`, without the ray-traced ones unless `rays`.
-pub(super) fn rows_of(tab: usize, rays: bool) -> Vec<&'static Row> {
-    PAGES[tab].iter().filter(|row| rays || !row.rays).collect()
+/// Only offer features available on this card and installation.
+pub(super) fn rows_of(
+    tab: usize,
+    rays: bool,
+    remaster: bool,
+) -> impl Iterator<Item = &'static Row> {
+    PAGES[tab]
+        .iter()
+        .filter(move |row| (rays || !row.rays) && (remaster || row.key != REMASTERED))
 }
 
 /// Every value a row may show, for the widest of them (`fit_drawn`).

@@ -5,8 +5,15 @@
 //! Everything stays in the game's space (Z up) under one root turned into
 //! Bevy's (Y up).
 
+mod atelier;
+mod bevel;
 #[cfg(feature = "probes")]
 pub mod camera_room_probes;
+mod curves;
+mod market;
+mod stone;
+pub(crate) mod street;
+mod tailor;
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -93,6 +100,10 @@ pub struct SceneModel {
     pub index: usize,
     pub nodes: Vec<Entity>,
 }
+
+/// Ambient residents have no simulation character to submit their shadow.
+#[derive(Component)]
+pub(crate) struct MarketResident;
 
 /// How far outside a room's model (metres) the camera's eye may be and
 /// still count as in that room when no walkable floor lies under it
@@ -2578,6 +2589,27 @@ impl<'t> Spawner<'t> {
         images: &mut Assets<Image>,
         shared: Option<&'t SharedImages>,
     ) -> Spawner<'t> {
+        let mut handles = handles;
+        if area.haven {
+            for (name, tex) in textures {
+                if !atelier::face_source(name, tex) {
+                    continue;
+                }
+                let make = || {
+                    info!(
+                        "Atelier {}: {} to 2048 with full mip chain",
+                        name, tex.width
+                    );
+                    Cow::Owned(atelier::face_map(tex))
+                };
+                let handle = if let Some(shared) = shared {
+                    shared.image_variant(name, 77, make, images)
+                } else {
+                    images.add(material_image(&make()))
+                };
+                handles.insert(name.as_str(), handle);
+            }
+        }
         let frames = textures
             .iter()
             .filter_map(|(name, texture)| Some((name.as_str(), flipbook_images(texture, images)?)))
@@ -2793,12 +2825,16 @@ impl<'t> Spawner<'t> {
             commands.entity(model_root).insert(animator);
             self.tally.animated += 1;
         }
-        let dyn_nodes = if room_merge || prop_merge {
+        let enhance = self.area.remastered
+            && is_room
+            && self.room.is_some()
+            && curves::enabled(&placed.ir.name);
+        let dyn_nodes = if room_merge || prop_merge || enhance {
             dynamic_nodes(placed, &self.stunt_nodes)
         } else {
             Vec::new()
         };
-        let rest_xforms = if room_merge || prop_merge || prune_nodes {
+        let rest_xforms = if room_merge || prop_merge || prune_nodes || enhance {
             node_rest_transforms(&placed.ir.nodes)
         } else {
             Vec::new()
@@ -2810,7 +2846,84 @@ impl<'t> Spawner<'t> {
         } else {
             Vec::new()
         };
+        let mut masks = Vec::new();
+        let mut skyline = false;
+        let refined = enhance.then(|| {
+            let mut meshes = curves::refine(&placed.ir.meshes, &rest_xforms, &dyn_nodes);
+            let recut = if std::env::var("KJK_STONE").as_deref() == Ok("1") {
+                stone::apply(&placed.ir, &mut meshes, &rest_xforms, &dyn_nodes)
+            } else {
+                Vec::new()
+            };
+            if std::env::var("KJK_BEVEL").as_deref() == Ok("1") {
+                let (count, colors) =
+                    bevel::apply(&placed.ir.meshes, &mut meshes, &rest_xforms, &dyn_nodes);
+                masks = colors;
+                info!("Room bevels {}: {count} edges", placed.ir.name);
+            }
+            if !recut.is_empty() {
+                stone::shade(&placed.ir, &meshes, &mut masks, &rest_xforms, &recut);
+                info!("Recut {}: {} surfaces", placed.ir.name, recut.len());
+            }
+            if let Some(tris) = market::apply(
+                &placed.ir,
+                &mut meshes,
+                &mut masks,
+                &rest_xforms,
+                &dyn_nodes,
+            ) {
+                skyline = true;
+                info!("Market {}: {tris} triangles", placed.ir.name);
+            }
+            let mut added = 0;
+            for (old, new) in placed.ir.meshes.iter().zip(&meshes) {
+                if let Some(new) = new {
+                    added += new.indices.len().saturating_sub(old.indices.len()) / 3;
+                }
+            }
+            info!(
+                "Enhanced geometry {}: {added} additional room triangles",
+                placed.ir.name
+            );
+            meshes
+        });
+        let refined = refined.or_else(|| {
+            (!is_room
+                && placed.envmap.is_some()
+                && self.area.remastered
+                && std::env::var_os("KJK_MARKET").is_some()
+                && std::env::var("KJK_TAILOR").as_deref() != Ok("0"))
+            .then(|| {
+                let parts: Vec<_> = placed
+                    .ir
+                    .meshes
+                    .iter()
+                    .map(|m| {
+                        if self.area.haven {
+                            tailor::portrait(m, &placed.ir.nodes[m.node].name, &placed.ir.name)
+                        } else {
+                            tailor::refine(m)
+                        }
+                    })
+                    .collect();
+                let n: usize = parts.iter().flatten().map(|m| m.indices.len() / 3).sum();
+                if n > 0 {
+                    info!("Tailored {}: {n} triangles", placed.ir.name);
+                }
+                parts
+            })
+        });
         for (part_index, part) in placed.ir.meshes.iter().enumerate() {
+            if skyline
+                && !dyn_nodes[part.node]
+                && market::replaced(&placed.ir.name, &placed.ir.nodes[part.node].name)
+            {
+                continue;
+            }
+            let part = refined
+                .as_ref()
+                .and_then(|all| all[part_index].as_ref())
+                .unwrap_or(part);
             // The mesh's baked light, where the bake gave every vertex one.
             // The bake lit the mesh with its long triangles split
             // (`placeable_light::subdivide`), and the game draws it so.
@@ -2829,7 +2942,18 @@ impl<'t> Spawner<'t> {
                 (Some(_), Some(divided)) => divided,
                 _ => part,
             };
-            let light = light.or_else(|| room_flat_light.get_mut(part_index)?.take());
+            // A room's flat bake covers its original vertices only. Remeshed
+            // surfaces can have different indices or use colour for material masks.
+            let light = light.or_else(|| {
+                if masks.get(part_index).is_some_and(Option::is_some)
+                    || refined
+                        .as_ref()
+                        .is_some_and(|parts| parts[part_index].is_some())
+                {
+                    return None;
+                }
+                room_flat_light.get_mut(part_index)?.take()
+            });
             let merge = (room_merge || prop_merge).then(|| StaticMerge {
                 part_index,
                 dynamic: &dyn_nodes,
@@ -2840,7 +2964,12 @@ impl<'t> Spawner<'t> {
             for (entity, mesh, material, skinned) in self.mesh(
                 commands,
                 stores,
-                (placed, part, is_room),
+                (
+                    placed,
+                    part,
+                    is_room,
+                    masks.get(part_index).and_then(|mask| mask.as_deref()),
+                ),
                 (model_root, &nodes, &rest_xforms),
                 light,
                 merge,
@@ -2994,13 +3123,38 @@ impl<'t> Spawner<'t> {
         &mut self,
         commands: &mut Commands,
         stores: &mut Stores,
-        (placed, part, is_room): (&Placed, &asset_odyssey::model::MeshIr, bool),
+        (placed, part, is_room, bevel_mask): (
+            &Placed,
+            &asset_odyssey::model::MeshIr,
+            bool,
+            Option<&[[f32; 4]]>,
+        ),
         (model_root, nodes, rest_xforms): (Entity, &[Entity], &[Mat4]),
         light: Option<Vec<[f32; 3]>>,
         merge: Option<StaticMerge>,
     ) -> Vec<(Entity, AssetId<Mesh>, Handle<OdysseyMaterial>, bool)> {
         let tally = &mut self.tally;
         let textures = &self.textures;
+        let fitted = if self.area.haven
+            && placed.envmap.is_some()
+            && !is_room
+            && light.is_none()
+            && part.texture.is_some()
+            && part.dangly.is_none()
+            && part.alpha >= 0.95
+        {
+            atelier::fit(part, &placed.ir.name, &placed.ir.nodes[part.node].name)
+        } else {
+            None
+        };
+        if let Some((dressed, _)) = &fitted {
+            info!(
+                "Atelier {}: {} fitted triangles",
+                placed.ir.name,
+                (dressed.indices.len() - part.indices.len()) / 3
+            );
+        }
+        let part = fitted.as_ref().map_or(part, |(m, _)| m);
         let usage = mesh_usage(placed, part, self.bakes);
         let texture = part
             .texture
@@ -3542,7 +3696,9 @@ impl<'t> Spawner<'t> {
             };
             let has_normals = part.normals.len() == count;
             let ray_room = self.room.is_some() && self.walled && surface != Surface::Cutout;
-            let colors = if let Some(light) = &light {
+            let colors = if let Some(mask) = bevel_mask {
+                mask.to_vec()
+            } else if let Some(light) = &light {
                 tally.vertex_lit += 1;
                 light.iter().map(|[r, g, b]| [*r, *g, *b, 1.0]).collect()
             } else {
@@ -3668,6 +3824,42 @@ impl<'t> Spawner<'t> {
             .then(|| crate::first_person::split_mixed_head_mesh(&placed.ir, part))
             .flatten();
         let mut base_mesh = odyssey_mesh(part, usage, lightmap.is_some(), None);
+        if is_room
+            && material::writes_depth(surface)
+            && let Some(mask) = bevel_mask
+        {
+            base_mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, mask.to_vec());
+        }
+        if self.area.haven
+            && placed.envmap.is_some()
+            && !is_room
+            && light.is_none()
+            && part.texture.is_some()
+            && part.dangly.is_none()
+            && part.normals.len() == part.positions.len()
+            && part.uv1.len() == part.positions.len()
+            && part.alpha >= 0.95
+            && material::writes_depth(surface)
+        {
+            let name = &placed.ir.nodes[part.node].name;
+            let mut channels = tailor::channels(part, name, &placed.ir.name);
+            if let Some((_, extra)) = &fitted {
+                let start = channels.len() - extra.len();
+                channels[start..].copy_from_slice(extra);
+            }
+            // Reserve a parallel range of portrait tags for Essence. Offset
+            // every vertex together so interpolation preserves the masks.
+            if matches!(
+                placed.ir.name.as_str(),
+                "pmha01" | "p_carthh" | "pmbil" | "p_carthba"
+            ) && std::env::var("KJK_ESSENCE").as_deref() == Ok("1")
+            {
+                for tag in &mut channels {
+                    tag[1] -= 32.;
+                }
+            }
+            base_mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, channels);
+        }
         if let Some(light) = &light {
             let colours: Vec<[f32; 4]> = light.iter().map(|[r, g, b]| [*r, *g, *b, 1.0]).collect();
             base_mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colours);
@@ -4293,8 +4485,44 @@ pub(crate) fn spawn_scene(
     // `KJK_FOUND_LIGHTS=<file>`: the lights of that file join the area's
     // lamps (`kjk room-light-fit --found`, step 10). Shadows are cast from
     // them too. A trial's switch.
+    let market_lamps = std::env::var("KJK_MARKET")
+        .ok()
+        .filter(|_| loaded.remastered)
+        .and_then(|p| {
+            let has = |room: &str| {
+                loaded
+                    .models
+                    .iter()
+                    .any(|m| m.ir.name.eq_ignore_ascii_case(room))
+            };
+            if let Some((area, _)) = loaded.district() {
+                Some(format!("{p}/depth-{area}.json"))
+            } else if has("m02af_01a") {
+                Some(format!("{p}/haven.json"))
+            } else if has("m02ae_09a") {
+                Some(format!("{p}/cantina.json"))
+            } else if has("m03ae_09a") {
+                Some(format!("{p}/javyar.json"))
+            } else if has("m03ab_09f") {
+                Some(format!("{p}/flats-ab.json"))
+            } else if has("m03ad_09f") {
+                Some(format!("{p}/flats-ad.json"))
+            } else if has("m03aa_06a") {
+                Some(format!("{p}/lower.json"))
+            } else if has("m02aa_09f") {
+                Some(format!("{p}/upper-aa.json"))
+            } else if has("m02ad_09f") {
+                Some(format!("{p}/upper-ad.json"))
+            } else if has("m02ab_02g") {
+                Some(format!("{p}/upper-ab.json"))
+            } else if has("m02ac_02b") {
+                Some(format!("{p}/lights.json"))
+            } else {
+                None
+            }
+        });
     if loaded.lit
-        && let Ok(path) = std::env::var("KJK_FOUND_LIGHTS")
+        && let Some(path) = market_lamps.or_else(|| std::env::var("KJK_FOUND_LIGHTS").ok())
     {
         match std::fs::read_to_string(&path)
             .map_err(|error| error.to_string())
@@ -4438,6 +4666,7 @@ pub(crate) fn spawn_scene(
         .flat_map(clip_node_names)
         .collect();
     let mut boxes = crate::shadows::BoxTally::default();
+    let resident_shadows = spawner.enhanced && !loaded.residents.is_empty();
     for (index, placed) in loaded.models.iter().enumerate() {
         let room = loaded
             .rooms
@@ -4460,6 +4689,13 @@ pub(crate) fn spawn_scene(
             (placed, index, is_room),
             (root, &node_entities, 0),
         );
+        if let Some(routine) = loaded.residents.get(&index) {
+            let mut actor = commands.entity(model_root);
+            actor.insert(routine.bind(placed, &nodes));
+            if resident_shadows {
+                actor.insert(MarketResident);
+            }
+        }
         if spawner.solid
             && placeables.contains(&index)
             && let Some((shadow, boxed)) = boxes.tiled(&local_triangles(&placed.ir))
@@ -5605,12 +5841,16 @@ fn animate(
     time: Res<Time>,
     held: Res<AnimationTime>,
     slow: Option<Res<crate::loose_view::Slow>>,
-    animators: Query<&Animator>,
+    animators: Query<(Entity, &Animator, Option<&street::Motion>)>,
     mut transforms: Query<&mut Transform>,
 ) {
     let seconds = animation_seconds(&time, &held) / slow.map_or(1.0, |slow| slow.0.max(0.01));
-    for animator in &animators {
-        animator.pose(seconds % animator.clip.length, &mut transforms);
+    for (entity, animator, motion) in &animators {
+        if let Some(motion) = motion {
+            motion.pose(entity, animator, seconds, &mut transforms);
+        } else {
+            animator.pose(seconds % animator.clip.length, &mut transforms);
+        }
     }
 }
 

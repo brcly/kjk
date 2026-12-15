@@ -50,6 +50,8 @@
 //! and where blades overlap the last one drawn gives the pixel its motion.
 //! Without a motion prepass there are no twins and nothing costs more.
 
+mod wetland;
+
 use asset_odyssey::grass::Tuft;
 use bevy::asset::{RenderAssetUsages, load_internal_asset, uuid_handle};
 use bevy::camera::primitives::Aabb;
@@ -104,6 +106,8 @@ const LINEAR_LIGHTMAP: u32 = 8;
 /// Unlightmapped patch lit per-tuft via `Mesh::ATTRIBUTE_COLOR` in linear HDR
 /// radiance from `AreaProbes` (or room ambient fallback).
 const VERTEX_LIT: u32 = 16;
+/// Procedural reed and leaf strips in place of the atlas quads.
+const WETLAND: u32 = 32;
 /// How far the bounds stand out round the tufts, in quad sizes, at the
 /// least: a top edge 1.2 quads tall.
 const REACH_QUADS: f32 = 1.2;
@@ -644,6 +648,7 @@ fn spawn(
     let art = images.add(grass_art(art, enhanced));
     let side = chunk_side().filter(|_| enhanced);
     let grass_on = display.is_none_or(|display| display.grass);
+    let undercity = matches!(loaded.district(), Some(("m04aa", _)));
     let mut lightmaps = std::collections::BTreeMap::new();
     for patch in &grass.patches {
         if patch.tufts.is_empty() {
@@ -670,56 +675,73 @@ fn spawn(
                 .is_some_and(|t| t.encoding == asset_odyssey::texture::Encoding::Rgba16Float)
         });
         let vertex_lit = lightmap.is_none() && loaded.lightmaps && !loaded.probes.rooms.is_empty();
-        let colors: Option<Vec<[f32; 4]>> = vertex_lit.then(|| {
-            patch
-                .tufts
-                .iter()
-                .map(|tuft| unlightmapped_tuft_color(loaded, patch.room, tuft.position))
-                .collect()
-        });
-        let material = materials.add(GrassMaterial {
-            params: params(
+        let divided: (Vec<Tuft>, Vec<Tuft>);
+        let groups = if undercity {
+            divided = patch.tufts.iter().copied().partition(wetland::exterior);
+            [(&divided.0[..], true), (&divided.1[..], false)]
+        } else {
+            [(&patch.tufts[..], false), (&[][..], false)]
+        };
+        for (tufts, exterior) in groups {
+            if tufts.is_empty() {
+                continue;
+            }
+            let colors: Option<Vec<[f32; 4]>> = vertex_lit.then(|| {
+                tufts
+                    .iter()
+                    .map(|tuft| unlightmapped_tuft_color(loaded, patch.room, tuft.position))
+                    .collect()
+            });
+            let mut settings = params(
                 grass,
                 loaded,
                 lightmap.is_some(),
                 linear_lightmap,
                 vertex_lit,
-            ),
-            art: Some(art.clone()),
-            lightmap,
-            clock: CLOCK,
-            motion: false,
-        });
-        let Some(side) = side else {
-            let entity = commands
-                .spawn(patch_bundle(
+            );
+            if exterior {
+                settings.shape.w = (settings.shape.w as u32 | WETLAND) as f32;
+                settings.shape.x = 1.0;
+                settings.wind = Vec4::new(0.046, 0.023, 0.0, 0.0);
+            }
+            let material = materials.add(GrassMaterial {
+                params: settings,
+                art: Some(art.clone()),
+                lightmap: lightmap.clone(),
+                clock: CLOCK,
+                motion: false,
+            });
+            let Some(side) = side else {
+                let entity = commands
+                    .spawn(patch_bundle(
+                        patch.room,
+                        tufts,
+                        colors.as_deref(),
+                        (grass, exterior),
+                        initial_visibility,
+                        (&mut meshes, &material),
+                    ))
+                    .id();
+                commands.entity(root).add_child(entity);
+                continue;
+            };
+            for chunk in chunks(tufts, side) {
+                let tufts: Vec<Tuft> = chunk.iter().map(|&index| tufts[index]).collect();
+                let colors: Option<Vec<[f32; 4]>> = colors
+                    .as_ref()
+                    .map(|colors| chunk.iter().map(|&index| colors[index]).collect());
+                let bundle = patch_bundle(
                     patch.room,
-                    &patch.tufts,
+                    &tufts,
                     colors.as_deref(),
-                    grass,
+                    (grass, exterior),
                     initial_visibility,
                     (&mut meshes, &material),
-                ))
-                .id();
-            commands.entity(root).add_child(entity);
-            continue;
-        };
-        for chunk in chunks(&patch.tufts, side) {
-            let tufts: Vec<Tuft> = chunk.iter().map(|&index| patch.tufts[index]).collect();
-            let colors: Option<Vec<[f32; 4]>> = colors
-                .as_ref()
-                .map(|colors| chunk.iter().map(|&index| colors[index]).collect());
-            let bundle = patch_bundle(
-                patch.room,
-                &tufts,
-                colors.as_deref(),
-                grass,
-                initial_visibility,
-                (&mut meshes, &material),
-            );
-            let range = chunk_range(&bundle.3);
-            let entity = commands.spawn((bundle, range)).id();
-            commands.entity(root).add_child(entity);
+                );
+                let range = chunk_range(&bundle.3);
+                let entity = commands.spawn((bundle, range)).id();
+                commands.entity(root).add_child(entity);
+            }
         }
     }
 }
@@ -734,7 +756,7 @@ fn patch_bundle(
     room: usize,
     tufts: &[Tuft],
     colors: Option<&[[f32; 4]]>,
-    grass: &SceneGrass,
+    (grass, exterior): (&SceneGrass, bool),
     visibility: Visibility,
     (meshes, material): (&mut Assets<Mesh>, &Handle<GrassMaterial>),
 ) -> (
@@ -746,11 +768,16 @@ fn patch_bundle(
     Transform,
     Visibility,
 ) {
+    let (mesh, reach) = if exterior {
+        (wetland::mesh(tufts, colors), 1.25)
+    } else {
+        (patch_mesh(tufts, colors, grass.quad_size), grass.quad_size)
+    };
     (
         GrassOf(room),
-        Mesh3d(meshes.add(patch_mesh(tufts, colors, grass.quad_size))),
+        Mesh3d(meshes.add(mesh)),
         MeshMaterial3d(material.clone()),
-        bounds(tufts, grass.quad_size, grass.wind),
+        bounds(tufts, reach, grass.wind),
         NoAutoAabb,
         Transform::IDENTITY,
         visibility,
@@ -1222,7 +1249,7 @@ fn kept_bounds_probe() -> Result<String, String> {
             0,
             &tufts,
             None,
-            &grass,
+            (&grass, false),
             Visibility::Inherited,
             (&mut meshes, &material),
         )

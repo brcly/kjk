@@ -221,7 +221,9 @@ const WINDOW_KEYS: [&str; 2] = ["display.mode", "display.size"];
 /// nothing that costs a frame. While a menu is open, frames are held to at
 /// most 60 a second (`display::paced_rate`), so a limit of 30 doubles a
 /// frame's time without the world costing more to draw.
-const NOT_JUDGED: [&str; 4] = [
+const NOT_JUDGED: [&str; 5] = [
+    // The remaster takes effect on the next load, outside this frame sample.
+    ui::screens::graphics::REMASTERED,
     "display.frame_limit",
     "display.vsync",
     "display.overlay_key",

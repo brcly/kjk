@@ -67,6 +67,8 @@ use rows::*;
 
 /// The graphics menu's screen.
 pub const GRAPHICS: &str = "options_graphics";
+/// The optional Taris pack exposes this setting when installed.
+pub const REMASTERED: &str = "display.remastered";
 
 const DATAPAD: &str = "kjk:graphics_datapad";
 const PAGE: &str = "kjk:graphics_page";
@@ -145,6 +147,7 @@ pub struct Graphics {
     /// a fog grid, so Volumetrics offers Ultra
     /// (`ViewModel::ultra_shadows`, `ViewModel::ultra_volumetrics`).
     rays: (bool, bool),
+    remaster: bool,
     /// The datapad may show: the window is wide enough for it
     /// (`DATAPAD_SHAPE`), and no conversation or cutscene holds the screen
     /// with its own camera.
@@ -210,6 +213,7 @@ impl Graphics {
             shown: COPIES,
             staged: None,
             rays: (vm.ultra_shadows, vm.ultra_volumetrics),
+            remaster: vm.settings.contains_key(REMASTERED),
             docks: true,
             focus: None,
             places: Places::default(),
@@ -245,7 +249,7 @@ impl Graphics {
 
     /// The open tab's rows, without those this card cannot use.
     fn rows(&self) -> Vec<&'static Row> {
-        rows_of(self.tab, self.rays.0)
+        rows_of(self.tab, self.rays.0, self.remaster).collect()
     }
 
     /// The row a copy shows, and where it is in the tab, if it shows one.
@@ -253,8 +257,7 @@ impl Graphics {
         let at = self.first + copy;
         (copy < self.shown)
             .then(|| {
-                (PAGES[self.tab].iter())
-                    .filter(|row| self.rays.0 || !row.rays)
+                rows_of(self.tab, self.rays.0, self.remaster)
                     .nth(at)
                     .map(|row| (at, row))
             })
@@ -656,8 +659,11 @@ impl Screen for Graphics {
         if !from_page {
             self.view = view;
         }
-        if self.rays != (vm.ultra_shadows, vm.ultra_volumetrics) {
-            self.rays = (vm.ultra_shadows, vm.ultra_volumetrics);
+        let remaster = vm.settings.contains_key(REMASTERED);
+        let rays = (vm.ultra_shadows, vm.ultra_volumetrics);
+        if self.rays != rays || self.remaster != remaster {
+            self.remaster = remaster;
+            self.rays = rays;
             self.reshape = true;
             self.open_tab(self.tab);
         }
@@ -1090,7 +1096,7 @@ impl Screen for Graphics {
         };
         let pitch = names.line_height().max(values.line_height());
         let every: Vec<&Row> = (0..TABS.len())
-            .flat_map(|tab| rows_of(tab, self.rays.0))
+            .flat_map(|tab| rows_of(tab, self.rays.0, self.remaster))
             .collect();
         let widest_value = every
             .iter()
@@ -1109,7 +1115,7 @@ impl Screen for Graphics {
         // The rows scroll when the longest tab has more rows than fit at
         // the layout's height, and then leave room for the scroll bar.
         let most = (0..TABS.len())
-            .map(|tab| rows_of(tab, self.rays.0).len())
+            .map(|tab| rows_of(tab, self.rays.0, self.remaster).count())
             .max()
             .unwrap_or(0);
         let bar_width = gui

@@ -68,6 +68,20 @@ pub use modules::{Doors, ModuleCollision, build_module, built_in_clip, set_doors
 /// stored bakes are keyed by it, so changed code never reads an old one.
 pub const BUILDER: &str = env!("KJK_AREA_BUILDER");
 
+// The renderer and the market collision builder both sample this option
+// when loading an area. Changing it leaves the current area intact.
+static REMASTERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// Select the Taris pack for subsequent area loads.
+pub fn set_remastered(enabled: bool) {
+    REMASTERED.store(enabled, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether to use the optional Taris additions on the next load.
+pub fn remastered() -> bool {
+    REMASTERED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// A row of `surfacemat.2da`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SurfaceMat {
@@ -978,6 +992,21 @@ pub fn build_area(
     }
     if let Some(clip) = clip {
         stats.clip_brushes = clip.add_to(&mut builder);
+    }
+    // Optional Upper City market furniture. Only the authored solid
+    // footprints use player clip. Preserve the module's own navigation.
+    let fixtures = match area.resref.to_ascii_lowercase().as_str() {
+        "m02ac" => Some("furniture.clip"),
+        "m02ab" => Some("north-furniture.clip"),
+        _ => None,
+    };
+    if let Some(file) = fixtures
+        && remastered()
+        && let Some(root) = std::env::var_os("KJK_MARKET")
+        && let Ok(text) = std::fs::read_to_string(std::path::PathBuf::from(root).join(file))
+        && let Ok(extra) = ClipFile::parse(&text)
+    {
+        stats.clip_brushes += extra.add_to(&mut builder);
     }
     AreaCollision {
         level: builder.build(),

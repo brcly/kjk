@@ -498,7 +498,67 @@ fn tell_shader(
         } else {
             0
         };
-        ENHANCED_BIT | linear | pbr | cs | water | ssr | soft | rt_direct | rt_gi | rt_refl
+        // The apartment is built at scene load. Only its custom surface
+        // shaders read this bit. Leave classic lighting unchanged.
+        static RADIANCE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let radiance = if *RADIANCE
+            .get_or_init(|| std::env::var("KJK_RADIANCE").as_deref() == Ok("1"))
+            && scene.as_ref().is_some_and(|s| s.0.area_light().haven)
+        {
+            crate::material::RADIANCE_BIT
+        } else {
+            0
+        };
+        let horizon = if scene.as_ref().is_some_and(|s| s.0.horizon()) {
+            crate::material::HORIZON_BIT
+        } else {
+            0
+        };
+        let district =
+            if scene.as_ref().is_some_and(|s| s.0.cantina()) {
+                crate::material::CANTINA_BIT
+            } else if scene
+                .as_ref()
+                .is_some_and(|s| s.0.remastered_room("m03ae_09a"))
+            {
+                crate::material::JAVYAR_BIT
+            } else if scene
+                .as_ref()
+                .is_some_and(|s| s.0.remastered_room("m03aa_06a"))
+            {
+                crate::material::LOWER_CITY_BIT
+            } else if scene.as_ref().is_some_and(|s| {
+                s.0.remastered_room("m03ab_09f") || s.0.remastered_room("m03ad_09f")
+            }) {
+                crate::material::FLATS_BIT
+            } else if scene.as_ref().is_some_and(|s| {
+                s.0.remastered_room("m02aa_09f") || s.0.remastered_room("m02ad_09f")
+            }) {
+                crate::material::RESIDENCE_BIT
+            } else if scene
+                .as_ref()
+                .is_some_and(|s| s.0.remastered_room("m02ab_02g"))
+            {
+                crate::material::NORTH_BIT
+            } else {
+                scene
+                    .as_ref()
+                    .and_then(|s| s.0.district())
+                    .map_or(0, |(_, district)| district << 18)
+            };
+        ENHANCED_BIT
+            | linear
+            | pbr
+            | cs
+            | water
+            | ssr
+            | soft
+            | rt_direct
+            | rt_gi
+            | rt_refl
+            | radiance
+            | horizon
+            | district
     } else {
         0
     };

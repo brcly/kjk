@@ -27,6 +27,121 @@ use crate::material::{AreaLight, Fog};
 use crate::model_fx::{Chunk, ModelFx};
 use crate::weapons::{Arms, Owner};
 
+// The filename identifies a lighting rig. The number selects a shared
+// surface treatment in odyssey.wesl (bits 18..21 of lights.enhanced).
+pub(crate) fn taris_district(room: &str) -> Option<(&'static str, u32)> {
+    let (area, _) = room.split_once('_')?;
+    Some(match area {
+        "m01aa" => ("m01aa", 9),
+        "m01ab" => ("m01ab", 10),
+        "m05aa" => ("m05aa", 1),
+        "m05ab" => ("m05ab", 1),
+        "m04aa" => ("m04aa", 2),
+        "m11aa" => ("m11aa", 3),
+        "m11ab" => ("m11ab", 3),
+        "m10aa" => ("m10aa", 4),
+        "m10ab" => ("m10ab", 4),
+        "m10ac" => ("m10ac", 8),
+        "m09aa" => ("m09aa", 5),
+        "m09ab" => ("m09ab", 5),
+        "m08aa" => ("m08aa", 6),
+        "m03af" => ("m03af", 7),
+        "m03mg" => ("m03mg", 7),
+        _ => return None,
+    })
+}
+
+// Ambient patrons use normal K1 outfits, attachments and looping clips. No
+// simulation object, inventory, dialogue, plot flag or save entry is added.
+fn market_cast(
+    resolver: &Resolver,
+    game: Game,
+    cast_file: &str,
+    models: &mut Vec<Placed>,
+    residents: &mut BTreeMap<usize, crate::scene::street::Routine>,
+) {
+    let Some(path) = std::env::var_os("KJK_MARKET") else {
+        return;
+    };
+    let Ok(list) = std::fs::read_to_string(std::path::PathBuf::from(path).join(cast_file)) else {
+        return;
+    };
+    let mut cache = CreatureLoad::default();
+    let mut clips = BTreeMap::new();
+    // Existing six-column packs have no paired gesture or browsing distance.
+    for line in list.lines().take(48) {
+        let cols: Vec<_> = line.split_whitespace().collect();
+        let [id, x, y, z, yaw, action, extra @ ..] = cols.as_slice() else {
+            continue;
+        };
+        let cue = match extra {
+            [] => 0.,
+            [value] => match value.parse::<f32>() {
+                Ok(v) if v.is_finite() && v.abs() <= 48. => v,
+                _ => continue,
+            },
+            _ => continue,
+        };
+        let (Ok(row), Ok(x), Ok(y), Ok(z), Ok(angle)) = (
+            id.parse(),
+            x.parse::<f32>(),
+            y.parse::<f32>(),
+            z.parse::<f32>(),
+            yaw.parse::<f32>(),
+        ) else {
+            continue;
+        };
+        if ![x, y, z, angle].iter().all(|v| v.is_finite()) {
+            continue;
+        }
+        let at = models.len();
+        let actor = cache.place_appearance(
+            (resolver, game),
+            (row, (None, creature::Dressing::AsMade), None, None),
+            (None, None),
+            aligned_of(game, None),
+            ([x, y, z], angle.to_radians()),
+            models,
+        );
+        let Ok(Some(view)) = actor else {
+            models.truncate(at);
+            warn!("Market appearance {row} unavailable");
+            continue;
+        };
+        let body = &models[view.body].ir;
+        let mut load = |name: &str| {
+            clip(&mut clips, resolver, game, body, name)
+                .ok()
+                .flatten()
+                .filter(|a| a.length > 0.)
+        };
+        let base = match *action {
+            "idle" => load("pause1"),
+            "cross" => load("walk"),
+            "browse" | "serve" => load("listen"),
+            other => load(other),
+        };
+        if base.is_none() && *action != "idle" {
+            warn!("Market appearance {row} missing {action}");
+            if matches!(
+                *action,
+                "animloop01" | "walk" | "cross" | "browse" | "serve"
+            ) {
+                models.truncate(at);
+                continue;
+            }
+        }
+        let routine = crate::scene::street::Routine::new(action, angle, cue, residents.len(), load);
+        residents.insert(view.body, routine);
+        if let Some(anim) = base {
+            for m in &mut models[at..] {
+                m.clip = Some(anim.clone());
+            }
+        }
+    }
+    bevy::log::info!("Market: {} ambient characters", residents.len());
+}
+
 /// What `Viewer::place_appearance` dresses a creature in: its
 /// `appearance.2da` row, its body item and how it came to wear it, its
 /// `heads.2da` row, and its headgear.
@@ -221,12 +336,16 @@ impl Plays {
     }
 }
 
+pub use crate::scene::street::Routine as ResidentRoutine;
+
 #[derive(Default)]
 pub struct LoadedScene {
     pub name: String,
     /// The game the scene's module is of. `None` for a scene that is no module
     /// of KOTOR or The Sith Lords.
     pub game: Option<Game>,
+    /// The Taris pack selection held for the life of this area.
+    pub remastered: bool,
     pub models: Vec<Placed>,
     pub textures: BTreeMap<String, TextureIr>,
     /// The images `textures` were uploaded as, which the characters and
@@ -298,6 +417,8 @@ pub struct LoadedScene {
     pub sun: Option<level_data::area::Sun>,
     /// A module's creatures, to move and animate as the sim has them.
     pub creature_views: Vec<CreatureView>,
+    /// Ambient choreography keyed by body, separate from the simulation cast.
+    pub residents: BTreeMap<usize, ResidentRoutine>,
     /// In a play scene, every character's weapon models (`weapons::arm`).
     pub arms: BTreeMap<Owner, Arms>,
     /// The area's grass, when its ARE has some (`grass`).
@@ -495,10 +616,55 @@ impl SceneGrass {
 }
 
 impl LoadedScene {
+    pub(crate) fn district(&self) -> Option<(&'static str, u32)> {
+        if !self.lit || !self.remastered || std::env::var_os("KJK_MARKET").is_none() {
+            return None;
+        }
+        self.models
+            .iter()
+            .find_map(|m| taris_district(&m.ir.name.to_ascii_lowercase()))
+    }
+
+    pub(crate) fn remastered_room(&self, room: &str) -> bool {
+        self.lit
+            && self.remastered
+            && self
+                .models
+                .iter()
+                .any(|m| m.ir.name.eq_ignore_ascii_case(room))
+            && std::env::var_os("KJK_MARKET").is_some()
+    }
+
+    pub(crate) fn cantina(&self) -> bool {
+        self.remastered_room("m02ae_09a")
+    }
+
+    pub(crate) fn horizon(&self) -> bool {
+        static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ENABLED.get_or_init(|| {
+            std::env::var("KJK_HORIZON").as_deref() == Ok("1")
+                && std::env::var_os("KJK_MARKET").is_some()
+        }) && self.lit
+            && self.remastered
+            && self.models.iter().any(|m| {
+                m.ir.name.eq_ignore_ascii_case("m02ac_02b")
+                    || m.ir.name.eq_ignore_ascii_case("m02ab_02g")
+            })
+    }
+
     /// The area's light, with its fog as its look file sets it
     /// (`weather_air::look_fog`).
     pub fn area_light(&self) -> AreaLight {
         AreaLight {
+            remastered: self.remastered,
+            haven: self.remastered
+                && self.lit
+                && self
+                    .models
+                    .iter()
+                    .any(|m| m.ir.name.eq_ignore_ascii_case("m02af_01a"))
+                && std::env::var_os("KJK_MARKET").is_some()
+                && std::env::var("KJK_LUMEN").as_deref() != Ok("0"),
             ambient: self.ambient,
             fog: crate::weather_air::look_fog(
                 self.fog,
@@ -991,6 +1157,20 @@ pub(crate) use session::par_map;
 
 pub fn texture(resolver: &Resolver, name: &str) -> Option<TextureIr> {
     let key = resolver.texture_cache_key(name);
+    // Keep other mods' companion textures. Only skip files supplied by
+    // the launcher's linked view of the Taris material pack.
+    if name.starts_with("lts_")
+        && (name.ends_with("_n") || name.ends_with("_rm"))
+        && !collision_odyssey::remastered()
+        && let Some(root) = std::env::var_os("KJK_TARIS_MAPS")
+        && let Some(((path, _, _), _)) = &key
+        && (path.starts_with(&root)
+            || path
+                .read_link()
+                .is_ok_and(|target| target.starts_with(&root)))
+    {
+        return None;
+    }
     if let Some(key) = key.as_ref()
         && let Ok(mut cache) = TEXTURES.lock()
         && let Some(hit) = cache.get(key)
@@ -3324,6 +3504,10 @@ pub fn module_scene_with(
     // The options' Enhanced Lightmaps and Classic lighting as the load begins.
     let lightmaps = crate::lighting_bakes::next_area();
     let classic = crate::fitted_lights::classic();
+    let remastered = game == Game::Kotor1 && collision_odyssey::remastered();
+    if game == Game::Kotor1 && std::env::var_os("KJK_MARKET").is_some() {
+        bevy::log::info!("Taris remaster for {module}: {remastered}");
+    }
     crate::lighting_bakes::note_played(game);
     let candidates = candidate_bakes_for(
         module,
@@ -3867,6 +4051,7 @@ pub fn module_scene_with(
             }
         }
     }
+    let stage = remastered && area.resref.eq_ignore_ascii_case("m02ae");
     let mut creature_views = Vec::new();
     for (object, instance) in area
         .instances
@@ -3874,12 +4059,29 @@ pub fn module_scene_with(
         .enumerate()
         .filter(|(_, i)| i.kind == Kind::Creature)
     {
-        let placed = creatures.place(
+        let mut placed = creatures.place(
             (resolver, game),
             (object as u32, &instance.template),
             (instance.position, instance.facing),
             &mut models,
         )?;
+        // Use the five performers' own loops only as their standing pose.
+        // Scripts, dialogue and movement still take priority over idle.
+        if stage && let Some(view) = &mut placed {
+            let name = match instance.template.to_ascii_lowercase().as_str() {
+                "tar02_bith" | "tar02_bith002" | "tar02_musictwi21" => Some("dance"),
+                "tar02_bith001" | "tar02_musictw001" => Some("dance1"),
+                _ => None,
+            };
+            let body = &mut models[view.body];
+            if let Some(dance) = name.and_then(|name| body.ir.animation(name))
+                && dance.length > 0.
+            {
+                let dance = Arc::new(dance.clone());
+                body.clip = Some(dance.clone());
+                view.clips.pause = Some(dance);
+            }
+        }
         own_fx.extend(placed.as_ref().and_then(|view| view.fx.clone()));
         creature_views.extend(placed);
     }
@@ -3887,6 +4089,21 @@ pub fn module_scene_with(
     laps.lap("creatures");
     // Lamps placed by hand (built-in and mod `[[lamp]]`, under D23).
     let lamps = crate::lamps::place(resolver, game, module, &level_data, classic, &mut models);
+    let mut residents = BTreeMap::new();
+    if remastered {
+        let cast_file = if area.resref.eq_ignore_ascii_case("m02ac") {
+            Some("people.txt")
+        } else if area.resref.eq_ignore_ascii_case("m02ab") {
+            Some("north-people.txt")
+        } else if area.resref.eq_ignore_ascii_case("m02ae") {
+            Some("patrons.txt")
+        } else {
+            None
+        };
+        if let Some(file) = cast_file {
+            market_cast(resolver, game, file, &mut models, &mut residents);
+        }
+    }
     let (mut textures, mut missing) = textures(resolver, &models);
     if let Some(default_env) = creatures.default_envmap.as_deref()
         && !textures.contains_key(default_env)
@@ -3962,6 +4179,7 @@ pub fn module_scene_with(
         game: Some(game),
         loose: None,
         probes: Arc::new(probes),
+        remastered,
         lightmaps,
         baked: area_baked,
         lighting_mode,
@@ -4009,6 +4227,7 @@ pub fn module_scene_with(
         instance_models,
         lamps,
         sun,
+        residents,
         creature_views,
         arms: BTreeMap::new(),
         sound: None,
