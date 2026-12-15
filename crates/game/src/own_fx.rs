@@ -526,12 +526,16 @@ fn pose(
     ),
     (mut materials, mut animated, mut moving): PoseMaterials,
     mut pose_epoch: Option<ResMut<crate::shadows::PlaceablePoseEpoch>>,
+    mut last_remaster: Local<Option<bool>>,
 ) {
     let movers = &mut *movers;
     if movers.movers.is_empty() {
         return;
     }
     let loaded = &scene.0;
+    let replaced = last_remaster
+        .replace(loaded.remastered)
+        .is_some_and(|old| old != loaded.remastered);
     let seconds = animation_seconds(&time, &held);
     movers.dt = movers
         .seconds
@@ -559,6 +563,10 @@ fn pose(
     };
     for mover in &mut movers.movers {
         let own = &loaded.own_fx[mover.fx];
+        if replaced && matches!(own.plays, Plays::Room { .. }) {
+            // Keep the animation clock and bind the new room materials.
+            mover.lit = None;
+        }
         let ir = &loaded.models[own.model].ir;
         // Each clip's moment; the later ones' keys over the earlier ones'.
         mover.moments.clear();

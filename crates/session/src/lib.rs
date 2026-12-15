@@ -785,7 +785,8 @@ pub fn plan_with_additions(
                 // The cache key describes the original area only. Rebuild this
                 // optional layout so its furniture always matches the scene.
                 let cache = cache.filter(|_| {
-                    !area_ir.resref.eq_ignore_ascii_case("m02ac")
+                    !(area_ir.resref.eq_ignore_ascii_case("m02ac")
+                        || area_ir.resref.eq_ignore_ascii_case("m02ab"))
                         || std::env::var_os("KJK_MARKET").is_none()
                 });
                 let (built, cached) = match cache.and_then(|cache| cache.get(request)) {

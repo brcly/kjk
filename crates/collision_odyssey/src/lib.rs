@@ -68,19 +68,9 @@ pub use modules::{Doors, ModuleCollision, build_module, built_in_clip, set_doors
 /// stored bakes are keyed by it, so changed code never reads an old one.
 pub const BUILDER: &str = env!("KJK_AREA_BUILDER");
 
-// The renderer and the market collision builder both sample this option
-// when loading an area. Changing it leaves the current area intact.
-static REMASTERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
-
-/// Select the Taris pack for subsequent area loads.
-pub fn set_remastered(enabled: bool) {
-    REMASTERED.store(enabled, std::sync::atomic::Ordering::Relaxed);
-}
-
-/// Whether to use the optional Taris additions on the next load.
-pub fn remastered() -> bool {
-    REMASTERED.load(std::sync::atomic::Ordering::Relaxed)
-}
+pub use collision::clip_file::{
+    optional_clips as remastered, set_optional_clips as set_remastered,
+};
 
 /// A row of `surfacemat.2da`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1001,12 +991,16 @@ pub fn build_area(
         _ => None,
     };
     if let Some(file) = fixtures
-        && remastered()
         && let Some(root) = std::env::var_os("KJK_MARKET")
         && let Ok(text) = std::fs::read_to_string(std::path::PathBuf::from(root).join(file))
         && let Ok(extra) = ClipFile::parse(&text)
     {
-        stats.clip_brushes += extra.add_to(&mut builder);
+        let tag = Tag::level(Contents::SCENERY_CLIP, 0);
+        stats.clip_brushes += extra
+            .brushes
+            .iter()
+            .filter(|brush| brush.shape.add_to(&mut builder, tag))
+            .count();
     }
     AreaCollision {
         level: builder.build(),

@@ -393,6 +393,7 @@ pub fn compose(
     let mut probes = Default::default();
     let mut residents = Default::default();
     let mut remastered = false;
+    let mut remaster_maps = Default::default();
     let (mut lightmaps, mut baked, mut dark_unlit) = (false, false, false);
     let mut stored_lightmaps = BTreeMap::new();
     let (mut fitted_lights, mut water_sdf, mut surroundings, mut rain_map, mut look, mut runoff) =
@@ -439,6 +440,7 @@ pub fn compose(
         probes = module.probes;
         residents = module.residents;
         remastered = module.remastered;
+        remaster_maps = module.remaster_maps;
         lightmaps = module.lightmaps;
         baked = module.baked;
         dark_unlit = module.dark_unlit;
@@ -499,6 +501,7 @@ pub fn compose(
         probes,
         residents,
         remastered,
+        remaster_maps,
         lightmaps,
         baked,
         lighting_mode,

@@ -136,6 +136,9 @@ impl Contents {
     /// walker meets the placeable's walkmesh (`ROUTED_SOLID`). The player
     /// moving by their own keys meets the shape and not these walls.
     pub const FOOTPRINT_CLIP: Contents = Contents(1 << 6);
+    /// An optional scenery brush. Queries include it with PLAYER_CLIP only
+    /// while the associated scenery is visible.
+    pub const SCENERY_CLIP: Contents = Contents(1 << 7);
     /// What stops a player or creature (`MASK_PLAYERSOLID`, and the walkmesh
     /// edge walls).
     pub const PLAYER_SOLID: Contents = Contents(1 | (1 << 1) | (1 << 2) | (1 << 3) | (1 << 5));

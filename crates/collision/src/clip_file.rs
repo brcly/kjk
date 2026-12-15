@@ -36,6 +36,17 @@
 use crate::brush::normalize;
 use crate::{Contents, LevelBuilder, Tag};
 
+// Optional scenery can appear and disappear without rebuilding the level.
+static OPTIONAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+pub fn set_optional_clips(enabled: bool) {
+    OPTIONAL.store(enabled, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn optional_clips() -> bool {
+    OPTIONAL.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ClipFile {
     pub brushes: Vec<ClipBrush>,

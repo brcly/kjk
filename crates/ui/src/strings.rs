@@ -297,7 +297,7 @@ pub const GAMMA: &str = "Gamma";
 pub const GAMMA_HELP: &str =
     "Adjusts overall display brightness from 50% to 150%. 100% is the default.";
 pub const REMASTERED: &str = "Remastered Graphics";
-pub const REMASTERED_HELP: &str = "Adds detail to Taris buildings, crowds, characters, materials and lighting. Use Enhanced or Enhanced Lightmaps for full lighting effects.\n\nLoad a save or enter another area to apply the change.";
+pub const REMASTERED_HELP: &str = "Switch the current area's scenery, crowds and lighting on the Endar Spire and Taris. Use Enhanced or Enhanced Lightmaps for full lighting effects.";
 pub const GRAPHICS_PRESET: &str = "Graphics Preset";
 pub const GRAPHICS_PRESET_HELP: &str = "Applies a curated bundle of lighting, shadow, material, and post-processing settings. Changing any bundled setting switches the preset to Custom.\n\nMedium, High and Ultra set anti-aliasing to TAA, unless it is already set to TAA, FSR, DLAA or DLSS. Ultra uses ray tracing only on a graphics card that supports it.";
 pub const PRESET_CLASSIC: &str = "Classic";

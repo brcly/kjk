@@ -238,6 +238,7 @@ pub(super) fn proving_ground_scene(
         name: module.to_string(),
         game: Some(game),
         remastered: false,
+        remaster_maps: Default::default(),
         residents: BTreeMap::new(),
         models,
         textures: course_textures.into_iter().collect(),

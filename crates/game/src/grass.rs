@@ -626,14 +626,15 @@ fn spawn(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<GrassMaterial>>,
     mut images: ResMut<Assets<Image>>,
-    mut spawned_enhanced: Local<Option<bool>>,
+    mut spawned_enhanced: Local<Option<(bool, bool)>>,
 ) {
     let Some(scene) = scene else { return };
     let enhanced = lighting.is_some_and(|lighting| lighting.enhanced());
-    if !scene.is_changed() && *spawned_enhanced == Some(enhanced) {
+    let style = (enhanced, scene.0.remastered);
+    if !scene.is_changed() && *spawned_enhanced == Some(style) {
         return;
     }
-    *spawned_enhanced = Some(enhanced);
+    *spawned_enhanced = Some(style);
     for patch in &old {
         commands.entity(patch).try_despawn();
     }

@@ -344,8 +344,10 @@ pub struct LoadedScene {
     /// The game the scene's module is of. `None` for a scene that is no module
     /// of KOTOR or The Sith Lords.
     pub game: Option<Game>,
-    /// The Taris pack selection held for the life of this area.
+    /// Whether the current room meshes use the environment pack.
     pub remastered: bool,
+    /// Companion map keys supplied by the optional pack, excluding other mods.
+    pub remaster_maps: BTreeSet<String>,
     pub models: Vec<Placed>,
     pub textures: BTreeMap<String, TextureIr>,
     /// The images `textures` were uploaded as, which the characters and
@@ -1155,19 +1157,24 @@ fn texture_byte_size(tex: &TextureIr) -> usize {
 /// The session crate's parallel map, which keeps the results in order.
 pub(crate) use session::par_map;
 
+fn pack_map(name: &str, path: &std::path::Path) -> bool {
+    name.starts_with("lts_")
+        && (name.ends_with("_n") || name.ends_with("_rm"))
+        && std::env::var_os("KJK_TARIS_MAPS").is_some_and(|root| {
+            path.starts_with(&root)
+                || path
+                    .read_link()
+                    .is_ok_and(|target| target.starts_with(&root))
+        })
+}
+
 pub fn texture(resolver: &Resolver, name: &str) -> Option<TextureIr> {
     let key = resolver.texture_cache_key(name);
     // Keep other mods' companion textures. Only skip files supplied by
     // the launcher's linked view of the Taris material pack.
-    if name.starts_with("lts_")
-        && (name.ends_with("_n") || name.ends_with("_rm"))
-        && !collision_odyssey::remastered()
-        && let Some(root) = std::env::var_os("KJK_TARIS_MAPS")
+    if !collision_odyssey::remastered()
         && let Some(((path, _, _), _)) = &key
-        && (path.starts_with(&root)
-            || path
-                .read_link()
-                .is_ok_and(|target| target.starts_with(&root)))
+        && pack_map(name, path)
     {
         return None;
     }
@@ -4090,7 +4097,9 @@ pub fn module_scene_with(
     // Lamps placed by hand (built-in and mod `[[lamp]]`, under D23).
     let lamps = crate::lamps::place(resolver, game, module, &level_data, classic, &mut models);
     let mut residents = BTreeMap::new();
-    if remastered {
+    // Reserve the ambient actors' indices even when the pack starts off.
+    // Showing them later must not renumber the player or any equipment.
+    if game == Game::Kotor1 && std::env::var_os("KJK_MARKET").is_some() {
         let cast_file = if area.resref.eq_ignore_ascii_case("m02ac") {
             Some("people.txt")
         } else if area.resref.eq_ignore_ascii_case("m02ab") {
@@ -4175,11 +4184,27 @@ pub fn module_scene_with(
         .iter()
         .map(|entry| entry.folder.source.clone())
         .collect();
+    // Companion maps are loaded separately by textures(). Keep them available
+    // for a live switch, but only bind the pack's own maps when it is enabled.
+    let mut remaster_maps = BTreeSet::new();
+    if game == Game::Kotor1 && std::env::var_os("KJK_TARIS_MAPS").is_some() {
+        for key in textures.keys().filter(|key| key.starts_with("lts_")) {
+            if let Some((base, suffix @ ("_n" | "_rm"))) = key.split_once(".kjk") {
+                let name = format!("{base}{suffix}");
+                if let Some(((path, _, _), _)) = resolver.texture_cache_key(&name)
+                    && pack_map(&name, &path)
+                {
+                    remaster_maps.insert(key.clone());
+                }
+            }
+        }
+    }
     let mut scene = LoadedScene {
         game: Some(game),
         loose: None,
         probes: Arc::new(probes),
         remastered,
+        remaster_maps,
         lightmaps,
         baked: area_baked,
         lighting_mode,

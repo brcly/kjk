@@ -66,6 +66,9 @@ pub(crate) struct KjkDlssRenderContext {
     context: Mutex<DlssSuperResolution>,
     perf_quality_mode: DlssPerfQualityMode,
     feature_flags: DlssFeatureFlags,
+    // Compare the unjittered camera, independently for each view.
+    last_camera: (GlobalTransform, Mat4),
+    stationary_frames: u8,
 }
 
 /// Drops in for `bevy::anti_alias::dlss::DlssPlugin` with `PreNeuralInputs`
@@ -273,6 +276,18 @@ fn prepare_dlss(
                     && dlss.perf_quality_mode == dlss_context.perf_quality_mode
                     && dlss_feature_flags == dlss_context.feature_flags =>
             {
+                // A changing sample phase can move the whole resolved image by
+                // a pixel even when the view is still. Ease to the pixel centre
+                // at rest. A pan, zoom or cut gets the full sequence immediately.
+                let camera = (view.world_from_view, view.clip_from_view);
+                dlss_context.stationary_frames =
+                    if !dlss.reset && dlss_context.last_camera == camera {
+                        dlss_context.stationary_frames.saturating_add(1)
+                    } else {
+                        0
+                    };
+                dlss_context.last_camera = camera;
+                let weight = 1.0 - f32::from(dlss_context.stationary_frames.min(6)) / 6.0;
                 let dlss_context = dlss_context.context.lock().unwrap();
                 let render_resolution =
                     DlssSuperResolutionFeature::render_resolution(&dlss_context);
@@ -280,7 +295,7 @@ fn prepare_dlss(
                     &dlss_context,
                     frame_count.0,
                     render_resolution,
-                );
+                ) * weight;
             }
             _ => {
                 let dlss_context = DlssSuperResolutionFeature::new_context(
@@ -316,6 +331,8 @@ fn prepare_dlss(
                         context: Mutex::new(dlss_context),
                         perf_quality_mode: dlss.perf_quality_mode,
                         feature_flags: dlss_feature_flags,
+                        last_camera: (view.world_from_view, view.clip_from_view),
+                        stationary_frames: 0,
                     },
                     MainPassResolutionOverride(render_resolution),
                 ));

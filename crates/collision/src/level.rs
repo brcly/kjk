@@ -527,6 +527,24 @@ fn bounds_of(extents: &Extents) -> [f32; 6] {
     [a[0], a[1], a[2], b[0], b[1], b[2]]
 }
 
+// Resolve the optional layer before memoization. The same trace can be
+// issued either side of a graphics change, even during the same tick.
+fn scenery_mask(mask: Contents) -> Contents {
+    if mask.intersects(Contents::PLAYER_CLIP) && crate::clip_file::optional_clips() {
+        mask | Contents::SCENERY_CLIP
+    } else {
+        mask
+    }
+}
+
+fn reported_contents(contents: Contents) -> Contents {
+    if contents == Contents::SCENERY_CLIP {
+        Contents::PLAYER_CLIP
+    } else {
+        contents
+    }
+}
+
 fn memo_key(
     (start, end): ([f32; 3], [f32; 3]),
     shape: [f32; 6],
@@ -681,6 +699,7 @@ impl Level {
         upright: bool,
         mask: Contents,
     ) -> bool {
+        let mask = scenery_mask(mask);
         let swept = if upright {
             Swept::upright(extents)
         } else {
@@ -714,6 +733,7 @@ impl Level {
         mask: Contents,
         counts: &dyn Fn(u32) -> bool,
     ) -> bool {
+        let mask = scenery_mask(mask);
         let swept = if upright {
             Swept::upright(extents)
         } else {
@@ -885,6 +905,7 @@ impl Level {
         mask: Contents,
         states: Option<&[u8]>,
     ) -> Vec<(u32, [[f32; 3]; 3])> {
+        let mask = scenery_mask(mask);
         let states = states
             .filter(|states| states.len() == self.states.len())
             .unwrap_or(&self.states);
@@ -1521,6 +1542,7 @@ impl Level {
         end: [f32; 3],
         mask: Contents,
     ) -> Trace {
+        let mask = scenery_mask(mask);
         let straight = start[0] == end[0] && start[1] == end[1] && end[2] < start[2];
         let column = index.column(start[0], start[1]).filter(|_| straight);
         let Some(column) = column else {
@@ -1637,7 +1659,7 @@ impl Found {
         };
         if let Some(brush) = level.brushes.get(owner as usize) {
             trace.surface = brush.tag.surface;
-            trace.contents = brush.tag.contents;
+            trace.contents = reported_contents(brush.tag.contents);
             trace.entity = brush.tag.entity;
         }
         if trace.all_solid {
@@ -1660,6 +1682,7 @@ impl Level {
         extents: &Extents,
         mask: Contents,
     ) -> Trace {
+        let mask = scenery_mask(mask);
         let swept = Swept::Box {
             mins: extents.mins,
             maxs: extents.maxs,
@@ -1726,6 +1749,8 @@ impl CollisionWorld for Stated<'_> {
         mask: Contents,
         exclude: Contents,
     ) -> Trace {
+        let mask = scenery_mask(mask);
+        let exclude = scenery_mask(exclude);
         let swept = Swept::Box {
             mins: extents.mins,
             maxs: extents.maxs,
@@ -1739,6 +1764,7 @@ impl CollisionWorld for Stated<'_> {
     }
 
     fn sweep(&self, start: [f32; 3], end: [f32; 3], shape: &Shape, mask: Contents) -> Trace {
+        let mask = scenery_mask(mask);
         match shape {
             Shape::Box(extents) => self.trace(start, end, extents, mask),
             Shape::Upright(extents) => {
@@ -1771,6 +1797,7 @@ impl CollisionWorld for Stated<'_> {
     }
 
     fn fits(&self, at: [f32; 3], shape: &Shape, mask: Contents) -> bool {
+        let mask = scenery_mask(mask);
         let (swept, extents, kind) = match shape {
             Shape::Box(extents) => (
                 Swept::Box {
@@ -1795,6 +1822,7 @@ impl CollisionWorld for Stated<'_> {
     }
 
     fn point_contents(&self, point: [f32; 3], mask: Contents) -> Contents {
+        let mask = scenery_mask(mask);
         let level = self.level;
         let mut all = Contents::NONE;
         level.visit(point, point, |_, brush| {
@@ -1802,7 +1830,7 @@ impl CollisionWorld for Stated<'_> {
             if Level::active(brush, mask, Contents::NONE, self.states)
                 && brush::contains(planes, point)
             {
-                all = all | brush.tag.contents;
+                all = all | reported_contents(brush.tag.contents);
             }
         });
         all

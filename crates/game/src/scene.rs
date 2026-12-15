@@ -328,10 +328,14 @@ fn log_picked(name: Option<&str>, picked: &[bool], cut: bool) {
     );
 }
 
+/// Drawable room surfaces, including merged and split parts.
+#[derive(Component)]
+struct RoomMesh;
+
 /// The tag a mesh of room `room` carries. It is the room's index plus 1,
 /// so a mesh with no tag (0) is in no room (`odyssey.wesl` `mesh_room`).
-fn room_tag(room: usize) -> bevy::mesh::MeshTag {
-    bevy::mesh::MeshTag::new(room as u32 + 1)
+fn room_tag(room: usize) -> (bevy::mesh::MeshTag, RoomMesh) {
+    (bevy::mesh::MeshTag::new(room as u32 + 1), RoomMesh)
 }
 
 /// The `MeshTag` of a mesh of model `model`, a character's or a
@@ -511,6 +515,7 @@ impl Plugin for ScenePlugin {
             ))
             .add_plugins(crate::atmosphere::WeatherAndFogPlugin)
             .add_systems(Startup, spawn_camera)
+            .add_systems(PreUpdate, refresh_remaster)
             .add_systems(Update, crate::walk::step)
             .add_systems(
                 Update,
@@ -1611,6 +1616,8 @@ const UV_ANIMATION_SPEED: f32 = 50.0;
 /// until the scene's first are picked).
 #[derive(Resource, Default)]
 pub(crate) struct SceneLights {
+    /// Lights from the module, before the optional environment pack.
+    base: usize,
     pub(crate) all: Vec<GpuLight>,
     /// The room each of `all` is in (`LoadedScene::rooms`). A placeable's
     /// light is in none.
@@ -2761,15 +2768,6 @@ impl<'t> Spawner<'t> {
             commands.entity(model_root).insert(crate::sky_box::SkyBox);
         }
         commands.entity(parent).add_child(model_root);
-        let room_merge = is_room && self.room.is_some() && material::merge_rooms_enabled();
-        let prop_merge = !is_room
-            && self.merge_prop
-            && !self.bakes
-            && placed.hook.is_none()
-            && placed.ir.supermodel.is_none()
-            && !material::is_weapon_model(&placed.ir.name)
-            && material::merge_props_enabled()
-            && !placed.ir.meshes.iter().any(|mesh| mesh.skin.is_some());
         let prune_nodes = is_room
             && self.room.is_some()
             && !self.room_referenced
@@ -2825,6 +2823,27 @@ impl<'t> Spawner<'t> {
             commands.entity(model_root).insert(animator);
             self.tally.animated += 1;
         }
+        self.draw_meshes(commands, stores, (placed, is_room), (model_root, &nodes));
+        (model_root, nodes)
+    }
+
+    fn draw_meshes(
+        &mut self,
+        commands: &mut Commands,
+        stores: &mut Stores,
+        (placed, is_room): (&Placed, bool),
+        (model_root, nodes): (Entity, &[Entity]),
+    ) {
+        let room_merge = is_room && self.room.is_some() && material::merge_rooms_enabled();
+        let prop_merge = !is_room
+            && self.merge_prop
+            && !self.bakes
+            && placed.hook.is_none()
+            && placed.ir.supermodel.is_none()
+            && !material::is_weapon_model(&placed.ir.name)
+            && material::merge_props_enabled()
+            && !placed.ir.meshes.iter().any(|mesh| mesh.skin.is_some());
+        let prune_nodes = nodes.is_empty();
         let enhance = self.area.remastered
             && is_room
             && self.room.is_some()
@@ -2970,7 +2989,7 @@ impl<'t> Spawner<'t> {
                     is_room,
                     masks.get(part_index).and_then(|mask| mask.as_deref()),
                 ),
-                (model_root, &nodes, &rest_xforms),
+                (model_root, nodes, &rest_xforms),
                 light,
                 merge,
             ) {
@@ -3059,11 +3078,10 @@ impl<'t> Spawner<'t> {
             crate::shadow_tiles::bake(
                 commands,
                 (&mut *stores.meshes, &*stores.materials),
-                (&placed.ir, &nodes, model_root),
+                (&placed.ir, nodes, model_root),
                 &parts,
             );
         }
-        (model_root, nodes)
     }
 
     /// A scene's model (`index`, `is_room` lit as a room) where it is
@@ -4342,146 +4360,113 @@ fn clear_to_fog(scene: Res<SceneContent>, mut commands: Commands) {
     commands.insert_resource(ClearColor(Color::srgb(rgb[0], rgb[1], rgb[2])));
 }
 
+/// Swap only the render geometry. Keeping the roots and nodes preserves room
+/// culling, scripted animations, door poses, actors and the camera. This is
+/// deliberately separate from the SceneContent change that installs a level.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn spawn_scene(
+fn refresh_remaster(
     mut commands: Commands,
-    scene: Option<Res<SceneContent>>,
+    scene: Option<ResMut<SceneContent>>,
     lighting: Option<Res<crate::rolloff::LightingMode>>,
-    old: Query<Entity, With<SceneEntity>>,
-    (mut culling, mut queries): (ResMut<Culling>, ResMut<crate::room_queries::RoomQueries>),
+    rooms: Query<(Entity, &SceneModel, &RoomOf)>,
+    old: Query<Entity, With<RoomMesh>>,
+    mut residents: Query<&mut Visibility, With<street::Motion>>,
     mut assets: ModelAssets,
-    mut refractions: ResMut<Assets<crate::scene_fx::RefractionMaterial>>,
-    mut facts: ResMut<DumpFacts>,
-    mut warmup_module: Option<ResMut<crate::warmup::WarmupModule>>,
+    mut animated: ResMut<AnimatedMaterials>,
+    mut lights: ResMut<SceneLights>,
 ) {
-    let Some(scene) = scene else { return };
+    let Some(mut scene) = scene else { return };
+    let enabled = collision_odyssey::remastered();
+    if scene.0.remastered == enabled
+        || scene.is_changed()
+        || scene.0.game != Some(vfs::Game::Kotor1)
+        || !scene.0.lit
+        || rooms.is_empty()
+        || std::env::var_os("KJK_MARKET").is_none()
+    {
+        return;
+    }
+    let loaded = &mut scene.bypass_change_detection().0;
+    loaded.remastered = enabled;
+    if !loaded.models.iter().any(|m| curves::enabled(&m.ir.name)) {
+        return;
+    }
+
     let started = std::time::Instant::now();
+    let (images, mut stores) = assets.split();
+    let mut spawner = environment_spawner(loaded, images, lighting.is_some_and(|l| l.enhanced()));
     for entity in &old {
         commands.entity(entity).despawn();
     }
-    let loaded = &scene.0;
-    if let Some(warmup_module) = warmup_module.as_deref_mut()
-        && !loaded.name.is_empty()
-    {
-        warmup_module.0 = Some(crate::warmup::module_of(&loaded.name));
+    for (root, model, &RoomOf(room)) in &rooms {
+        let placed = &loaded.models[model.index];
+        let view = &loaded.rooms[room];
+        spawner.room = Some(room);
+        spawner.walled = !view.floor.is_empty() || view.floor_error.is_some();
+        spawner.draw_meshes(
+            &mut commands,
+            &mut stores,
+            (placed, true),
+            (root, &model.nodes),
+        );
     }
-    let bounds = room_bounds(loaded);
-    *culling = Culling {
-        fight: crate::fight_rooms::FightRooms::new(&loaded.rooms, &bounds),
-        bounds,
-        shown: Vec::new(),
-        picked: Vec::new(),
-        picked_at: None,
-        controlled_room: None,
-    };
-    queries.reset(&culling.bounds);
-    let (images, mut stores) = assets.split();
-    *loaded
-        .images
-        .look
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = loaded.look.clone();
+    animated.adopt(&mut spawner);
+    for mut visible in &mut residents {
+        *visible = resident_visibility(enabled);
+    }
+    let lights = &mut *lights;
+    lights.all.truncate(lights.base);
+    lights.rooms.truncate(lights.base);
+    add_found_lights(loaded, &mut lights.all, &mut lights.rooms);
+    lights.active = None;
+    commands.insert_resource(crate::temporal::TemporalCut(true));
+    info!(
+        "Remastered graphics {enabled} in {} ({:.0} ms)",
+        loaded.name,
+        started.elapsed().as_secs_f64() * 1000.
+    );
+}
+
+fn resident_visibility(enabled: bool) -> Visibility {
+    if enabled {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    }
+}
+
+fn environment_spawner<'a>(
+    loaded: &'a LoadedScene,
+    images: &mut Assets<Image>,
+    enhanced: bool,
+) -> Spawner<'a> {
     let mut spawner = Spawner::sharing(
         &loaded.textures,
         loaded.area_light(),
         images,
         &loaded.images,
     );
-    if !loaded.name.is_empty() {
-        spawner.maps = crate::material_maps::AreaMaps::of_area(
-            loaded.look.as_deref().map(|look| &look.table),
-            &loaded.models,
-            &loaded.textures,
-            |aux| images.add(material_image(aux)),
-        );
-        *loaded
-            .images
-            .maps
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = spawner.maps.share();
-    }
     spawner.in_scene_textures = true;
     spawner.default_envmap = loaded.default_envmap.as_deref();
-    spawner.prepare_enhanced(lighting.is_some_and(|l| l.enhanced()), images);
+    spawner.prepare_enhanced(enhanced, images);
     spawner.stored = &loaded.stored_lightmaps;
-    // Lights in Bevy world space: model offset and bearing, then the
-    // light node's rest-pose position.
-    let mut lights = Vec::new();
-    // The room each light is in, beside it. A placeable's light is in none.
-    let mut light_rooms = Vec::new();
-    let mut flagged = 0usize;
-    let mut surfaces = vec![Vec::new(); loaded.rooms.len()];
-    let mut dynamic_types: BTreeMap<String, usize> = BTreeMap::new();
-    for (index, placed) in loaded.models.iter().enumerate() {
-        let frame = placement(placed);
-        let room = loaded
-            .rooms
-            .iter()
-            .position(|room| room.model == Some(index));
-        // A room's surfaces, for the rays that find where bolts and blades
-        // meet the rooms. A sky's or a backdrop's (a room with no floor)
-        // are left out, as nothing flies into them.
-        if let Some(room) = room
-            && loaded.lit
-            && (!loaded.rooms[room].floor.is_empty() || loaded.rooms[room].floor_error.is_some())
-        {
-            surfaces[room] = crate::shadows::surfaces(placed, game_to_bevy(), frame);
-        }
-        // A creature's body carries all its lights (`own_fx::BodyLights`),
-        // and any room or placeable with animated light controllers drives
-        // those lights dynamically each frame in `own_fx`.
-        let carried_body = (loaded.own_fx.iter())
-            .any(|own| own.model == index && matches!(own.plays, crate::viewer::Plays::Body));
-        for light in placed.ir.lights.iter().filter(|light| {
-            if carried_body {
-                return false;
-            }
-            let node = placed.ir.nodes[light.node].name.to_ascii_lowercase();
-            !(loaded.own_fx.iter())
-                .any(|own| own.model == index && own.fx.animates_light(&node, light))
-        }) {
-            let local = to_mat4(&placed.ir.nodes[light.node].world).transform_point3(Vec3::ZERO);
-            let position = game_to_bevy() * frame.transform_point3(local);
-            let key = format!(
-                "type {}{}",
-                light.dynamic_type,
-                if light.ambient_only {
-                    " ambient-only"
-                } else {
-                    ""
-                }
-            );
-            *dynamic_types.entry(key).or_insert(0) += 1;
-            let gpu = GpuLight {
-                position_radius: position.extend(light.radius),
-                color_multiplier: Vec3::from_array(light.color).extend(light.multiplier),
-                kind: UVec4::new(u32::from(light.ambient_only), light.dynamic_type, 0, 0),
-                ..Default::default()
-            };
-            flagged += usize::from(light.shadow && !light.ambient_only);
-            lights.push(gpu);
-            light_rooms.push(room);
+    spawner.stunt_nodes = (loaded.cutscene_models.values())
+        .flat_map(|model| model.animations.iter())
+        .flat_map(clip_node_names)
+        .collect();
+    if !loaded.remastered {
+        for key in &loaded.remaster_maps {
+            spawner.textures.remove(key.as_str());
         }
     }
-    // A mod's sun (`sun`): in place of the game's, the first light that
-    // reaches a sun's distance, or as a sun of its own where there is none.
-    if let Some(sun) = &loaded.sun {
-        let gpu = GpuLight {
-            position_radius: (game_to_bevy() * Vec3::from_array(sun.at)).extend(sun.radius),
-            color_multiplier: Vec3::from_array(sun.colour).extend(sun.multiplier),
-            kind: UVec4::new(0, 2, 0, 0),
-            ..Default::default()
-        };
-        match (lights.iter()).position(|light: &GpuLight| {
-            light.position_radius.w >= crate::shadows::SUN_RADIUS && light.kind.x == 0
-        }) {
-            Some(at) => lights[at] = gpu,
-            None => {
-                lights.push(gpu);
-                light_rooms.push(None);
-            }
-        }
-    }
+    spawner
+}
+
+fn add_found_lights(
+    loaded: &LoadedScene,
+    lights: &mut Vec<GpuLight>,
+    light_rooms: &mut Vec<Option<usize>>,
+) {
     // `KJK_FOUND_LIGHTS=<file>`: the lights of that file join the area's
     // lamps (`kjk room-light-fit --found`, step 10). Shadows are cast from
     // them too. A trial's switch.
@@ -4594,6 +4579,141 @@ pub(crate) fn spawn_scene(
             Err(error) => warn!("KJK_FOUND_LIGHTS: {path}: {error}"),
         }
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn spawn_scene(
+    mut commands: Commands,
+    scene: Option<Res<SceneContent>>,
+    lighting: Option<Res<crate::rolloff::LightingMode>>,
+    old: Query<Entity, With<SceneEntity>>,
+    (mut culling, mut queries): (ResMut<Culling>, ResMut<crate::room_queries::RoomQueries>),
+    mut assets: ModelAssets,
+    mut refractions: ResMut<Assets<crate::scene_fx::RefractionMaterial>>,
+    mut facts: ResMut<DumpFacts>,
+    mut warmup_module: Option<ResMut<crate::warmup::WarmupModule>>,
+) {
+    let Some(scene) = scene else { return };
+    let started = std::time::Instant::now();
+    for entity in &old {
+        commands.entity(entity).despawn();
+    }
+    let loaded = &scene.0;
+    if let Some(warmup_module) = warmup_module.as_deref_mut()
+        && !loaded.name.is_empty()
+    {
+        warmup_module.0 = Some(crate::warmup::module_of(&loaded.name));
+    }
+    let bounds = room_bounds(loaded);
+    *culling = Culling {
+        fight: crate::fight_rooms::FightRooms::new(&loaded.rooms, &bounds),
+        bounds,
+        shown: Vec::new(),
+        picked: Vec::new(),
+        picked_at: None,
+        controlled_room: None,
+    };
+    queries.reset(&culling.bounds);
+    let (images, mut stores) = assets.split();
+    *loaded
+        .images
+        .look
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = loaded.look.clone();
+    let mut spawner = environment_spawner(loaded, images, lighting.is_some_and(|l| l.enhanced()));
+    if !loaded.name.is_empty() {
+        spawner.maps = crate::material_maps::AreaMaps::of_area(
+            loaded.look.as_deref().map(|look| &look.table),
+            &loaded.models,
+            &loaded.textures,
+            |aux| images.add(material_image(aux)),
+        );
+        *loaded
+            .images
+            .maps
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = spawner.maps.share();
+    }
+    // Lights in Bevy world space: model offset and bearing, then the
+    // light node's rest-pose position.
+    let mut lights = Vec::new();
+    // The room each light is in, beside it. A placeable's light is in none.
+    let mut light_rooms = Vec::new();
+    let mut flagged = 0usize;
+    let mut surfaces = vec![Vec::new(); loaded.rooms.len()];
+    let mut dynamic_types: BTreeMap<String, usize> = BTreeMap::new();
+    for (index, placed) in loaded.models.iter().enumerate() {
+        let frame = placement(placed);
+        let room = loaded
+            .rooms
+            .iter()
+            .position(|room| room.model == Some(index));
+        // A room's surfaces, for the rays that find where bolts and blades
+        // meet the rooms. A sky's or a backdrop's (a room with no floor)
+        // are left out, as nothing flies into them.
+        if let Some(room) = room
+            && loaded.lit
+            && (!loaded.rooms[room].floor.is_empty() || loaded.rooms[room].floor_error.is_some())
+        {
+            surfaces[room] = crate::shadows::surfaces(placed, game_to_bevy(), frame);
+        }
+        // A creature's body carries all its lights (`own_fx::BodyLights`),
+        // and any room or placeable with animated light controllers drives
+        // those lights dynamically each frame in `own_fx`.
+        let carried_body = (loaded.own_fx.iter())
+            .any(|own| own.model == index && matches!(own.plays, crate::viewer::Plays::Body));
+        for light in placed.ir.lights.iter().filter(|light| {
+            if carried_body {
+                return false;
+            }
+            let node = placed.ir.nodes[light.node].name.to_ascii_lowercase();
+            !(loaded.own_fx.iter())
+                .any(|own| own.model == index && own.fx.animates_light(&node, light))
+        }) {
+            let local = to_mat4(&placed.ir.nodes[light.node].world).transform_point3(Vec3::ZERO);
+            let position = game_to_bevy() * frame.transform_point3(local);
+            let key = format!(
+                "type {}{}",
+                light.dynamic_type,
+                if light.ambient_only {
+                    " ambient-only"
+                } else {
+                    ""
+                }
+            );
+            *dynamic_types.entry(key).or_insert(0) += 1;
+            let gpu = GpuLight {
+                position_radius: position.extend(light.radius),
+                color_multiplier: Vec3::from_array(light.color).extend(light.multiplier),
+                kind: UVec4::new(u32::from(light.ambient_only), light.dynamic_type, 0, 0),
+                ..Default::default()
+            };
+            flagged += usize::from(light.shadow && !light.ambient_only);
+            lights.push(gpu);
+            light_rooms.push(room);
+        }
+    }
+    // A mod's sun (`sun`): in place of the game's, the first light that
+    // reaches a sun's distance, or as a sun of its own where there is none.
+    if let Some(sun) = &loaded.sun {
+        let gpu = GpuLight {
+            position_radius: (game_to_bevy() * Vec3::from_array(sun.at)).extend(sun.radius),
+            color_multiplier: Vec3::from_array(sun.colour).extend(sun.multiplier),
+            kind: UVec4::new(0, 2, 0, 0),
+            ..Default::default()
+        };
+        match (lights.iter()).position(|light: &GpuLight| {
+            light.position_radius.w >= crate::shadows::SUN_RADIUS && light.kind.x == 0
+        }) {
+            Some(at) => lights[at] = gpu,
+            None => {
+                lights.push(gpu);
+                light_rooms.push(None);
+            }
+        }
+    }
+    let base = lights.len();
+    add_found_lights(loaded, &mut lights, &mut light_rooms);
     // Record the scene's resolved lighting mode so `fitted_lights::in_shaders()`
     // turns `FITTED_LIGHTS` on for scenes with mod lighting and off again for
     // areas without it (finding 10). `settings::follow_area` runs before
@@ -4661,10 +4781,6 @@ pub(crate) fn spawn_scene(
         .map(|fx| fx.model)
         .chain(loaded.models.iter().filter_map(|p| p.hook.map(|(m, _)| m)))
         .collect();
-    spawner.stunt_nodes = (loaded.cutscene_models.values())
-        .flat_map(|model| model.animations.iter())
-        .flat_map(clip_node_names)
-        .collect();
     let mut boxes = crate::shadows::BoxTally::default();
     let resident_shadows = spawner.enhanced && !loaded.residents.is_empty();
     for (index, placed) in loaded.models.iter().enumerate() {
@@ -4691,7 +4807,10 @@ pub(crate) fn spawn_scene(
         );
         if let Some(routine) = loaded.residents.get(&index) {
             let mut actor = commands.entity(model_root);
-            actor.insert(routine.bind(placed, &nodes));
+            actor.insert((
+                routine.bind(placed, &nodes),
+                resident_visibility(loaded.remastered),
+            ));
             if resident_shadows {
                 actor.insert(MarketResident);
             }
@@ -4905,6 +5024,7 @@ pub(crate) fn spawn_scene(
         serde_json::json!(loaded.effects.items.len()),
     );
     commands.insert_resource(SceneLights {
+        base,
         all: lights,
         rooms: light_rooms,
         active: None,
