@@ -694,30 +694,35 @@ fn planar_slice_probe() -> Probe {
     );
     let has_interior_rim = out.neg_cap.colors.iter().any(|c| c[0] >= 0.9)
         && out.neg_cap.colors.iter().any(|c| c[0] <= 0.05);
-    // Round-trip: skinning every Neg cap vertex with its blended skin matrix must land on `plane` within 1e-4 m.
-    let max_err = out
-        .neg_cap
-        .positions
-        .iter()
-        .zip(out.neg_cap.joints.iter().zip(&out.neg_cap.weights))
-        .map(|(&p, (&j, &w))| {
+    // The rim stays on the plane. Interior vertices carry the signed depth
+    // recorded before unskinning, so check the round trip against that depth.
+    let mut max_err = 0.0f32;
+    for cap in [&out.neg_cap, &out.pos_cap] {
+        for (i, &p) in cap.positions.iter().enumerate() {
             let mut m = glam::Mat4::ZERO;
-            for k in 0..4 {
-                if w[k] > 0.0 {
-                    m += mats[usize::from(j[k])] * w[k];
+            for (&joint, &weight) in cap.joints[i].iter().zip(&cap.weights[i]) {
+                if weight > 0.0 {
+                    m += mats[usize::from(joint)] * weight;
                 }
             }
             let pw = m.transform_point3(Vec3::from_array(p));
-            plane.signed_distance(pw).abs()
-        })
-        .fold(0.0f32, f32::max);
+            let [rim, _, depth, _] = cap.colors[i];
+            let expected = if rim < 0.05 { 0.0 } else { depth };
+            let error = (plane.signed_distance(pw) - expected).abs();
+            if !error.is_finite() {
+                max_err = f32::INFINITY;
+                break;
+            }
+            max_err = max_err.max(error);
+        }
+    }
     let neg_tris = out.neg.indices.len() / 3;
     let pos_tris = out.pos.indices.len() / 3;
     let cap_tris = out.neg_cap.indices.len() / 3;
     let collar_tris = out.neg_collar.indices.len() / 3 + out.pos_collar.indices.len() / 3;
     Probe {
         name: "planar_slice",
-        expect: "a 45° planar slice of a bent skinned tube splits both halves cleanly, builds inset-ring caps with rim-to-core gradient (0 and 1), un-skins onto the plane within 1e-4 m, and emits exterior scorch collars",
+        expect: "a 45° planar slice of a bent skinned tube splits both halves cleanly, builds inset-ring caps with rim-to-core gradient (0 and 1), restores the planar rims and interior relief within 1e-4 m, and emits exterior scorch collars",
         measured: format!(
             "straddled={}, neg={neg_tris}, pos={pos_tris}, cap={cap_tris}, collar={collar_tris}, rim_grad={has_interior_rim}, max_err={max_err:.6}",
             out.straddled
