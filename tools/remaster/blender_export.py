@@ -1,0 +1,94 @@
+"""Export an evaluated Blender collection to KJK room assembly data."""
+from pathlib import Path
+import sys
+
+import bpy
+import numpy as np
+
+
+def sample_panels(mesh, corners, triangles, station=False):
+    """Add interior samples to large planar quads for KJK's per-vertex light bake."""
+    regular = []
+    panels = set()
+    for tri in triangles:
+        face = mesh.polygons[tri.polygon_index]
+        if face.loop_total != 4 or face.area < .009:
+            regular.append(tri.loops[:])
+            continue
+        # Preserve Blender triangulation on curved or skewed faces.
+        a, b, c, d = corners[list(face.loop_indices)]
+        if np.linalg.norm((a+c-b-d)[:3]) > .00001:
+            regular.append(tri.loops[:])
+            continue
+        panels.add(face.index)
+    if regular:
+        yield corners[regular]
+    for index in sorted(panels):
+        a, b, c, d = corners[list(mesh.polygons[index].loop_indices)]
+        # Faceplates carry very small contact shadows. Hidden backs, narrow
+        # bevels and light housings can use a coarser grid.
+        step = .125
+        if station and mesh.polygons[index].area > .06:
+            step = .04
+        elif a[4] > .5 and mesh.polygons[index].area > .06:
+            step = .04 if min(a[1], b[1], c[1], d[1]) > .185 else .085
+        w, h = [int(np.ceil(np.linalg.norm(delta[:3])/step))+1 for delta in (b-a, d-a)]
+        u = np.linspace(0, 1, w, dtype=np.float32)[None, :, None]
+        v = np.linspace(0, 1, h, dtype=np.float32)[:, None, None]
+        grid = (a*(1-u)+b*u)*(1-v) + (d*(1-u)+c*u)*v
+        normal = grid[..., 3:6]
+        normal /= np.maximum(1e-8, np.linalg.norm(normal, axis=2, keepdims=True))
+        i = np.arange(h*w).reshape(h, w)[:-1, :-1].reshape(-1, 1)
+        yield grid.reshape(-1, 8)[i + [0, 1, w+1, 0, w+1, w]].reshape(-1, 3, 8)
+
+
+def export(path, collection='Bedding'):
+    # A furniture file may keep each prop in its own local scene.
+    group = bpy.data.collections[collection]
+    if group not in bpy.context.scene.collection.children_recursive:
+        bpy.context.window.scene = next(s for s in bpy.data.scenes
+                                        if group in s.collection.children_recursive)
+    graph = bpy.context.evaluated_depsgraph_get()
+    blocks = {}
+    for obj in group.all_objects:
+        if obj.type != 'MESH' or obj.hide_render:
+            continue
+        evaluated = obj.evaluated_get(graph)
+        mesh = evaluated.to_mesh()
+        try:
+            mesh.calc_loop_triangles()
+            if not mesh.uv_layers.active:
+                raise ValueError(f'Missing UVs on {obj.name}')
+            uv = mesh.uv_layers.active.data
+            transform = evaluated.matrix_world
+            basis = transform.to_3x3()
+            normal = basis.inverted().transposed()
+            mirrored = basis.determinant() < 0
+            # Keep attributes per corner, including UV seams and split normals.
+            corners = np.array([
+                (*(transform @ mesh.vertices[loop.vertex_index].co),
+                 *(normal @ mesh.corner_normals[loop.index].vector).normalized(),
+                 *uv[loop.index].uv)
+                for loop in mesh.loops
+            ], dtype=np.float32)
+            groups = {}
+            for tri in mesh.loop_triangles:
+                groups.setdefault(tri.material_index, []).append(tri)
+            for slot, tris in groups.items():
+                name = evaluated.material_slots[slot].material.name
+                if collection in ('Headwall', 'Stations'):
+                    faces = np.concatenate(list(sample_panels(mesh, corners, tris, collection == 'Stations')))
+                else:
+                    faces = corners[[tri.loops[:] for tri in tris]]
+                blocks.setdefault(name, []).append(faces[:, ::-1] if mirrored else faces)
+        finally:
+            evaluated.to_mesh_clear()
+    if not blocks:
+        raise ValueError(f'No renderable meshes in {collection}')
+    with path.open('wb') as stream:
+        np.savez_compressed(stream, **{name: np.concatenate(parts) for name, parts in blocks.items()})
+
+
+if __name__ == '__main__':
+    args = sys.argv[sys.argv.index('--')+1:]
+    export(Path(args[0]), *args[1:])

@@ -41,6 +41,7 @@ pub const MODULES: &[&str] = &[
     "odyssey_probes.wesl",
     "odyssey_ray_gi.wesl",
     "odyssey_ray_shadows.wesl",
+    "odyssey_room_art.wesl",
     "odyssey_room_shadow.wesl",
     "odyssey_shadows.wesl",
     "odyssey_water.wesl",

@@ -1,0 +1,182 @@
+"""Plan, bake and combine static K1 environment previews. See PRODUCTION.md."""
+import argparse
+import json
+import re
+import shutil
+import tempfile
+import tomllib
+from pathlib import Path
+
+import numpy as np
+
+import kit
+
+
+def key(value):
+    if not re.fullmatch('[a-z0-9_]{1,16}', value):
+        raise ValueError(f'Invalid resource name {value!r}')
+    return value
+
+
+def vector(value, shape=(3,)):
+    v = np.asarray(value, dtype=float)
+    if v.shape != shape or not np.isfinite(v).all():
+        raise ValueError(f'Expected finite values of shape {shape}, got {value}')
+    return v
+
+
+def plan(args):
+    survey = json.loads(args.survey.read_text())['facts']['room_survey']
+    room, = [r for r in survey['rooms'] if r['room'] == args.room]
+    selected = {}
+    for node in args.node:
+        matches = [m for m in room['meshes'] if m['node'] == node]
+        if len(matches) != 1 or not matches[0]['static_candidate'] or node in selected:
+            raise ValueError(f'Expected one stationary mesh per distinct node, check {node!r}')
+        selected[node] = matches[0]
+    low = np.min([m['low'] for m in selected.values()], axis=0) - .1
+    high = np.max([m['high'] for m in selected.values()], axis=0) + .1
+    # Bounds of a single selected panel seldom describe the enclosure.
+    # Give the artist a starting volume for the probe, checked again at build.
+    shell = [m for m in room['meshes'] if m['static_candidate']]
+    lo = np.minimum(low, np.min([m['low'] for m in shell], axis=0))
+    hi = np.maximum(high, np.max([m['high'] for m in shell], axis=0))
+    config = dict(module=key(survey['module']), room=key(args.room), prefix=args.prefix,
+                  style='republic', origin=room['position'], low=low.tolist(), high=high.tolist(),
+                  probe=[((lo+hi)/2).tolist(), lo.tolist(), hi.tolist()], fill=[.74, .70])
+    with args.out.open('x') as out:
+        print('# Metres, room-local Z up. Check probe centre, enclosure and clearances.', file=out)
+        for k, v in config.items():
+            print(f'{k} = {json.dumps(v, allow_nan=False)}', file=out)
+        print('\n[cuts]', file=out)
+        for node, mesh in selected.items():
+            print(f'{json.dumps(node)} = {mesh["triangles"]}', file=out)
+        print('\n[[parts]]\nfile = "collection.npz"\noffset = [0, 0, 0]\nyaw = 0', file=out)
+
+
+def build(args, dest):
+    config = tomllib.loads(args.job.read_text())
+    base = args.job.parent
+    prefix = config['prefix']
+    if not re.fullmatch('[a-z][a-z0-9]', prefix) or prefix == 'rs':
+        raise ValueError('Use a two-character prefix such as q2. rs is reserved for the cabin.')
+    family = config['style']
+    style = Path(__file__).with_name('styles') / 'republic.toml' if family == 'republic' else base / family
+    palette, power = kit.style(style)
+    low, high = bounds = vector([config['low'], config['high']], (2, 3))
+    center, lo, hi = probe = vector(config['probe'], (3, 3))
+    fill = vector(config['fill'], (2,))
+    if not (np.all(low < high) and np.all(lo < center) and np.all(center < hi)
+            and 0 <= fill[0] <= 1.84 and 0 <= fill[1] <= 1):
+        raise ValueError('Check local bounds, probe and fill')
+    cuts = config['cuts']
+    if not cuts or any(type(n) is not int or n <= 0 for n in cuts.values()):
+        raise ValueError('Cuts need positive integer triangle counts')
+    scene = kit.Kit()
+    # Screen artwork needs a separate authoring pass.
+    allowed = palette.keys() - {'rs_keys', 'rs_scope', 'rs_radar'}
+    for part in config['parts']:
+        offset = vector(part['offset'])
+        yaw = float(part.get('yaw', 0))
+        if not np.isfinite(yaw):
+            raise ValueError('Invalid yaw')
+        kit.add_meshes(scene, base / part['file'], offset, bounds-offset,
+                       set(), allowed, yaw=yaw)
+    if not scene.groups:
+        raise ValueError('No geometry')
+    materials = {slot: palette[slot] for slot in scene.groups}
+    manifest = dict(version=1, module=key(config['module']), room=key(config['room']),
+                    low=low.tolist(), high=high.tolist(), cuts=cuts)
+
+    def ambient(p, n, ao):
+        return np.broadcast_to(fill, (len(p), 2))
+
+    kit.export(scene, dest, materials, ambient, manifest, args.baker.resolve(), {},
+               room_position=vector(config['origin']), probe_box=probe, power=power,
+               polish=True, local_density=False, prefix=prefix)
+
+def pack(args, dest):
+    override = dest / 'override'
+    override.mkdir()
+    rigs, prefixes = set(), set()
+    for folder in args.rooms:
+        files = list(folder.glob('*.json'))
+        if len(files) != 1:
+            raise ValueError(f'Expected one room manifest in {folder}')
+        source = files[0]
+        section = json.loads(source.read_bytes())
+        module, room = key(section['module']), key(section['room'])
+        target = dest / 'rooms' / module / f'{room}.json'
+        if target.exists() or source.name != target.name or section['version'] != 1:
+            raise ValueError(f'Duplicate room or invalid manifest {source}')
+        if section.get('window_light'):
+            if module in rigs:
+                raise ValueError(f'Multiple window rigs in {module}')
+            rigs.add(module)
+        prefix = section['surfaces'][0]['texture'][:3]
+        if not re.fullmatch('[a-z][a-z0-9]_', prefix) or prefix in prefixes:
+            raise ValueError(f'Invalid or reused room prefix {prefix!r}')
+        prefixes.add(prefix)
+        assets = {p.name: p for p in folder.iterdir() if p.suffix in {'.tga', '.txi', '.tpc'}}
+        for surface in section['surfaces']:
+            if 'detail' in surface:
+                from blake3 import blake3
+                digest = surface['detail']['key']
+                if not re.fullmatch('[0-9a-f]{64}', digest):
+                    raise ValueError(f'Bad detail key in {source}')
+                data = (folder / 'detail' / (digest+'.bin')).read_bytes()
+                if blake3(data).hexdigest() != digest:
+                    raise ValueError(f'Bad detail data in {source}')
+                detail = target.parent / 'detail'
+                detail.mkdir(exist_ok=True, parents=True)
+                blob = detail / (digest+'.bin')
+                if not blob.exists():
+                    blob.write_bytes(data)
+            for name in (surface['texture'], surface.get('lightmap')):
+                if name and name+'.tga' not in assets and name+'.tpc' not in assets:
+                    raise ValueError(f'Missing surface map {name} in {folder}')
+        del section
+        for name, path in assets.items():
+            if not key(path.stem).startswith(prefix) or (override / name).exists():
+                raise ValueError(f'Unexpected or duplicate resource {path}')
+            shutil.copyfile(path, override / name)
+        target.parent.mkdir(exist_ok=True, parents=True)
+        shutil.copyfile(source, target)
+        print(f'{module}/{room}  {prefix}  {len(assets)} resources')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(required=True)
+    p = commands.add_parser('plan', help='Create an editable job for selected whole static nodes')
+    p.add_argument('survey', type=Path)
+    p.add_argument('room')
+    p.add_argument('--node', action='append', required=True)
+    p.add_argument('--prefix', required=True)
+    p.set_defaults(action=plan)
+    b = commands.add_parser('build', help='Bake placed Blender collections in a fresh directory')
+    b.add_argument('job', type=Path)
+    b.add_argument('--baker', required=True, type=Path)
+    b.set_defaults(action=build)
+    c = commands.add_parser('pack', help='Combine independent builds for a disposable game view')
+    c.add_argument('rooms', nargs='+', type=Path)
+    c.set_defaults(action=pack)
+    for command in (p, b, c):
+        command.add_argument('--out', required=True, type=Path)
+    args = parser.parse_args()
+    try:
+        if args.out.exists():
+            raise ValueError(f'Choose a fresh destination, {args.out} exists')
+        args.out.parent.mkdir(exist_ok=True, parents=True)
+        if args.action is plan:
+            plan(args)
+        else:
+            with tempfile.TemporaryDirectory(dir=args.out.parent) as tmp:
+                args.action(args, Path(tmp))
+                Path(tmp).rename(args.out)
+    except (KeyError, ValueError, OSError) as err:
+        parser.error(str(err))
+
+
+if __name__ == '__main__':
+    main()

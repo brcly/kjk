@@ -1,0 +1,4 @@
+interface:
+  display_name: "KJK Environment Art"
+  short_description: "Direct and review KOTOR environment art in KJK"
+  default_prompt: "Use $kjk-environment-art to review or improve this KOTOR room against its original in KJK."

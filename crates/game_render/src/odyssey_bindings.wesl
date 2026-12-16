@@ -80,6 +80,8 @@ struct LightList {
     world_phase_xz: vec4<f32>,
     // Precomputed sRGB-decoded linear color per light (`xyz = decode(rgb)`, `w = max3(rgb)*mult`).
     linear_colors: array<vec4<f32>, 32>,
+    port_center: vec4<f32>,
+    port_energy: vec4<f32>,
 }
 
 // A character casting shadows (`shadows.rs`'s `GpuCaster`).
@@ -436,6 +438,15 @@ struct MapParams {
     height_light: vec4<f32>,
     paint: vec4<f32>,
     height_bounds: vec4<f32>,
+    probe_origin: vec4<f32>,
+    probe_min: vec4<f32>,
+    probe_max: vec4<f32>,
+    probe_side_x: vec4<f32>,
+    probe_side_z: vec4<f32>,
+    air_min: vec4<f32>,
+    air_max: vec4<f32>,
+    pulse_origin: vec4<f32>,
+    pulse_light: vec4<f32>,
 }
 @group(constants::MATERIAL_BIND_GROUP) @binding(32) var<uniform> maps: MapParams;
 @group(constants::MATERIAL_BIND_GROUP) @binding(33) var emissive_texture: texture_2d<f32>;

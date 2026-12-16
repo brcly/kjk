@@ -2,9 +2,37 @@
 
 **Goal** — Install KJK alongside an owned copy of Knights of the Old Republic, select **Remastered Graphics** in the game and play through either ending. Switch back in the same frame of a conversation or the same stride through a doorway. One launcher, one installation, one set of saves.
 
-The visual target is the richness of a modern Unreal Engine 5 production. Build it in KJK. A player should recognize the place from the layout, light and silhouettes, then see new construction, depth and life all the way from the foreground to the horizon. Judge the result in motion, at player height and at conversation distance.
+KOTOR sets the art direction. *Star Wars Jedi: Fallen Order* and *Jedi: Survivor* set the target for craftsmanship at gameplay distance, in close-ups and in motion. Aim for the visual richness of a modern Unreal Engine 5 production in KJK. Preserve the Old Republic's shapes, colors, scale and sense of place. Keep the original story, timing, camera work and game rules intact.
+
+## Art direction · A familiar place at a new level of detail
+
+Before modeling, pick three things a returning player would recognize in a small, silent picture of the area. Save those views and name the features. Check the new scene at that same size, then walk up to the nearest surface. Both views have to work.
+
+- **At a distance**, preserve the skyline, proportions, dominant colors and rhythm of light. The two halves of Upper City should look like districts built by the same civilization. Keep Dantooine's open stretches of gold grass and distinctive trees visible beyond the new ground cover.
+- **At player height**, build the depth the original art suggested. Recess a window into its hull, seat the panes in seals and let the frame cast a shadow across the sill. Concentrate detail where systems meet, people work or water collects. Give the eye broad, quiet shapes between these clusters.
+- **Up close**, show how each place is used. Fingers polish a latch, boots scuff a threshold, a replacement panel has fresher paint. A maintained Republic ship, a wealthy apartment and a wet service tunnel deserve equal care and different histories.
+- **In motion**, make light and movement explain the space. Let a hatch cut a pool of light as it closes and let a gust pass through grass in waves. Preserve readable faces, usable objects, clear paths and a steady idle camera. Keep effects consistent with the current story beat.
+
+For every comparison image, show **Original (Remaster off)** first or on the left and **Remaster on** second or on the right. Always use the original game as the baseline. Match camera position, lens, exposure, resolution and scene timing across both captures.
+
+Ask which details could only belong here. If a space could pass for any futuristic setting, revisit its architecture and materials before adding props.
 
 [Campaign review checklist](remaster/K1-COVERAGE.csv) · [KJK development guides](INDEX.md)
+
+### Environment review standard
+
+Use the [Endar Spire crew quarters](../tools/remaster/README.md#interrupted-watch) as the reference for the next space. Follow the [environment production guide](../tools/remaster/PRODUCTION.md) for family kits, room recipes and handoff. Consult the [gameplay record](../tools/remaster/REVIEW.md) before estimating cost. At the end of each pass, review the room from the entry, at arm’s reach and on the way out. Record what still needs work alongside the captures.
+
+| Check | What to look for |
+| --- | --- |
+| Identity and route | Recognize the original landmarks in a thumbnail. From the first playable camera, find the next usable object and the exit without extra signage. |
+| Construction | Inspect the shell and its joins in raking light. Model thickness, returns, fasteners and moving parts where a player can see them. Keep editable Blender sources for close-up work. |
+| Evidence of use | Name the last routine activity here and what interrupted it. Place a few connected details on real supports. Leave enough quiet space for gameplay and give each location its own history. |
+| Materials and light | Check that cloth compresses, metal catches highlights, and small objects cast shadows where they touch. Inspect reflections, seams and wear at walking distance and close range. |
+| Motion and interactions | Orbit at a grazing angle, stop the camera, then move again. Check for duplicate faces, shimmer and floating edges. Test the full travel of moving parts, scripted poses, companion paths and interaction reach. |
+| Comparison and cost | Capture matching original-off and remaster-on stills and a moving pass. Record geometry, memory, load time and frame cost on the target hardware. Flag missing measurements before approving a room for release. |
+
+In the cabin, the kit bag and headset carry the same watch markings. The unfinished hand and spilled drink suggest a sudden departure. In the corridor, carry the same hull construction through the hatch and let damage to that structure explain what happened next. Choose fresh evidence in each space.
 
 ## Starting point
 
@@ -21,13 +49,13 @@ The new work starts with visual design. The implementation proposals below are s
 
 ## Stage 1 · Build the first playable scene
 
-**Endar Spire, wake-up berth to the damaged corridor.** The opening shot should tell a player how this ship is built, how someone lives here and what just went wrong. Start with a new scale model of the entire space. Test the silhouette and depth under a plain matte material before spending time on textures.
+**Endar Spire, wake-up berth to the damaged corridor.** Preserve the paired bunks, pale hull, deep red ribs and offset stripe across the oval hatch. The opening shot should tell a player how this ship is built, how someone lives here and what just went wrong. Start with a new scale model of the entire space. Test the silhouette and depth under a plain matte material before spending time on textures.
 
 | View | New art to author | Acceptance test |
 | --- | --- | --- |
-| From the berth | A recessed sleeping bay cut into structural ribs, fitted upholstery, a hinged privacy screen, warm reading light and a deep service cavity beyond the bunk | In a sideways move the near frame, bedding, cables and hull separate visibly. Keep every opening camera and the route to the locker clear. |
-| Across the cabin | A continuous load-bearing shell with layered ceiling panels, recessed deck tracks and a defined maintenance side. Vary material by use and heat exposure. | In neutral light the frame carries the ceiling and seams line up across corners. No doubled surfaces or cut-off panels in reverse. |
-| Through the first hatch | A full-depth pressure frame, nesting leaves, threshold, seals and a mechanism aligned to the existing door motion | Open and close from either side. Stop mid-cycle, reload and walk through with a companion. Check hands, feet and camera clearance. |
+| From the berth | Keep both low bunks flanking the center console. Give the red frames rolled edges, inset bedding and a recessed service panel. Set the bright horizontal lights behind real louvers. | Move sideways. The frame, fabric, luminous slats and hull should separate in depth. Keep the route to the locker clear. |
+| Across the cabin | Carry the red arch around the pale shell. Rebuild both workstations with shaped cowls, amber screens and recessed controls. Sink the four window panes into a deep sill above the locker. | Turn from the beds to the desks and locker. Match the original balance of cool light and amber screens. Keep the locker easy to find and the ceiling seams continuous. |
+| Through the first hatch | Follow the original oval opening and red crescent. Model nested seals, a recessed track, a slotted threshold and a mechanism aligned with the existing door motion. | Open and close from either side. The stripe must travel with its panel. Walk through with a companion and inspect the silhouette and shadows from behind. |
 | Into the corridor | A broken run of the same construction, buckled outer panels, exposed inner structure and a localized failure of light and airflow | Light, dust and shadow react to the moving door. Keep the route readable during a fast turn. Check the view back into the cabin. |
 
 First deliver a complete, newly authored cabin and hatch in a development build. Replace the visible shell as a unit, including its shadows and indirect lighting. Review a silhouette pass, a finished material pass and a moving sequence beside the clean reference. Reject decorative overlays that leave the original flat profiles intact. Only extend into adjacent rooms after this holds up in motion.

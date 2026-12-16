@@ -3,8 +3,9 @@
 //! texture pack can ship them in the game's override folder, next to the
 //! texture they belong to. They are drawn under Enhanced lighting only.
 //!
-//! A material whose texture has none of them is drawn as it always was,
-//! and binds nothing more (`material::MapsBound`).
+//! A room can also opt into a local reflection probe via its roughness map
+//! and volume lighting via `<lightmap>_air`. A material with none of these
+//! features binds nothing more (`material::MapsBound`).
 //!
 //! How strong each one is comes from `MaterialLook`, in four layers: its
 //! defaults, under the area's look file (`look_file`), under what the
@@ -22,7 +23,8 @@ use bevy::render::render_resource::ShaderType;
 #[derive(Clone, Copy, Debug, Default, PartialEq, ShaderType)]
 pub struct MapParams {
     /// x: how bright the glow map is, 0 without one. y: the height map's
-    /// relief in metres, from its deepest to its highest parts. z, w: unused.
+    /// relief in metres, from its deepest to its highest parts. z: response
+    /// to exterior light. w: 1 for a DXT5nm tangent map (X in A, Y in G).
     pub glow: Vec4,
     /// x: how deep, in metres, the black of the height map lies under the
     /// surface, 0 without a height map. y: how dark its raised parts make
@@ -44,6 +46,25 @@ pub struct MapParams {
     /// the prepared map is than the height map. w is unused. The shader knows
     /// a prepared map is bound from `HAS_PACKED_HEIGHT`.
     pub height_bounds: Vec4,
+    /// Static room reflection probe. The origin's w is the linear gain.
+    /// A zero gain keeps the original infinite-distance reflection.
+    pub probe_origin: Vec4,
+    /// Minimum corner, with optional dielectric reflectance at normal incidence.
+    pub probe_min: Vec4,
+    /// Maximum corner, with an optional fixed filter width for the probe.
+    pub probe_max: Vec4,
+    /// Optional mirrored bevels around the box's Y axis. Each pair bounds
+    /// the cross section at x * abs(offset.x) + z * offset.z <= 1.
+    pub probe_side_x: Vec4,
+    pub probe_side_z: Vec4,
+    /// Local scattering grid in module metres, Z up. The w components
+    /// hold extinction per metre and incident light intensity respectively.
+    pub air_min: Vec4,
+    pub air_max: Vec4,
+    /// Pulsing practical, module metres (Z up) and range. Zero range disables it.
+    pub pulse_origin: Vec4,
+    /// Incident linear RGB at one metre and cycle length in seconds.
+    pub pulse_light: Vec4,
 }
 
 /// A material's maps (`OdysseyMaterial::maps`).
@@ -51,6 +72,10 @@ pub struct MapParams {
 pub struct MaterialMaps {
     pub params: MapParams,
     pub emissive: Option<Handle<Image>>,
+    /// Lightmap companion. Shares the glow map slot on non-glowing surfaces.
+    pub air: Option<Handle<Image>>,
+    /// Authored billboard anchors lit by the air grid.
+    pub motes: bool,
     pub height: Option<Handle<Image>>,
     /// The height map's prepared companion (`prepare_height_aux`).
     pub height_aux: Option<Handle<Image>>,
@@ -144,7 +169,14 @@ pub type Tuning = [(String, f32)];
 /// left to it.
 pub fn tuning_of(txi: &fmt_odyssey::txi::Txi) -> Vec<(String, f32)> {
     (txi.settings.iter())
-        .filter(|(key, _)| KEYS.contains(&key.as_str()))
+        .filter(|(key, _)| {
+            KEYS.contains(&key.as_str())
+                || PROBE_KEYS.contains(&key.as_str())
+                || matches!(key.as_str(), "probe_fresnel" | "probe_blur" | "normal_dxt5")
+                || SIDE_X.contains(&key.as_str())
+                || SIDE_Z.contains(&key.as_str())
+                || AIR_KEYS.contains(&key.as_str())
+        })
         .filter_map(|(key, values)| {
             let value = (values.first())
                 .and_then(|value| value.parse::<f32>().ok())
@@ -155,6 +187,140 @@ pub fn tuning_of(txi: &fmt_odyssey::txi::Txi) -> Vec<(String, f32)> {
             Some((key.clone(), value?))
         })
         .collect()
+}
+
+// Only a companion roughness map can opt into a local reflection probe.
+// Coordinates are in the module's world space (metres, Z up).
+const PROBE_KEYS: [&str; 10] = [
+    "probe_x",
+    "probe_y",
+    "probe_z",
+    "probe_min_x",
+    "probe_min_y",
+    "probe_min_z",
+    "probe_max_x",
+    "probe_max_y",
+    "probe_max_z",
+    "probe_gain",
+];
+
+const SIDE_X: [&str; 4] = [
+    "probe_side_x0",
+    "probe_side_x1",
+    "probe_side_x2",
+    "probe_side_x3",
+];
+const SIDE_Z: [&str; 4] = [
+    "probe_side_z0",
+    "probe_side_z1",
+    "probe_side_z2",
+    "probe_side_z3",
+];
+
+const PULSE_KEYS: [&str; 8] = [
+    "pulse_x",
+    "pulse_y",
+    "pulse_z",
+    "pulse_range",
+    "pulse_r",
+    "pulse_g",
+    "pulse_b",
+    "pulse_seconds",
+];
+
+// Use diffuse TXIs so the glowing lens and non-PBR receivers can share
+// the same light even when neither has any companion texture.
+pub(crate) fn diffuse_tuning(txi: &fmt_odyssey::txi::Txi) -> Vec<(String, f32)> {
+    txi.settings
+        .iter()
+        .filter(|(key, _)| {
+            PULSE_KEYS.contains(&key.as_str())
+                || matches!(key.as_str(), "air_motes" | "window_gain")
+        })
+        .filter_map(|(key, values)| {
+            let value = values.first()?.parse::<f32>().ok()?;
+            value.is_finite().then(|| (key.clone(), value))
+        })
+        .collect()
+}
+
+fn pulse(tuning: &Tuning) -> Option<(Vec4, Vec4)> {
+    if tuning.is_empty() {
+        return None;
+    }
+    let [x, y, z, range, r, g, b, period] = PULSE_KEYS.map(|k| tuned(tuning, k));
+    let rgb = Vec3::new(r?, g?, b?);
+    let (range, period) = (range?, period?);
+    if !(0.05..=32.0).contains(&range)
+        || !(1.0..=120.0).contains(&period)
+        || rgb.min_element() < 0.0
+        || rgb.max_element() <= 0.0
+        || rgb.max_element() > 16.0
+    {
+        return None;
+    }
+    Some((Vec4::new(x?, y?, z?, range), rgb.extend(period)))
+}
+
+const AIR_KEYS: [&str; 8] = [
+    "air_min_x",
+    "air_min_y",
+    "air_min_z",
+    "air_max_x",
+    "air_max_y",
+    "air_max_z",
+    "air_extinction",
+    "air_intensity",
+];
+
+/// A 6 by 4 atlas of horizontal 64 by 96 slices. A partial or downscaled
+/// grid cannot be sampled safely. Keep the surface's ordinary lighting.
+fn air_grid(ir: &TextureIr) -> Option<(Vec4, Vec4)> {
+    if ir.cube || ir.width != 384 || ir.height != 384 {
+        return None;
+    }
+    let [x, y, z, u, v, w, density, intensity] = AIR_KEYS.map(|k| tuned(&ir.facts.tuning, k));
+    let lo = Vec3::new(x?, y?, z?);
+    let hi = Vec3::new(u?, v?, w?);
+    let (density, intensity) = (density?, intensity?);
+    if !(hi - lo).cmpgt(Vec3::splat(0.001)).all() || density <= 0.0 || intensity <= 0.0 {
+        return None;
+    }
+    Some((lo.extend(density.min(1.0)), hi.extend(intensity.min(16.0))))
+}
+
+fn reflection_probe(tuning: &Tuning) -> Option<MapParams> {
+    let [x, y, z, lx, ly, lz, hx, hy, hz, gain] = PROBE_KEYS.map(|key| tuned(tuning, key));
+    let origin = Vec3::new(x?, y?, z?);
+    let low = Vec3::new(lx?, ly?, lz?);
+    let high = Vec3::new(hx?, hy?, hz?);
+    let gain = gain.unwrap_or(1.0);
+    if !low.cmplt(origin).all() || !high.cmpgt(origin).all() || gain <= 0.0 {
+        return None;
+    }
+    let coating = tuned(tuning, "probe_fresnel")
+        .filter(|v| (0.0..=0.16).contains(v))
+        .unwrap_or(0.0);
+    let blur = tuned(tuning, "probe_blur")
+        .filter(|v| (0.001..=0.5).contains(v))
+        .unwrap_or(0.0);
+    let mut params = MapParams {
+        probe_origin: origin.extend(gain.min(8.0)),
+        probe_min: low.extend(coating),
+        probe_max: high.extend(blur),
+        ..Default::default()
+    };
+    let offset = origin - (low + high) * 0.5;
+    for (i, (x_key, z_key)) in SIDE_X.into_iter().zip(SIDE_Z).enumerate() {
+        if let (Some(x), Some(z)) = (tuned(tuning, x_key), tuned(tuning, z_key))
+            && x > 0.0
+            && x * offset.x.abs() + z * offset.z < 1.0
+        {
+            params.probe_side_x[i] = x;
+            params.probe_side_z[i] = z;
+        }
+    }
+    Some(params)
 }
 
 /// The value the last entry of `tuning` for `key` sets.
@@ -356,13 +522,19 @@ impl AreaMaps {
     pub fn of(
         &self,
         texture: &str,
+        room_lightmap: Option<&str>,
         with_rm: bool,
         relief: bool,
         handle: impl Fn(&str) -> Option<Handle<Image>>,
         irs: &BTreeMap<String, TextureIr>,
     ) -> Option<MaterialMaps> {
         let look = &self.look_of(texture, irs);
-        let [_, rm, glow, height] = COMPANION_SUFFIXES.map(|suffix| companion_key(texture, suffix));
+        let [normal, rm, glow, height] =
+            COMPANION_SUFFIXES.map(|suffix| companion_key(texture, suffix));
+        // Only the normal companion may opt into this channel layout.
+        let packed_normal = irs.get(&normal).is_some_and(|ir| {
+            ir.encoding == Encoding::Bc3 && tuned(&ir.facts.tuning, "normal_dxt5") == Some(1.0)
+        });
         let emissive = handle(glow.as_str()).filter(|_| look.emissive_strength > 0.0);
         let height_map = handle(height.as_str())
             .filter(|_| relief && look.parallax_depth > 0.0 && !self.flat.contains(&height));
@@ -373,10 +545,47 @@ impl AreaMaps {
                 .borrow_mut()
                 .entry(rm.clone())
                 .or_insert_with(|| irs.get(&rm).is_some_and(rm_has_coat));
-        if emissive.is_none() && height_map.is_none() && !coat {
-            return None;
+        let probe = irs
+            .get(&rm)
+            .filter(|_| with_rm)
+            .and_then(|ir| reflection_probe(&ir.facts.tuning));
+        let air = room_lightmap
+            .filter(|_| emissive.is_none())
+            .and_then(|name| {
+                let key = companion_key(name, "_air");
+                let bounds = air_grid(irs.get(&key)?)?;
+                Some((handle(&key)?, bounds))
+            });
+        let lamp = irs.get(texture).and_then(|ir| pulse(&ir.facts.tuning));
+        let window = irs
+            .get(texture)
+            .and_then(|ir| tuned(&ir.facts.tuning, "window_gain"))
+            .filter(|gain| (0.0..=2.0).contains(gain));
+        let mut params = match probe {
+            Some(params) => params,
+            None if emissive.is_none()
+                && height_map.is_none()
+                && !packed_normal
+                && !coat
+                && air.is_none()
+                && window.is_none()
+                && lamp.is_none() =>
+            {
+                return None;
+            }
+            None => MapParams::default(),
+        };
+        if let Some((origin, light)) = lamp {
+            params.pulse_origin = origin;
+            params.pulse_light = light;
         }
-        let mut params = MapParams::default();
+        params.glow.z = window.unwrap_or(0.0);
+        params.glow.w = if packed_normal { 1.0 } else { 0.0 };
+        let air = air.map(|(image, (lo, hi))| {
+            params.air_min = lo;
+            params.air_max = hi;
+            image
+        });
         if emissive.is_some() {
             params.glow.x = look.emissive_strength;
         }
@@ -417,6 +626,12 @@ impl AreaMaps {
         Some(MaterialMaps {
             params,
             emissive,
+            motes: air.is_some()
+                && irs
+                    .get(texture)
+                    .and_then(|ir| tuned(&ir.facts.tuning, "air_motes"))
+                    == Some(1.0),
+            air,
             height: height_map,
             height_aux,
             coat,
