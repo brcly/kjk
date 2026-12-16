@@ -45,6 +45,7 @@ Read `tools/remaster/SHIP.md` before extending a family. Start from the room sur
 - Package the rooms with separate resource prefixes and `rooms.py pack --bundle`. Mount only the generated root in `KJK_ROOM_ART`. Test with a disposable profile and a clean game view. A texture collision should keep the module original. A damaged room should leave its neighbours usable.
 - Record camera poses once per family in a review TOML. Use `tools/remaster/review.py` for original-left and remastered-right pairs. Check warnings, detail failures and original views with no replacement groups. Retest at gameplay height and in script-driven cameras after the still review.
 - Measure idle and moving views separately. Separate the first lighting build from warm cache runs. Record the module, build, GPU, resolution, renderer options, memory, p95 and hitches. Track unique image data separately from local material settings. Avoid multiplying high-detail resident geometry before measuring the cost.
+- Check that a walk actually moved. Use the warm, measure and finish dumps in `tools/remaster/walk.py`, then check the screenshots. Discard fades, conversations, stationary samples and failed or unloaded art. An area entry bypass may still leave a trigger or radio call in the way. Document any test fixture and check the scripted route separately with ordinary game resources.
 
 ### Budget check
 

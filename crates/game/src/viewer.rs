@@ -3663,21 +3663,24 @@ pub fn textures<'m>(
     resolver: &Resolver,
     models: impl IntoIterator<Item = &'m Placed>,
 ) -> (BTreeMap<String, TextureIr>, Vec<String>) {
-    let (textures, missing, _) = textures_with_provenance(resolver, models);
+    let (textures, missing, _) = textures_with_provenance(resolver, models, &BTreeSet::new());
     (textures, missing)
 }
 
 /// Loads every texture and lightmap the placed models name, recording physical
 /// VFS provenance (`TextureProvenance::Vfs`) at load time without re-probing
-/// the VFS (`M3`).
+/// the VFS (`M3`). Equal pictures of the textures that `rooms` names share
+/// one copy of their pixels (`room_art::pixels`).
 fn textures_with_provenance<'m>(
     resolver: &Resolver,
     models: impl IntoIterator<Item = &'m Placed>,
+    rooms: &BTreeSet<String>,
 ) -> (
     BTreeMap<String, TextureIr>,
     Vec<String>,
     BTreeMap<String, crate::vram_pool::TextureProvenance>,
 ) {
+    let pixels = room_art::pixels::Pixels::default();
     let mut textures = BTreeMap::new();
     let mut missing = Vec::new();
     let mut provenance: BTreeMap<String, crate::vram_pool::TextureProvenance> = BTreeMap::new();
@@ -3700,7 +3703,7 @@ fn textures_with_provenance<'m>(
             if rules::task_budget::is_cancelled() {
                 return None;
             }
-            texture_with_key(resolver, name)
+            texture_with_key(resolver, name).map(|(tex, key)| (pixels.share(rooms, name, tex), key))
         });
         for (name, tex) in todo.into_iter().zip(decoded) {
             match tex {
@@ -3809,12 +3812,14 @@ fn textures_with_provenance<'m>(
         }))
         .filter(|(file, _)| resolver.mod_only_texture(file))
         .collect();
-    let decoded = par_map(&companions, |(file, _)| {
+    let decoded = par_map(&companions, |(file, key)| {
         if rules::task_budget::is_cancelled() {
             return None;
         }
-        companion_texture(resolver, file)
+        companion_texture(resolver, file).map(|tex| pixels.share(rooms, key, tex))
     });
+    // A unique chain can be adjusted in place by settle_rm_maps below.
+    drop(pixels);
     for ((_, key), tex) in companions.into_iter().zip(decoded) {
         if let Some(tex) = tex {
             textures.insert(key, tex);
@@ -5149,8 +5154,11 @@ pub fn module_scene_with(
     laps.lap("creatures");
     // Lamps placed by hand (built-in and mod `[[lamp]]`, under D23).
     let lamps = crate::lamps::place(resolver, game, module, &level_data, classic, &mut models);
-    let (mut textures, mut missing, mut tex_provenance) =
-        textures_with_provenance(art_textures, models.iter().chain(original_art.values()));
+    let (mut textures, mut missing, mut tex_provenance) = textures_with_provenance(
+        art_textures,
+        models.iter().chain(original_art.values()),
+        &room_assets.textures,
+    );
     if rules::task_budget::is_cancelled() {
         return Err("cancelled".to_string());
     }
@@ -5322,7 +5330,7 @@ pub fn module_scene_with(
         sound: None,
         name: module.to_string(),
         models,
-        images: crate::scene::SharedImages::for_rooms(room_assets, &mut textures),
+        images: crate::scene::SharedImages::for_rooms(room_assets, &textures),
         textures,
         missing,
         entry: Some((ir.entry_position, ir.entry_direction)),
