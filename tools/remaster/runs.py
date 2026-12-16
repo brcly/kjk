@@ -31,6 +31,15 @@ class Run:
             y += distance * sin(theta)
         return x, y, z + distance * self.grade, degrees(theta)
 
+    def protect_curve(self, name):
+        """Cover a quarter turn with overlapping boxes along the swept route."""
+        for i in range(13):
+            x, y, z, _ = self.at(i * self.length / 12)
+            self.job.clearance[f'{name}_{i}'] = [
+                [x - 1.1, y - 1.1, z - 1.215],
+                [x + 1.1, y + 1.1, z + 1.123],
+            ]
+
     def place(self, asset, distance, reverse=False, scale=1):
         x, y, z, yaw = self.at(distance)
         direction = -1 if reverse else 1

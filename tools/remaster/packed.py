@@ -24,6 +24,7 @@ def encode(section, target):
             column = np.asarray(values, dtype='<f4')
             if column.shape != (vertices, width) or not np.isfinite(column).all():
                 raise ValueError(f'Invalid {name} array')
+            column[column == 0] = 0  # Canonical signed zero, as in stream.py.
             body.extend(column.tobytes())
             part[name] = []
         faces = np.asarray(part['indices'])

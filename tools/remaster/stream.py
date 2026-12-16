@@ -42,6 +42,9 @@ def stream(part, folder, reducer, error, limit, span):
         selected, local = np.unique(faces[group].ravel(), return_inverse=True)
         local = local.ravel().astype('<u4')
         near = vertices[selected]
+        # Equivalent Blender exports can disagree on the sign bit of zero.
+        # Canonicalize it before deriving content keys for the detail store.
+        near[near == 0] = 0
         coarse = dict(part, indices=local.tolist())
         for name in names:
             coarse[name] = [part[name][v] for v in selected]

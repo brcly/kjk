@@ -1,6 +1,6 @@
 Wave,Module,Review area,Rooms,Doors,Placeables,Creature placements,Cameras,Starting point,Review shot,Art,Play,Performance,Build,Evidence
 A,end_m01aa,Cabin to bridge,15,15,60,26,40,Inventory,Open the footlocker and walk through the first hatch in both directions,13 room previews,55/55 route goals,12-room 1080p sample,compact preview,tools/remaster/SHIP.md
-A,end_m01ab,Escape deck,5,5,17,10,6,Inventory,Trace the escape route and check the boarding cut,pending,pending,pending,,
+A,end_m01ab,Escape deck,5,5,17,10,6,Inventory,Trace the escape route and check the boarding cut,4 room previews,55/55 route goals,pending,compact preview,tools/remaster/SHIP.md
 A,tar_m02af,Abandoned hideout,2,2,4,1,4,Inventory,Check the abandoned room from every opening dialogue angle,pending,pending,pending,,
 A,tar_m02aa,South residences,17,8,26,14,9,Inventory,Check the contrast between the lobby and each occupied flat,pending,pending,pending,,
 A,tar_m02ac,Upper City South,22,9,30,26,3,Inventory,Turn from the entrance toward the dusk skyline with a full party,pending,pending,pending,,
