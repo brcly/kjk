@@ -55,7 +55,7 @@ The review also flags detail reads still pending at the time of the dump. Increa
 | 10, 05a, 09, 06b | Passage + Junction, approach.py | Opposed bends, crossing, sightline through the original portlights, 1.234 m rise |
 | 06a, 08b, 08c | Passage + Junction, upper_deck.py | Damaged hatch, service spur and short galleries |
 | 08a | Watch + Junction, upper_deck.py | Live signal on the relay desk, four amber shutters and side portal |
-| 07a | Bridge, bridge.py | Chart projection, 18 seat pivots, helm recess, original display planes and exterior |
+| 07a | Bridge, bridge.py | Chart projection, 18 seat strips, recessed helm, 12 open bezels, six key panels, original display planes and exterior |
 | 09a | Passage + Junction, escape.py | Preserve both outer bends, entry transitions, central intersection and live effects |
 | 10a, 11a | Watch + Escape, escape.py | Cargo, starfield and glass. Inspect both sides of the power bench and the door offsets |
 | 12a | Passage + Escape, escape.py | Four shallow ramps, pod sleeves, original iris, terminal, signs and boarding scene |
@@ -80,7 +80,15 @@ The triangle/box test catches faces spanning a lane even if every vertex lies ou
 - A .kjroom starts with KJR1 and a 32-byte BLAKE3 digest of the remaining bytes. These contain a little-endian u32 JSON length, the original JSON metadata with empty static arrays, and one block per surface. Each block has two u32 counts (vertices, indices), then contiguous f32 position, normal, UV and optional lightmap UV arrays followed by u32 indices. Rigged furniture stays in the header. The reader checks byte lengths and digest, then uses the regular section validator before any cut. Keep only one representation per room. An adjacent JSON file takes precedence.
 - Fine detail stays in the same hashed files in both packs. Long runs in 03a, 06a, 07a and 09a use `stream.py --span 11` to keep dense groups local. This is a splitting target. Small groups and surfaces that cannot be usefully simplified can still span a longer distance.
 
-## Local validation
+## Bridge and clearance review
+
+The later bridge pass changes the command deck to 593 groups. The escape deck still has 286. The final compressed pack occupies 773.5 MiB. It includes 12 open display surrounds and six banks of controls. Retain the original screen surfaces, keyed lights, transparent window layer and exterior. Measure the pitch of the keyboard separately from the rake of the display above it. A housing fitted to a seat pivot can intersect its panel.
+
+Follow the lip of the helm aperture. The cockpit widens below deck. A rectangular opening based on its widest point used to expose space from above. The current job has separate clearance checks above and below that lip. Inspect the shape looking down and in reverse, including the clipped corners at the rear. Also inspect the illuminated strips along the seat fronts. Keep the native strip clear of the raised sill with a continuous backing behind it.
+
+The review plan includes seven close and overhead views for these checks in addition to the original 57. In future rooms, include a low-angle test of illuminated surfaces that survive after their supporting geometry is replaced.
+
+## Local validation before the bridge instrument pass
 
 The command module and escape deck were reviewed at 30 and 27 matched 1600 × 900 angles respectively with enhanced lighting, TAA, PBR and full SSR. The original launch had no room detail. The preview registered 585 groups in the command module and 286 in the escape deck with zero failed detail loads. A saved game at the open cabin hatch switched off, on, off and on at 0, 2, 4 and 6 seconds without a level reload.
 
