@@ -30,6 +30,14 @@ def intersects(triangles, low, high):
     return candidates[~outside]
 
 
+class Obstruction(ValueError):
+    def __init__(self, name, material, face):
+        self.name = name
+        self.material = material
+        self.face = face
+        super().__init__(f'{name} obstructed by {material} at triangle {face.round(3).tolist()}')
+
+
 def check(scene, areas):
     if not areas:
         return
@@ -48,5 +56,4 @@ def check(scene, areas):
                     continue
                 hits = intersects(triangles, low, high)
                 if hits.size:
-                    face = triangles[hits[0]].round(3).tolist()
-                    raise ValueError(f'{name} obstructed by {material} at triangle {face}')
+                    raise Obstruction(name, material, triangles[hits[0]])

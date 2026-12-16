@@ -94,6 +94,10 @@ The command and escape decks share support frames. Fit the feet to a narrowing i
 python3 -B tools/remaster/rooms.py check target/ship/library/10a.toml --pose "$play_run/terminal.json"
 ```
 
+To see the fit, add `--map target/ship/terminal.html` with a fresh filename. Open the local page and select a protected space. Move the height slider to inspect the shoulder line, low trim and overhead supports. White lines show horizontal sections through the fitted replacement triangles. Teal marks protected volumes at that height. Pointer coordinates include the room offset for comparison with captures.
+
+The checker tests whole triangles against the full boxes. On a collision it still fails the command and marks the first offending face and volume in red. Fix that contact, then repeat with a fresh path. The diagram rounds section endpoints to millimetres and omits faces parallel to the slice. It cannot show the original scene, animated doors or unmeasured parts of a route. Keep the plots in local scratch space.
+
 Repeat `--pose` for more positions. Each sample protects a 0.56 m square from 8 cm above the soles to 1.90 m above them. The checker rejects samples from another module or outside the room bounds. The terminal sample fails on the old frame and passes on the new one. These samples cannot check the path between saves or a second actor.
 
 A longer scripted pass reached all 64 goals through the pod gallery and into Taris with the revised bundle. It used `--skill security=2 --god --mighty` in an isolated profile to exercise the route. It still reported the single missing script seen in the original run. Check ordinary play and the boarding sequence separately.

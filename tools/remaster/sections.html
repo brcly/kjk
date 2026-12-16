@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Room clearance</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; font:15px/1.45 system-ui,sans-serif; background:#0e151b; color:#d9e7ef }
+main { display:grid; grid-template-columns: minmax(0,1fr) 22rem; min-height:100vh }
+article { padding:24px 3vw; background:#101b24 }
+header, label, footer { display:flex; align-items:center; gap:1em; justify-content:space-between; flex-wrap:wrap }
+h1,h2,p { margin:0 }
+h1 { font-size:clamp(24px,3vw,45px); font-weight:500; letter-spacing:-.035em }
+h2 { font-size:21px; letter-spacing:-.025em; font-weight:500 }
+small { letter-spacing:.16em; color:#a5b8cb; font-size:12px }
+canvas { display:block; cursor:crosshair; width:100%; height:calc(100vh - 222px); min-height:320px; margin:1em 0 }
+label { justify-content:flex-start; margin:0 0 12px }
+input { flex:1; accent-color:#f7c778 }
+output { font:15px monospace; color:#ffcf88 }
+aside { padding:30px 24px; border-left:1px solid #364856 }
+aside p,footer { color:#aec3d3; font-size:14px }
+#list { overflow:auto; max-height:53vh; margin:18px 0; scrollbar-color:#468582 transparent }
+button { font:inherit; display:flex; justify-content:space-between; gap:8px; align-items:center;
+ width:100%; border:1px solid transparent; border-bottom-color:#25333e; padding:8px;
+ text-align:left; color:#9eb2c1; background:none; cursor:pointer; overflow-wrap:anywhere }
+button.on { color:#75dcca }
+button[aria-pressed=true],button:hover { background:#25333e; border-color:#e9bc79; color:#ffcf88 }
+button.bad, .bad { color:#ff8984 }
+#status { display:block; font-weight:600; margin:10px 0 }
+.good { color:#75dcca }
+#position { margin:10px 0 20px; color:#ffd691; white-space:pre-line; font:14px/1.6 monospace }
+@media(max-width:850px){ main { display:block } canvas { height:55vh } }
+</style>
+<main>
+<article>
+<header><div><small>KJK &nbsp; / &nbsp; ROOM CLEARANCE</small><h1 id="room"></h1></div><span id="status"></span></header>
+<canvas id="plot" aria-label="Horizontal slice of the replacement meshes and protected spaces"></canvas>
+<label>Slice height <input id="slider" type="range" min="0" step="1"><output id="z"></output></label>
+<footer><span>1 m grid · +Y up · Room coordinates</span><span id="pointer">Move over the plan for coordinates</span></footer>
+</article>
+<aside><h2>Protected spaces</h2>
+<p>Select a volume to see its bounds. Teal shows spaces at this height. White lines trace replacement geometry.</p>
+<div id="list"></div><h2 id="selection"></h2><div id="position"></div>
+<p>Checks use the full 3D volumes. The plan samples horizontal sections. Verify original geometry, moving actors and interactions in gameplay.</p></aside>
+</main>
+<script>
+const data = /* DATA */;
+const el = id => document.getElementById(id);
+const canvas = el('plot'), ctx = canvas.getContext('2d'), slider = el('slider');
+const fmt = v => v.toFixed(2), [x0,y0] = data.low, [x1,y1] = data.high;
+let activeBox = data.blocked ?? data.labels.findIndex(n=>n.startsWith('pose '));
+let scale, left, bottom;
+el('room').textContent = document.title = data.room;
+el('status').className = data.blocked !== null ? 'bad' : 'good';
+el('status').textContent = data.blocked !== null ? 'Obstruction · '+data.material :
+  data.labels.length ? data.labels.length+' volumes clear' : 'No protected spaces';
+slider.max = data.levels.length-1;
+slider.value = data.selected;
+const buttons = data.labels.map((name,i)=>{
+  const button=document.createElement('button');
+  button.textContent=name;
+  button.onclick=()=>{
+    activeBox=i;
+    const [a,b]=data.boxes[i], target=(a[2]+b[2])/2;
+    slider.value=i===data.blocked ? data.selected : data.levels.reduce((best,v,j)=>
+      Math.abs(v-target)<Math.abs(data.levels[best]-target) ? j : best,0);
+    draw();
+  };
+  el('list').append(button);
+  return button;
+});
+function draw() {
+  const w=canvas.clientWidth,h=canvas.clientHeight,dpr=window.devicePixelRatio||1;
+  canvas.width=w*dpr; canvas.height=h*dpr;
+  scale=Math.min((w-32)/(x1-x0),(h-32)/(y1-y0));
+  left=w/2-(x0+x1)*scale/2; bottom=h/2+(y0+y1)*scale/2;
+  ctx.setTransform(dpr*scale,0,0,-dpr*scale,dpr*left,dpr*bottom);
+  const step=+slider.value, height=data.levels[step];
+  el('z').textContent=fmt(height)+' m';
+  ctx.lineWidth=1/scale;
+  ctx.strokeStyle='#253745';
+  ctx.beginPath();
+  for(let x=Math.ceil(x0);x<x1;x++){ctx.moveTo(x,y0);ctx.lineTo(x,y1)}
+  for(let y=Math.ceil(y0);y<y1;y++){ctx.moveTo(x0,y);ctx.lineTo(x1,y)}
+  ctx.stroke();
+  function box(i){
+    const [a,b]=data.boxes[i], on=a[2]<=height && b[2]>=height;
+    const bad=data.blocked===i, active=i===activeBox;
+    buttons[i].className=bad?'bad':on?'on':'';
+    buttons[i].setAttribute('aria-pressed',active);
+    if(!on && !active)return;
+    const colour=bad?'#ff716b':active?'#ffca78':'#54d7c2';
+    ctx.fillStyle=colour+'24'; ctx.strokeStyle=colour;
+    ctx.lineWidth=(active || bad ? 2.3 : 1)/scale;
+    ctx.beginPath();ctx.rect(a[0],a[1],b[0]-a[0],b[1]-a[1]);
+    if(on)ctx.fill();
+    else ctx.setLineDash([4/scale,3/scale]);
+    ctx.stroke();ctx.setLineDash([]);
+  }
+  data.boxes.forEach((_,i)=>{if(i!==activeBox)box(i)});
+  if(activeBox>=0){
+    box(activeBox);
+    el('selection').textContent=data.labels[activeBox];
+    const [a,b]=data.boxes[activeBox];
+    el('position').textContent=['X','Y','Z'].map((v,j)=>v+'   '+fmt(a[j])+' to '+fmt(b[j])+' m').join('\n');
+  }
+  const lines=data.lines[step];
+  ctx.beginPath();ctx.strokeStyle='#e4eff6';ctx.lineWidth=1.4/scale;ctx.lineCap='round';
+  for(let i=0;i<lines.length;i+=4){
+    ctx.moveTo(lines[i]/1000,lines[i+1]/1000);ctx.lineTo(lines[i+2]/1000,lines[i+3]/1000);
+  }
+  ctx.stroke();
+  if(data.face.length && step===data.selected){
+    ctx.beginPath();ctx.strokeStyle='#ff635c';ctx.lineWidth=5/scale;
+    data.face.forEach(([x,y])=>ctx.lineTo(x,y));ctx.closePath();ctx.stroke();
+  }
+}
+canvas.onpointermove=e=>{
+  const x=(e.offsetX-left)/scale,y=(bottom-e.offsetY)/scale;
+  el('pointer').textContent='X '+fmt(x)+'   Y '+fmt(y)+'   ·   World '+fmt(x+data.origin[0])+', '+fmt(y+data.origin[1]);
+};
+slider.oninput=draw;
+window.addEventListener('resize',draw);
+draw();
+if(activeBox>=0)buttons[activeBox].scrollIntoView({block:'nearest'});
+</script></html>
