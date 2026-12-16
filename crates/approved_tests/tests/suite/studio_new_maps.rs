@@ -1069,7 +1069,8 @@ fn opaque_ja_walls_stay_opaque_finding_13() {
                 110,
                 120,
                 input_alpha,
-            ]],
+            ]]
+            .into(),
             cube: false,
             frames: 1,
             facts: TextureFacts {

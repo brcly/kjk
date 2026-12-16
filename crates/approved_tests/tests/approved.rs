@@ -3795,7 +3795,7 @@ fn tga_mips_made() {
     ] {
         let texture = Texture::parse_tpc(&tpc(&levels)).expect("the TPC parses");
         let ir = TextureIr::from_texture(&texture, None).expect("it decodes");
-        assert_eq!(ir.mips, levels, "a TPC's {} stored levels", levels.len());
+        assert_eq!(*ir.mips, levels, "a TPC's {} stored levels", levels.len());
     }
 }
 
@@ -3928,7 +3928,7 @@ fn oversized_textures_fit() {
         width,
         height,
         encoding,
-        mips,
+        mips: mips.into(),
         cube: false,
         frames: 1,
         facts: TextureFacts::default(),
@@ -3943,7 +3943,14 @@ fn oversized_textures_fit() {
         .collect();
     let one_level = texture(8, 2, Encoding::Rgba8, vec![wide.clone()]);
     assert!(one_level.within(8).is_none(), "it fits as it is");
+    let cached = one_level.clone();
+    assert!(std::sync::Arc::ptr_eq(&cached.mips, &one_level.mips));
     let fitted = one_level.within(4).expect("it is reduced");
+    assert!(!std::sync::Arc::ptr_eq(&cached.mips, &fitted.mips));
+    assert_eq!(
+        cached.mips[0], wide,
+        "the cached source stays at full resolution"
+    );
     assert_eq!((fitted.width, fitted.height), (4, 1));
     let reds: Vec<u8> = fitted.mips[0].iter().step_by(4).copied().collect();
     assert_eq!(
@@ -3963,7 +3970,7 @@ fn oversized_textures_fit() {
         (fitted.width, fitted.height, fitted.encoding),
         (4, 4, Encoding::Bc1)
     );
-    assert_eq!(fitted.mips, chain[1..]);
+    assert_eq!(*fitted.mips, chain[1..]);
     // One level of DXT1 too large: decoded to RGBA8, then halved.
     let fitted = (texture(8, 8, Encoding::Bc1, vec![blocks(8, 8)]))
         .within(4)
@@ -3988,7 +3995,7 @@ fn oversized_textures_fit() {
         let reduced = reduced.expect("it is reduced");
         let layers = reduced.frame_mips.iter().chain(&reduced.faces);
         for layer in layers {
-            assert_eq!(layer, &reduced.mips, "every layer reduced alike");
+            assert_eq!(layer, reduced.mips.as_ref(), "every layer reduced alike");
         }
     }
 }

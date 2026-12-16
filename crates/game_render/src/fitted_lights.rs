@@ -2784,7 +2784,7 @@ pub fn grid_key(loaded: &LoadedScene, game_key: &str, inputs: &LightInputs) -> s
         };
         h.update(&[enc]);
         h.update(&(tex.mips.len() as u64).to_le_bytes());
-        for mip in &tex.mips {
+        for mip in tex.mips.iter() {
             h.update(&(mip.len() as u64).to_le_bytes());
             h.update(mip);
         }

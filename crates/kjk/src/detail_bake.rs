@@ -2983,7 +2983,7 @@ pub fn probes() -> sim::probe::Checks {
         width: 2,
         height: 2,
         encoding: Encoding::Rgba8,
-        mips: vec![rgba.clone()],
+        mips: vec![rgba.clone()].into(),
         cube: false,
         frames: 1,
         facts: TextureFacts {
@@ -2998,7 +2998,7 @@ pub fn probes() -> sim::probe::Checks {
         width: 2,
         height: 2,
         encoding: Encoding::Rgba8,
-        mips: vec![rgba],
+        mips: vec![rgba].into(),
         cube: false,
         frames: 1,
         facts: TextureFacts {

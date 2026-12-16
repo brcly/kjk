@@ -1190,7 +1190,7 @@ fn draw(
             width: width as u32,
             height: height as u32,
             encoding: Encoding::Rgba8,
-            mips: vec![rgba],
+            mips: vec![rgba].into(),
             cube: false,
             frames: 1,
             facts: TextureFacts::default(),

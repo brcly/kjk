@@ -740,7 +740,7 @@ fn rm_without_cavity(ir: &TextureIr) -> bool {
 /// the same low bits.
 fn open_cavity(ir: &mut TextureIr) {
     let encoding = ir.encoding;
-    for level in &mut ir.mips {
+    for level in std::sync::Arc::make_mut(&mut ir.mips) {
         match encoding {
             Encoding::Rgba8 => level
                 .as_chunks_mut::<4>()
@@ -1480,7 +1480,7 @@ pub fn prepare_height_aux(ir: &TextureIr, look: &MaterialLook, per_metre: [f32; 
         width: aw0 as u32,
         height: ah0 as u32,
         encoding: Encoding::Rgba8,
-        mips: out_mips,
+        mips: out_mips.into(),
         cube: false,
         frames: 1,
         facts: ir.facts.clone(),
