@@ -134,6 +134,8 @@ pub struct CellAreaData {
     pub grass_spawned_enhanced: Option<bool>,
     pub scene_fx_spawned: bool,
     pub scene_facts: Option<serde_json::Value>,
+    /// What `KJK_ROOM_SURVEY` asked about the cell's rooms (`room_art::survey`).
+    pub room_survey: Option<serde_json::Value>,
     pub spawn_timing_facts: Option<serde_json::Value>,
     pub uv_scrolling_count: usize,
     pub flipbooks_count: usize,

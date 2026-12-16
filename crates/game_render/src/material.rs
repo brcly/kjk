@@ -284,6 +284,7 @@ pub(crate) const SHADER: Handle<Shader> = crate::shaders::ODYSSEY.handle();
 const PREPASS_SHADER: Handle<Shader> = crate::shaders::ODYSSEY_PREPASS.handle();
 const DANGLY_SHADER: Handle<Shader> = crate::shaders::DANGLY.handle();
 const CLOTH_SHADER: Handle<Shader> = crate::shaders::CLOTH.handle();
+const MOTES_SHADER: Handle<Shader> = crate::shaders::MOTES.handle();
 /// A motion proxy's vertex stage outside the prepass: every vertex off the
 /// screen, so it draws nothing there (`motion_proxy`).
 const NOWHERE_SHADER: Handle<Shader> = crate::shaders::NOWHERE.handle();
@@ -477,6 +478,7 @@ impl Plugin for OdysseyMaterialPlugin {
         crate::shaders::ODYSSEY_PREPASS.load(app);
         crate::shaders::DANGLY.load(app);
         crate::shaders::CLOTH.load(app);
+        crate::shaders::MOTES.load(app);
         crate::shaders::NOWHERE.load(app);
         crate::shaders::NOWHERE_FRAGMENT.load(app);
         let _ = app
@@ -1195,7 +1197,7 @@ impl OdysseyMaterial {
         let maps = self.maps.as_ref()?;
         Some(MapsBound {
             params: maps.params,
-            emissive: maps.emissive.clone(),
+            emissive: maps.emissive.clone().or_else(|| maps.air.clone()),
             height: maps.height.clone(),
             height_aux: maps.height_aux.clone(),
         })
@@ -1589,13 +1591,10 @@ impl OdysseyMaterial {
         self
     }
 
-    /// Attaches a glow map, a height map or a paint coat
-    /// (`material_maps::MaterialMaps`). A material given none of them stays
-    /// as it was.
+    /// Attach the companion maps selected by `AreaMaps::of`. A local
+    /// reflection probe alone also needs the material uniforms.
     pub fn maps(mut self, maps: Option<MaterialMaps>) -> OdysseyMaterial {
-        self.maps = maps
-            .filter(|maps| maps.emissive.is_some() || maps.height.is_some() || maps.coat)
-            .map(Box::new);
+        self.maps = maps.map(Box::new);
         self
     }
 
@@ -2035,6 +2034,10 @@ impl OdysseyMaterial {
             shadowed: flag(SHADOWED),
             maps: self.maps.is_some(),
             emissive_map: !particles && self.maps.as_ref().is_some_and(|m| m.emissive.is_some()),
+            air_grid: !particles && self.maps.as_ref().is_some_and(|m| m.air.is_some()),
+            motes: !particles
+                && self.surface == Surface::Additive
+                && self.maps.as_ref().is_some_and(|m| m.motes),
             height_map: !particles && self.maps.as_ref().is_some_and(|m| m.height.is_some()),
             packed_height: !particles
                 && self
@@ -2154,6 +2157,8 @@ impl OdysseyMaterial {
             mat.maps = Some(Box::new(MaterialMaps {
                 params: MapParams::default(),
                 emissive: spec.emissive_map.then(Handle::default),
+                air: spec.air_grid.then(Handle::default),
+                motes: spec.motes && spec.air_grid,
                 height: (spec.height_map || spec.packed_height).then(Handle::default),
                 height_aux: spec.packed_height.then(Handle::default),
                 coat: spec.paint_coat,
@@ -3629,6 +3634,9 @@ pub(crate) struct WarmupSpec {
     pub maps: bool,
     /// The material has an emissive glow map (`HAS_EMISSIVE_MAP`).
     pub emissive_map: bool,
+    /// The room lightmap carries a scattering grid, optionally lighting motes.
+    pub air_grid: bool,
+    pub motes: bool,
     /// The material has a height map (`HAS_HEIGHT_MAP`).
     pub height_map: bool,
     /// The material has a prepared height aux map (`HAS_PACKED_HEIGHT`).
@@ -3771,6 +3779,9 @@ pub struct OdysseyKey {
     maps: bool,
     /// Glows by its glow map under Enhanced lighting (`HAS_EMISSIVE_MAP`).
     emissive_map: bool,
+    /// Integrate the room lightmap's local scattering grid.
+    air_grid: bool,
+    motes: bool,
     /// Has its height map's relief under Enhanced lighting (`HAS_HEIGHT_MAP`).
     height_map: bool,
     /// Its height map was prepared at load (`HAS_PACKED_HEIGHT`).
@@ -3883,6 +3894,13 @@ impl OdysseyKey {
             has_pbr_rm: enhanced && (!split || material.params.flags & HAS_PBR_RM != 0),
             shadowed: !split || material.params.flags & SHADOWED != 0,
             maps: material.maps.is_some(),
+            air_grid: enhanced
+                && !particles
+                && material.maps.as_ref().is_some_and(|m| m.air.is_some()),
+            motes: enhanced
+                && !particles
+                && surface == Surface::Additive
+                && material.maps.as_ref().is_some_and(|m| m.motes),
             emissive_map: enhanced
                 && !particles
                 && material.maps.as_ref().is_some_and(|m| m.emissive.is_some()),
@@ -4345,6 +4363,10 @@ impl Material for OdysseyMaterial {
             swayed(descriptor, layout)?;
         }
         descriptor.primitive.cull_mode = cull_mode;
+        if key.motes {
+            descriptor.vertex.shader = MOTES_SHADER;
+            descriptor.primitive.cull_mode = None;
+        }
         // Under Enhanced lighting a surface writes the normal it shades with
         // for the reflections, in a view that has the target for it.
         let detail_normal =
@@ -4462,6 +4484,12 @@ impl Material for OdysseyMaterial {
             fragment.shader_defs.push("LOOKDEV".into());
             if key.maps {
                 fragment.shader_defs.push("MATERIAL_MAPS".into());
+            }
+            if key.air_grid {
+                fragment.shader_defs.push("HAS_AIR_GRID".into());
+            }
+            if key.motes {
+                fragment.shader_defs.push("AIR_MOTES".into());
             }
             if key.weather {
                 fragment.shader_defs.push("MATERIAL_WEATHER".into());

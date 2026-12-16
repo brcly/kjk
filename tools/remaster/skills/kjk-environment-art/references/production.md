@@ -1,0 +1,53 @@
+# KJK environment production practice
+
+Use the current checkout for command lines, job fields and the measured review.
+
+## Decide what to carry forward
+
+| Layer | Reuse | Author per location |
+| --- | --- | --- |
+| KJK | Original simulation, additive viewer mesh changes, material companions, validation, comparisons | Which original nodes can safely change and which must keep moving |
+| Design family | Construction method, dimensions, hardware, finish slots, source colors and lamp power | Maintenance, occupation, damage and local lighting balance |
+| Blender assembly | A fitting with a physical pivot, documented bounds and material slots | Placement, mounting surface, access space and variation |
+| Room | TOML format, collection export, bake, pack and review procedure | A surveyed shell, protected volumes, probe, silhouettes, interaction paths and story beat |
+| Exceptional feature | Reuse the technique once a second example needs it | Curved hull profile, a particular animated object, local window choreography |
+
+For a new district, record three landmarks from stock KOTOR first. Group spaces by who built and maintains them. Build a representative bay in two settings before detailing the whole route. Inspect both sides of every transition and check what the next area looks like through the doorway. If a second placement needs a source fork, identify the missing pivot, size parameter or attachment first. Keep a small set of deliberate variants. Avoid a decoration pass that randomly populates free floor space.
+
+### Lessons from the berth
+
+1. **Start with the wall.** Pick up the original cross section, major paint masses, band heights and seams. Form deep liners and returns before adding equipment. Match ribs through the ceiling, deck, door and sill. Bending a backing panel is credible. Keep drawers, latches, covers and their travel rigid. Remove the old face behind a replacement and inspect the joint at a shallow angle.
+2. **Build from a mounting point.** Use editable Blender collections for close work. Give objects thickness, a readable bevel, an intentional UV scale and a back that meets something. One connected hose run can explain a space better than ten isolated details. Leave broad surfaces quiet. The repeated red ribs, paired lamps and radiused hatch carry this ship even when the props disappear.
+3. **Separate finishes by response.** Give enamel a broad return, worn alloy a tighter one and bedding soft folds and compression. Use one physical wear mask across color, roughness and normals. Inspect the same material under different lamps. High contrast outlines, uniformly brilliant edges and identical dirt across dissimilar parts made early passes feel toy-like.
+4. **Design the exposure for a moving player.** Establish fill, shadow and readable faces first. Add justified task light and test contacts under furniture. Then tune roughness, the local probe and screen-space reflections. Put haze and motivated transient light last. Disable each effect in a disposable view when diagnosing. Protect silhouettes against bright panels and dark thresholds.
+5. **Place evidence after circulation works.** Two issued stations can differ through repairs and possessions. The linked headset and kit bag establish ownership, the interrupted Pazaak hand establishes an activity. Verify card faces and game state against KOTOR. Leave inferred crew history as inference. Give the next space its own event. Never duplicate these clues as a generic scatter set.
+
+Carry the care into other cultures. A maintained Republic hatch shows redundant seals and reachable service points. A wealthy residence might hide services behind quiet fitted panels. A worn utility junction earns rust around drains, patchwork repairs at leaks and clean paths where people pass. Derive each palette and trim profile from its own original views.
+
+## Technical choices
+
+- Inspect the module with `KJK_ROOM_SURVEY` before authoring. Keep extracted data and footage local. Plan only confirmed stationary surfaces. Validate the cut and a failed count. The bounds are a fit check, not a pathfinding test.
+- Store a family palette and emitter power separately from local placement. Use one Blender collection per fitting with an attachment pivot. Export positions, normals and UVs in metres, Z up. Rotate a reusable collection around its pivot before translating. Preserve artist edits and split normals. Check an actual second placement.
+- Group the shell, trims and furniture for contact light. Align wear between color, normals and roughness. Bake occlusion, direct lamp visibility and diffuse bounce again when geometry, color or emitters change. Place the reflection probe inside the occupied volume. Check its enclosure. Compare moving highlights against the broad static reflection. Limit local haze and transients to plausible sources and confirm timing in game.
+- Reuse the shared static path first. Specialist jobs currently handle keyed rigs, shaped probes, cabin deck sampling and narrative effects. Keep special cases isolated. Document a family-wide constraint only when it generalizes.
+- Use a disposable multi-room pack with separate resource prefixes. Check that a bad section leaves its neighbour intact. Keep off and on references under the same render settings. Avoid multiplying high-detail resident geometry before measuring the cost.
+
+### Budget check
+
+Use `tools/remaster/OPTIMIZATION.md` after baking. Keep the full source pack. Compress material sets and reduce lightmapped static surfaces in a separate output tree. Inspect the pillow, leather, bevels, contact shadows, reflection edges and controls at gameplay distance and at a grazing angle. Check the whole colour, normal and roughness set together, including TXI sidecars. Lower the geometric error or omit reduction if a seam opens. Compare independent process and GPU memory readings over repeated matched runs. Keep warm-up separate from walking performance. Only claim performance for measured hardware and scenes.
+
+For dense rooms, follow `tools/remaster/STREAMING.md`. Protect the silhouette, attachment seams and baked lighting at both distances. Keep the complete optimized pack for measurement. Check cold entry, a slow approach, a quick reversal, a distant room, a cut back and the live switch in playable third person. Verify `room_detail` in both module and play dumps. Compare memory inside and outside the room and record the cost of keeping both mesh levels nearby. Share identical pixels while preserving local light and material bindings.
+
+### Handoff for each new area
+
+Copy these fields into the area's working notes. Keep source data, images, runs and machine paths local. Add durable design decisions and exceptions to project docs.
+
+| Record | Required detail |
+| --- | --- |
+| Identity | Module and rooms, three original landmarks, owner, means, recent event and what is inferred |
+| Constraints | Entry, exit, protected geometry, animations, actor paths and camera positions |
+| Reuse | Family, palette, shared parts, dimensions, pivots, variants and reason for bespoke work |
+| Build | Source revision, Blender collections, job, cut expectations, probe and local outputs |
+| Evidence | Matched stills, walking comparison, interactions, route, negative test and remaining gaps |
+| Budget | Geometry, resources, frame time, memory and load versus original, with hardware and conditions |
+| Decision | Keep, revise or investigate, with the next smallest change and how to verify it |

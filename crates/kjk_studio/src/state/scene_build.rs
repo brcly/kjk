@@ -229,6 +229,8 @@ pub(super) fn proving_ground_scene(
         name: module.to_string(),
         game: Some(game),
         models,
+        original_art: BTreeMap::new(),
+        window_light: None,
         textures: course_textures.into_iter().collect(),
         images: Default::default(),
         missing: Vec::new(),

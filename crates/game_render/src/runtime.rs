@@ -274,6 +274,11 @@ pub fn run(options: RunOptions) -> AppExit {
             None
         }
         Scene::Loaded(scene) => {
+            // Standalone viewers skip SettingsPlugin. Honor the run's lighting
+            // override before RollOffPlugin initializes the camera defaults.
+            if let Some(mode) = kjk_game::rolloff::forced() {
+                app.insert_resource(kjk_game::rolloff::LightingMode::named(mode));
+            }
             set_primary_scene_world(app.world_mut(), scene);
             None
         }
@@ -291,6 +296,10 @@ pub fn run(options: RunOptions) -> AppExit {
     let mut wgpu_settings = bevy::render::settings::WgpuSettings::default();
     if kjk_game::render_options::asked() == Some(false) {
         wgpu_settings.disabled_features = Some(kjk_game::render_options::RAY_FEATURES);
+    }
+    if std::env::var_os("KJK_ROOM_ART").is_some() {
+        // Fine meshes come and go in small batches during a walk.
+        wgpu_settings.memory_hints = bevy::render::settings::MemoryHints::MemoryUsage;
     }
     wgpu_settings
         .instance_memory_budget_thresholds

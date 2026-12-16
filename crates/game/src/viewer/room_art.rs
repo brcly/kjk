@@ -1,0 +1,481 @@
+//! Opt-in development preview of an authored room section. Work on the
+//! viewer's model only. Collision and gameplay use the untouched resources.
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use asset_odyssey::model::{MeshIr, ModelIr, NodeIr, invert_rigid, matrix};
+use serde::Deserialize;
+use vfs::resolver::Resolver;
+
+/// Optional local planning data. Bounds use the same model frame as the
+/// cut test below. No mesh or texture payload goes into the report.
+pub fn survey(scene: &super::LoadedScene, selection: &str) -> serde_json::Value {
+    let rooms = scene
+        .rooms
+        .iter()
+        .filter_map(|room| {
+            if selection != "*" && !selection.eq_ignore_ascii_case(&room.name) {
+                return None;
+            }
+            let index = room.model?;
+            let placed = scene
+                .original_art
+                .get(&index)
+                .or_else(|| scene.models.get(index))?;
+            let model = &placed.ir;
+            // An animatable node can still be stationary. Check actual
+            // bindings, including a parent's motion and script-driven clips.
+            let mut keyed = BTreeSet::new();
+            for fx in scene.own_fx.iter().filter(|f| f.model == index) {
+                for clip in fx.plays.clips() {
+                    for (i, track) in clip.bind(model).into_iter().enumerate() {
+                        let Some(t) = track else { continue };
+                        // Some room loops key the root at rest. Translation
+                        // keys are offsets and q and -q describe the same turn.
+                        let keys = &clip.tracks[t];
+                        let rest = model.nodes[i].rotation;
+                        let moved = keys
+                            .positions
+                            .iter()
+                            .any(|(_, p)| p.iter().any(|x| x.abs() > 1e-5));
+                        let turned = keys.orientations.iter().any(|(_, q)| {
+                            [1.0, -1.0]
+                                .iter()
+                                .all(|sign| (0..4).any(|j| (q[j] - sign * rest[j]).abs() > 1e-5))
+                        });
+                        if moved || turned {
+                            keyed.insert(i);
+                        }
+                    }
+                }
+            }
+            let meshes = model
+                .meshes
+                .iter()
+                .filter(|mesh| !mesh.indices.is_empty())
+                .map(|mesh| survey_mesh(model, mesh, &keyed))
+                .collect::<Vec<_>>();
+            Some(
+                serde_json::json!({"room": room.name, "position": placed.offset, "meshes": meshes}),
+            )
+        })
+        .collect::<Vec<_>>();
+    serde_json::json!({"module": scene.name, "rooms": rooms})
+}
+
+fn survey_mesh(model: &ModelIr, mesh: &MeshIr, keyed: &BTreeSet<usize>) -> serde_json::Value {
+    let node = &model.nodes[mesh.node];
+    let moving = std::iter::successors(Some(mesh.node), |&i| model.nodes[i].parent)
+        .take(model.nodes.len())
+        .any(|i| keyed.contains(&i));
+    let mut low = [f32::INFINITY; 3];
+    let mut high = [f32::NEG_INFINITY; 3];
+    for &i in &mesh.indices {
+        let [x, y, z] = mesh.positions[i as usize];
+        for axis in 0..3 {
+            let [a, b, c, d] = node.world[axis];
+            let v = a * x + b * y + c * z + d;
+            low[axis] = low[axis].min(v);
+            high[axis] = high[axis].max(v);
+        }
+    }
+    serde_json::json!({
+        "node": node.name, "texture": mesh.texture, "low": low, "high": high,
+        "triangles": mesh.indices.len() / 3,
+        "static_candidate": !moving && !mesh.skinned && mesh.dangly.is_none(),
+    })
+}
+
+/// Keep single-section previews working alongside module-scoped packs.
+pub(super) fn manifest(root: &Path, module: &str, model: &str) -> Option<PathBuf> {
+    if !root.is_dir() {
+        return (root.file_stem()? == model).then(|| root.to_owned());
+    }
+    let safe = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    if !safe(module) || !safe(model) {
+        return None;
+    }
+    let file = root.join(module).join(format!("{model}.json"));
+    file.is_file().then_some(file)
+}
+
+pub(super) fn unique_prop<'a>(
+    rooms: &'a [([f32; 3], Vec<Furniture>)],
+    template: &str,
+    position: [f32; 3],
+) -> Option<&'a Furniture> {
+    let mut matches = rooms.iter().flat_map(|(origin, props)| {
+        let local = std::array::from_fn(|i| position[i] - origin[i]);
+        props.iter().filter(move |p| p.matches(template, local))
+    });
+    let only = matches.next()?;
+    if matches.next().is_some() {
+        bevy::log::warn!("Ambiguous room art for {template} at {position:?}, keeping original");
+        return None;
+    }
+    Some(only)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Section {
+    version: u32,
+    module: String,
+    room: String,
+    // Room-local bounds. A shared mesh may also cover unrelated walls.
+    low: [f32; 3],
+    high: [f32; 3],
+    // Expected number of triangles wholly inside the section per node.
+    cuts: BTreeMap<String, usize>,
+    surfaces: Vec<Surface>,
+    #[serde(default)]
+    window_light: Option<WindowLight>,
+    #[serde(default)]
+    furniture: Vec<Furniture>,
+}
+
+/// The middle of three paired ports along Y, in module coordinates.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WindowLight {
+    pub model: String,
+    pub nodes: [String; 3],
+    pub center: [f32; 3],
+    pub pitch: f32,
+}
+
+/// Each replacement stays attached to an existing prop. Resolve by
+/// template and room-local anchor, never by the order of the game's objects.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Furniture {
+    template: String,
+    anchors: Vec<[f32; 3]>,
+    #[serde(default)]
+    surfaces: Vec<Surface>,
+    rig: Option<Rig>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Rig {
+    model: String,
+    parts: BTreeMap<String, RigidPart>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RigidPart {
+    triangles: usize,
+    surfaces: Vec<Surface>,
+}
+
+impl Furniture {
+    pub(super) fn matches(&self, template: &str, position: [f32; 3]) -> bool {
+        self.template.eq_ignore_ascii_case(template)
+            && self.anchors.iter().any(|anchor| {
+                anchor
+                    .iter()
+                    .zip(position)
+                    .all(|(a, b)| (a - b).abs() < 0.025)
+            })
+    }
+
+    fn surfaces(&self) -> impl Iterator<Item = &Surface> {
+        self.surfaces.iter().chain(
+            self.rig
+                .iter()
+                .flat_map(|rig| rig.parts.values().flat_map(|part| &part.surfaces)),
+        )
+    }
+
+    pub(super) fn replace(&self, model: &mut ModelIr, allow_static: bool) -> bool {
+        if let Some(rig) = &self.rig {
+            if !rig.apply(model) {
+                bevy::log::warn!("Skipping incompatible room art for {}", self.template);
+                return false;
+            }
+            bevy::log::info!("Attached room art to {} on {}", self.template, model.name);
+        } else if allow_static {
+            let node = static_node(model);
+            model.meshes = self
+                .surfaces
+                .iter()
+                .cloned()
+                .map(|s| s.mesh(node))
+                .collect();
+        } else {
+            return false;
+        }
+        true
+    }
+}
+
+impl Rig {
+    fn apply(&self, model: &mut ModelIr) -> bool {
+        if !self.model.eq_ignore_ascii_case(&model.name) {
+            return false;
+        }
+        // Validate every binding before editing the placed copy. Retain
+        // unrelated meshes (including the door's transition plane).
+        let mut bindings = BTreeMap::new();
+        for (name, part) in &self.parts {
+            let Some(node) = model.node_index(name) else {
+                return false;
+            };
+            let mut count = 0;
+            for mesh in model.meshes.iter().filter(|m| m.node == node) {
+                if mesh.skinned || mesh.dangly.is_some() || mesh.referenced {
+                    return false;
+                }
+                count += mesh.indices.len() / 3;
+            }
+            if count != part.triangles || bindings.insert(node, part).is_some() {
+                return false;
+            }
+        }
+        model.meshes.retain(|m| !bindings.contains_key(&m.node));
+        for (node, part) in bindings {
+            // Blender exports a closed assembly in model space. Undo the
+            // entire rest hierarchy once so parent and child clips both work.
+            let inverse = invert_rigid(&model.nodes[node].world);
+            let local = |[x, y, z]: [f32; 3], w: f32| {
+                std::array::from_fn(|i| {
+                    let [a, b, c, d] = inverse[i];
+                    a * x + b * y + c * z + d * w
+                })
+            };
+            for surface in &part.surfaces {
+                let mut mesh = surface.clone().mesh(node);
+                for p in &mut mesh.positions {
+                    *p = local(*p, 1.0);
+                }
+                for n in &mut mesh.normals {
+                    *n = local(*n, 0.0);
+                }
+                model.meshes.push(mesh);
+            }
+        }
+        true
+    }
+}
+
+/// Model and mesh indices are local to one loaded scene.
+#[derive(Default)]
+pub struct Assets {
+    pub detail: BTreeMap<usize, BTreeMap<usize, Detail>>,
+    pub textures: BTreeSet<String>,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Detail {
+    pub key: String,
+    pub low: [f32; 3],
+    pub high: [f32; 3],
+    pub triangles: usize,
+    #[serde(skip)]
+    pub file: PathBuf,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Surface {
+    #[serde(default)]
+    detail: Option<Detail>,
+    texture: String,
+    lightmap: Option<String>,
+    #[serde(default)]
+    glow: [f32; 3],
+    positions: Vec<[f32; 3]>,
+    normals: Vec<[f32; 3]>,
+    uv: Vec<[f32; 2]>,
+    #[serde(default)]
+    uv2: Vec<[f32; 2]>,
+    indices: Vec<u32>,
+}
+
+impl Surface {
+    fn valid(&self) -> bool {
+        let count = self.positions.len();
+        count > 0
+            && self.normals.len() == count
+            && self.uv.len() == count
+            && self.uv2.len() == if self.lightmap.is_some() { count } else { 0 }
+            && !self.indices.is_empty()
+            && self.indices.len().is_multiple_of(3)
+            && self.indices.iter().all(|&i| (i as usize) < count)
+            && self.positions.iter().flatten().all(|x| x.abs() < 10_000.0)
+            && self
+                .normals
+                .iter()
+                .all(|n| (0.98..1.02).contains(&n.iter().map(|x| x * x).sum::<f32>()))
+            && self
+                .uv
+                .iter()
+                .chain(&self.uv2)
+                .flatten()
+                .all(|x| x.is_finite())
+            && self.glow.iter().all(|v| (0.0..=16.0).contains(v))
+    }
+
+    fn mesh(self, node: usize) -> MeshIr {
+        MeshIr {
+            node,
+            positions: self.positions,
+            normals: self.normals,
+            uv1: self.uv,
+            uv2: self.uv2,
+            indices: self.indices,
+            texture: Some(self.texture),
+            lightmap: self.lightmap,
+            transparency_hint: 0,
+            skinned: false,
+            shadow: self.glow == [0.0; 3],
+            self_illum: self.glow,
+            alpha: 1.0,
+            ambient: [1.0; 3],
+            diffuse: [1.0; 3],
+            uv_scroll: None,
+            skin: None,
+            dangly: None,
+            referenced: false,
+        }
+    }
+}
+
+pub(super) fn apply(
+    path: &Path,
+    module: &str,
+    resolver: &Resolver,
+    model: &mut ModelIr,
+    window_available: bool,
+    (assets, index): (&mut Assets, usize),
+) -> Result<(Vec<Furniture>, Option<WindowLight>), String> {
+    let data = std::fs::read(path).map_err(|e| e.to_string())?;
+    let section: Section = serde_json::from_slice(&data).map_err(|e| e.to_string())?;
+    // Release the authoring JSON before resolving the material library.
+    drop(data);
+    if !window_available && section.window_light.is_some() {
+        return Err("only one exterior window rig is supported per module".into());
+    }
+    if section.version != 1
+        || section.module != module
+        || section.room != model.name
+        || section.surfaces.is_empty()
+        || section.cuts.is_empty()
+        || section.window_light.as_ref().is_some_and(|w| {
+            !(1.0..=30.0).contains(&w.pitch) || !w.center.iter().all(|v| v.abs() < 10_000.0)
+        })
+        || !(0..3).all(|i| section.low[i] < section.high[i])
+    {
+        return Err("incompatible room art manifest".into());
+    }
+    let mut pending = section.cuts;
+    let mut edits = Vec::new();
+    for (index, mesh) in model.meshes.iter().enumerate() {
+        let node = &model.nodes[mesh.node];
+        let Some(expected) = pending.remove(&node.name) else {
+            continue;
+        };
+        let inside = |&i: &u32| {
+            let [x, y, z] = mesh.positions[i as usize];
+            (0..3).all(|axis| {
+                let [a, b, c, d] = node.world[axis];
+                (section.low[axis]..=section.high[axis]).contains(&(a * x + b * y + c * z + d))
+            })
+        };
+        let mut kept = Vec::new();
+        for face in mesh.indices.as_chunks::<3>().0 {
+            if !face.iter().all(inside) {
+                kept.extend_from_slice(face);
+            }
+        }
+        let removed = (mesh.indices.len() - kept.len()) / 3;
+        if removed != expected || removed == 0 || mesh.skinned || mesh.dangly.is_some() {
+            return Err(format!(
+                "{} does not match the section layout ({removed} triangles)",
+                node.name
+            ));
+        }
+        edits.push((index, kept));
+    }
+    if !pending.is_empty() {
+        return Err(format!("missing room nodes {pending:?}"));
+    }
+    let mut checked = BTreeSet::new();
+    for prop in &section.furniture {
+        if prop.surfaces.is_empty() != prop.rig.is_some()
+            || prop.rig.as_ref().is_some_and(|rig| {
+                rig.parts.is_empty()
+                    || rig
+                        .parts
+                        .values()
+                        .any(|p| p.triangles == 0 || p.surfaces.is_empty())
+            })
+            || prop.anchors.is_empty()
+            || prop.surfaces().any(|s| s.lightmap.is_some())
+        {
+            return Err(format!("invalid furniture for {}", prop.template));
+        }
+    }
+    let props = section.furniture.iter().flat_map(Furniture::surfaces);
+    for part in section.surfaces.iter().chain(props) {
+        if !part.valid() {
+            return Err(format!("invalid surface {}", part.texture));
+        }
+        for name in std::iter::once(&part.texture).chain(&part.lightmap) {
+            if checked.insert(name) && super::texture(resolver, name).is_none() {
+                return Err(format!("missing room texture {name}"));
+            }
+        }
+    }
+
+    // Commit only after every cut and replacement has been validated.
+    assets.textures.extend(checked.into_iter().cloned());
+    for (i, kept) in edits {
+        model.meshes[i].indices = kept;
+    }
+    model.meshes.retain(|m| !m.indices.is_empty());
+    let node = static_node(model);
+    for mut surface in section.surfaces {
+        if let Some(mut detail) = surface.detail.take()
+            && surface.lightmap.is_some()
+            && surface.glow == [0.0; 3]
+            && detail.key.len() == 64
+            && detail.key.bytes().all(|c| c.is_ascii_hexdigit())
+            && (1..=100_000).contains(&detail.triangles)
+            && (0..3).all(|i| {
+                detail.low[i] <= detail.high[i]
+                    && detail.low[i].abs() < 10000.0
+                    && detail.high[i].abs() < 10000.0
+            })
+        {
+            detail.file = path
+                .with_file_name("detail")
+                .join(format!("{}.bin", detail.key));
+            assets
+                .detail
+                .entry(index)
+                .or_default()
+                .insert(model.meshes.len(), detail);
+        }
+        model.meshes.push(surface.mesh(node));
+    }
+    bevy::log::info!("Loaded room art for {module}/{}", model.name);
+    Ok((section.furniture, section.window_light))
+}
+
+fn static_node(model: &mut ModelIr) -> usize {
+    let node = model.nodes.len();
+    let rotation = [0.0, 0.0, 0.0, 1.0];
+    model.nodes.push(NodeIr {
+        name: "room_art".into(),
+        parent: None,
+        translation: [0.0; 3],
+        rotation,
+        world: matrix([0.0; 3], rotation),
+        animated: false,
+    });
+    node
+}

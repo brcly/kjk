@@ -253,9 +253,10 @@ fn canonical_surface(surface: Surface) -> Surface {
 
 /// How many flags an `odyssey` pair line has between its surface and its
 /// shape. Each flag is written as 0 or 1. Lines written by older builds,
-/// with 21 or 28 flags, are still read, with the flags they lack off.
-const OLDER_ODYSSEY_FLAGS: [usize; 2] = [21, 28];
-const ODYSSEY_FLAGS: usize = 30;
+/// with 21, 28 or 30 flags, are still read, with the flags they lack off.
+/// The last two flags are for a room's scattering grid and its motes.
+const OLDER_ODYSSEY_FLAGS: [usize; 3] = [21, 28, 30];
+const ODYSSEY_FLAGS: usize = 32;
 
 /// A `WarmupSpec`'s flags, in the order an `odyssey` pair line writes them.
 fn odyssey_flags(spec: WarmupSpec) -> [bool; ODYSSEY_FLAGS] {
@@ -290,6 +291,8 @@ fn odyssey_flags(spec: WarmupSpec) -> [bool; ODYSSEY_FLAGS] {
         spec.paint_coat,
         spec.room,
         spec.unlit,
+        spec.air_grid,
+        spec.motes,
     ]
 }
 
@@ -326,6 +329,8 @@ fn odyssey_spec(surface: Surface, flags: [bool; ODYSSEY_FLAGS]) -> WarmupSpec {
         paint_coat,
         room,
         unlit,
+        air_grid,
+        motes,
     ] = flags;
     WarmupSpec {
         surface,
@@ -354,6 +359,8 @@ fn odyssey_spec(surface: Surface, flags: [bool; ODYSSEY_FLAGS]) -> WarmupSpec {
         height_map,
         packed_height,
         paint_coat,
+        air_grid,
+        motes,
         weather,
         wet,
         slot_tint,

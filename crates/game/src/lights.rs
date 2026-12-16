@@ -169,6 +169,10 @@ pub struct LightList {
     /// for each light in `lights`, with `w = max3(rgb) * multiplier` so fragment
     /// loops over 32 combat lights execute zero `pow()` calls per pixel.
     pub linear_colors: [Vec4; MAX_LIGHTS],
+    /// Middle port in module space, with bay spacing in w.
+    pub port_center: Vec4,
+    /// Port intensities along the hull and a distant afterglow.
+    pub port_energy: Vec4,
 }
 
 impl Default for LightList {
@@ -189,6 +193,8 @@ impl Default for LightList {
             world_origin: Vec4::ZERO,
             world_phase_xz: Vec4::ZERO,
             linear_colors: [Vec4::ZERO; MAX_LIGHTS],
+            port_center: Vec4::ZERO,
+            port_energy: Vec4::ZERO,
         }
     }
 }

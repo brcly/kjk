@@ -537,6 +537,8 @@ pub(crate) fn build_character_scene(
             name: "character_neutral".into(),
             game: Some(char_state.game),
             models: stage_models,
+            original_art: Default::default(),
+            window_light: None,
             textures: stage_textures,
             images: Default::default(),
             missing: Vec::new(),

@@ -374,6 +374,9 @@ pub fn compose(
     let mut textures = body.textures.clone();
     textures.extend(dressed.textures.clone());
     let mut models = Vec::new();
+    let mut original_art = BTreeMap::new();
+    let mut window_light = None;
+    let mut images = crate::scene::SharedImages::default();
     let (mut missing, mut missing_models, mut missing_body_textures) =
         (body.missing.clone(), Vec::new(), Vec::new());
     let (mut creature_refusals, mut missing_clips) = (Vec::new(), Vec::new());
@@ -412,8 +415,11 @@ pub fn compose(
     if let Some(module) = module {
         name = format!("{name} in {}", module.name);
         models = module.models;
+        original_art = module.original_art;
+        window_light = module.window_light;
         textures.extend(module.textures);
         module_provenance = module.images.clone_provenance();
+        images = module.images;
         ambient = module.ambient;
         fog = module.fog;
         cameras = module.cameras;
@@ -493,15 +499,14 @@ pub fn compose(
             ..Placed::at(ir.clone(), [0.0; 3])
         });
     }
-    let images = crate::scene::SharedImages::default();
-    if !module_provenance.is_empty() {
-        images.adopt_provenance(module_provenance);
-    }
+    images.replace_provenance(module_provenance);
     let scene = LoadedScene {
         loose: None,
         name,
         game,
         models,
+        original_art,
+        window_light,
         textures,
         images,
         missing,

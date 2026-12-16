@@ -423,6 +423,10 @@ pub struct SceneEntity;
 #[derive(Component)]
 pub struct SceneRoot;
 
+pub mod room_detail;
+pub mod room_switch;
+pub mod window_light;
+
 /// Where the lights the materials read are picked for the camera.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LightsPicked;
@@ -1042,6 +1046,8 @@ pub struct ForceLights(pub Vec<GpuLight>);
 /// empty one, since another module may ship a texture of the same name.
 #[derive(Default)]
 pub struct SharedImages {
+    pub room_art: crate::viewer::room_art::Assets,
+    room_aliases: BTreeMap<String, String>,
     /// Each image by its texture's name, its variant (`0` for the stock
     /// texture, `1` for the cut-out one with rescaled mips) and its frame
     /// (`0` for the texture itself, `n` for flip-book frame `n - 1`).
@@ -1160,6 +1166,7 @@ impl SharedImages {
         texture: &TextureIr,
         images: &mut Assets<Image>,
     ) -> Handle<Image> {
+        let name = self.room_aliases.get(name).map_or(name, String::as_str);
         self.image_variant(name, 0, || Cow::Borrowed(texture), images)
     }
 
@@ -1262,6 +1269,14 @@ impl SharedImages {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .extend(map);
+    }
+
+    /// Puts `map` in place of the provenance recorded so far.
+    pub fn replace_provenance(&self, map: BTreeMap<String, crate::vram_pool::TextureProvenance>) {
+        *self
+            .provenance
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = map;
     }
 
     /// Pre-seeds an already-uploaded image `id` for `(name, variant, frame)`
