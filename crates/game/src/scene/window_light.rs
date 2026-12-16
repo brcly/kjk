@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use bevy::render::storage::ShaderBuffer;
 use console::{AnimationTime, DumpFacts};
 
+use super::room_switch::{Layer, Preview};
 use super::{PrimaryScene, SceneModel, animation_seconds};
 use crate::lights::AreaLights;
 
@@ -12,7 +13,7 @@ pub struct Binding {
 }
 
 pub fn update(
-    shown: PrimaryScene,
+    (shown, preview): (PrimaryScene, Option<Res<Preview>>),
     (models, transforms): (Query<&SceneModel>, Query<&GlobalTransform>),
     mut binding: Local<Binding>,
     (time, held): (Res<Time>, Res<AnimationTime>),
@@ -20,6 +21,7 @@ pub fn update(
     mut buffers: ResMut<Assets<ShaderBuffer>>,
     mut facts: ResMut<DumpFacts>,
 ) {
+    facts.0.remove("window_light");
     let Some(mut area) = area else { return };
     let mut center = Vec4::ZERO;
     let mut energy = Vec4::ZERO;
@@ -27,7 +29,11 @@ pub fn update(
         if shown.is_changed() {
             binding.nodes = None;
         }
-        if let Some(bank) = &scene.window_light {
+        // Keep the exterior animation in phase while the original layer
+        // is visible, but clear its projected light in this same frame.
+        if preview.is_none_or(|p| p.shown == Layer::Remastered)
+            && let Some(bank) = &scene.window_light
+        {
             if binding.nodes.is_none() {
                 binding.nodes = models.iter().find_map(|model| {
                     let ir = &scene.models.get(model.index)?.ir;

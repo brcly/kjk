@@ -9,8 +9,8 @@ pub enum Layer {
 }
 
 #[derive(Resource)]
-struct Preview {
-    shown: Layer,
+pub struct Preview {
+    pub(super) shown: Layer,
     // Absolute switch times on the console's film clock, in seconds.
     cues: Vec<f64>,
     previous: usize,
@@ -42,7 +42,9 @@ pub fn install(app: &mut App) {
     })
     .add_systems(
         PostUpdate,
-        switch.before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
+        switch
+            .before(super::window_light::update)
+            .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
     );
 }
 
@@ -52,8 +54,10 @@ fn switch(
     timeline: Option<Res<console::Timeline>>,
     mut cut: Option<ResMut<crate::temporal::TemporalCut>>,
     mut draws: Query<(Ref<Layer>, &mut Visibility)>,
+    mut facts: ResMut<console::DumpFacts>,
 ) {
     if draws.is_empty() {
+        facts.0.remove("room_switch");
         return;
     }
     let time = timeline.and_then(|clock| clock.0);
@@ -95,5 +99,25 @@ fn switch(
                 Visibility::Hidden
             };
         }
+    }
+    if facts.wanted() {
+        let mut original = 0;
+        let mut remastered = 0;
+        for (layer, visibility) in &draws {
+            if *visibility != Visibility::Hidden {
+                match *layer {
+                    Layer::Original => original += 1,
+                    Layer::Remastered => remastered += 1,
+                }
+            }
+        }
+        facts.0.insert(
+            "room_switch".into(),
+            serde_json::json!({
+                "enabled": preview.shown == Layer::Remastered,
+                "original": original,
+                "remastered": remastered,
+            }),
+        );
     }
 }

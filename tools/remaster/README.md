@@ -49,6 +49,17 @@ KJK_ROOM_ART_LIVE=1 KJK_AA=taa KJK_SSR=full KJK_PBR=1 \
 
 For a repeatable recording, also set `KJK_ROOM_ART_CUES=0,2,4,5` and use the console's `film` command. Each cue switches the room at an increasing time in seconds on the film clock. This example starts with the original, enables the remaster after two seconds, returns to the original at four and enables the remaster again at five. Check the recorded frames for the exact label boundaries.
 
+The film clock can continue after capture. Use `path off` to stop it when no rain ramp is active. The projected cabin light follows the visible layer. Both layers still use the scene's fitted lighting and probes. Compare two independent launches for the full original versus remaster review.
+
+To check switching in gameplay, choose a stationary save in an isolated profile with a stable camera and no dialogue. Use the [ship bundle](SHIP.md). The test makes two launches and writes captures to their reported run folders.
+
+```sh
+python3 -B tools/remaster/live.py --binary target/release/kjk \
+    --bundle target/ship/preview --save "$idle_save" --out target/ship/switch-test
+```
+
+The first launch switches rapidly and holds each layer for 41 samples. The control stays remastered. The test checks player position, camera position, exclusive layer visibility, window light binding and simulation hashes at common ticks. It requires at least one common tick. A switch triggered on the film clock follows the F10 visibility path but does not test keyboard input. Draw counts are layer membership before camera culling.
+
 ## Optional Blender study
 
 The spare berth can take a Blender blanket and pillow. The occupied berth stays aligned with the opening animation. Blender runs offline. The game uses the same section manifest, texture set and static light bake as the rest of the room.
