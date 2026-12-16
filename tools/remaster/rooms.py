@@ -10,6 +10,7 @@ from pathlib import Path
 import clearance
 import kit
 import numpy as np
+import sections
 
 
 def key(value):
@@ -99,7 +100,15 @@ def build(args, dest):
         areas[f'pose {i + 1} ({path})'] = [
             feet + [-0.28, -0.28, 0.08], feet + [0.28, 0.28, 1.90]
         ]
-    clearance.check(scene, areas)
+    plot = getattr(args, 'plot', None)
+    try:
+        clearance.check(scene, areas)
+    except clearance.Obstruction as error:
+        if plot:
+            sections.write(plot, scene, config, areas, error)
+        raise
+    if plot:
+        sections.write(plot, scene, config, areas, None)
     materials = {slot: palette[slot] for slot in scene.groups}
     manifest = dict(version=1, module=key(config['module']), room=key(config['room']),
                     low=low.tolist(), high=high.tolist(), cuts=cuts)
@@ -214,6 +223,8 @@ def main():
     b.set_defaults(action=build)
     check = commands.add_parser('check', help='Verify placements and clearances without baking')
     check.add_argument('job', type=Path)
+    check.add_argument('--map', dest='plot', type=Path,
+                       help='Write a new local HTML plan including the first obstruction, if any.')
     check.add_argument('--pose', action='append', type=Path, default=[],
                        help='Protect a player position from a gameplay dump. Repeat for more samples.')
     check.set_defaults(action=build)
