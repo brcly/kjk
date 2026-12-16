@@ -80,7 +80,7 @@ def diffuser(parent, center=(0, 0, 0), size=1):
     part.box('Spindle', 'iron', 0, 0, -.159, .065, .065, .025, .011)
 
 
-def build(path):
+def library(path, assemblies):
     if path.exists() or path.suffix != '.blend':
         raise ValueError('Supply a new .blend path to protect existing edits')
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -91,7 +91,7 @@ def build(path):
             material.diffuse_color = (*[(v/255)**2.2 for v in rgb], 1.)
             material.roughness = roughness
             material.metallic = metallic
-    for name, generate in [('ServicePort', service_port), ('AirReturn', diffuser)]:
+    for name, generate in assemblies:
         scene = bpy.data.scenes.new(name)
         scene.unit_settings.system = 'METRIC'
         collection = bpy.data.collections.new(name)
@@ -100,6 +100,10 @@ def build(path):
         generate(collection)
         bpy.context.view_layer.update()
     bpy.ops.wm.save_as_mainfile(filepath=str(path), compress=True)
+
+
+def build(path):
+    library(path, [('ServicePort', service_port), ('AirReturn', diffuser)])
 
 
 if __name__ == '__main__':
