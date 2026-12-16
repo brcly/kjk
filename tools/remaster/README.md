@@ -1,6 +1,6 @@
 # Endar Spire crew quarters
 
-For the surrounding corridors, stations, ramps and command bridge, see [the Endar Spire build](SHIP.md).
+For a complete cabin, command module and escape deck build from local surveys, see [the Endar Spire guide](SHIP.md). It includes an isolated texture bundle, a shared review camera list and an offline comparison gallery.
 
 For the next environment, start with the [production workflow](PRODUCTION.md), [gameplay findings](REVIEW.md) and [KJK environment art skill](skills/kjk-environment-art/SKILL.md). The cabin is the specialist reference build. Shared static collections use `rooms.py`, `blender_republic.py` and `styles/republic.toml`. To install the skill elsewhere, copy its directory with symlinks dereferenced so its research reference travels with it.
 

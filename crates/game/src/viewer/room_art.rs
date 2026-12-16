@@ -7,7 +7,10 @@ use asset_odyssey::model::{MeshIr, ModelIr, NodeIr, invert_rigid, matrix};
 use serde::Deserialize;
 use vfs::resolver::Resolver;
 
+mod bundle;
 mod packed;
+
+pub(super) use bundle::Library;
 
 /// Optional local planning data. Bounds use the same model frame as the
 /// cut test below. No mesh or texture payload goes into the report.
@@ -271,6 +274,9 @@ impl Rig {
 pub struct Assets {
     pub detail: BTreeMap<usize, BTreeMap<usize, Detail>>,
     pub textures: BTreeSet<String>,
+    /// The headless viewer can load before logging starts. Report failures
+    /// at scene spawn as well as in the scene facts.
+    pub warnings: Vec<String>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -351,16 +357,17 @@ impl Surface {
 }
 
 pub(super) fn apply(
-    path: &Path,
+    manifest: bundle::Manifest,
     module: &str,
     resolver: &Resolver,
     model: &mut ModelIr,
     window_available: bool,
     (assets, index): (&mut Assets, usize),
 ) -> Result<(Vec<Furniture>, Option<WindowLight>), String> {
-    let data = std::fs::read(path).map_err(|e| e.to_string())?;
+    let path = manifest.path;
+    let data = std::fs::read(&path).map_err(|e| e.to_string())?;
     let section: Section = if path.extension().is_some_and(|ext| ext == "kjroom") {
-        packed::decode(&data)?
+        packed::decode(&data, manifest.digest)?
     } else {
         serde_json::from_slice(&data).map_err(|e| e.to_string())?
     };

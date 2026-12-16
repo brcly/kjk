@@ -4783,6 +4783,20 @@ pub(crate) fn activate_area(
             let prebuilt = (loaded.builds.shared::<crate::fitted_lights::Prebuilt>())
                 .filter(|_| loaded.lit && std::env::var_os("KJK_FITTED_DUMP").is_none())
                 .unwrap_or_else(|| {
+                    // A viewer scene can load before the adapter advertises RT.
+                    // Use the same geometry-keyed grid cache as the gameplay
+                    // loader when dense replacement rooms first need their
+                    // lights here.
+                    if loaded.lit
+                        && std::env::var_os("KJK_FITTED_DUMP").is_none()
+                        && !loaded.images.room_art.textures.is_empty()
+                        && let Some(game) = loaded.game
+                    {
+                        let made =
+                            Arc::new(crate::fitted_lights::build_for_scene(loaded, game.key()));
+                        made_lights = Some(Arc::clone(&made));
+                        return made;
+                    }
                     let fitted = if loaded.lit {
                         crate::fitted_lights::lights(loaded)
                     } else {
@@ -4833,6 +4847,17 @@ pub(crate) fn activate_area(
         commands.insert_resource(kjk_game::shadows::RoomSurfaces(area.room_surfaces.clone()));
 
         if let Some(facts) = state.facts.as_deref_mut() {
+            let room_warnings = &loaded.images.room_art.warnings;
+            for reason in room_warnings {
+                warn!("{reason}");
+            }
+            if room_warnings.is_empty() {
+                facts.0.remove("room_art_warnings");
+            } else {
+                facts
+                    .0
+                    .insert("room_art_warnings".into(), serde_json::json!(room_warnings));
+            }
             if let Some(survey) = &area.room_survey {
                 facts.0.insert("room_survey".into(), survey.clone());
             }
