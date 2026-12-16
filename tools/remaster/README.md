@@ -1,5 +1,7 @@
 # Endar Spire crew quarters
 
+For the surrounding corridors, stations, ramps and command bridge, see [the Endar Spire build](SHIP.md).
+
 For the next environment, start with the [production workflow](PRODUCTION.md), [gameplay findings](REVIEW.md) and [KJK environment art skill](skills/kjk-environment-art/SKILL.md). The cabin is the specialist reference build. Shared static collections use `rooms.py`, `blender_republic.py` and `styles/republic.toml`. To install the skill elsewhere, copy its directory with symlinks dereferenced so its research reference travels with it.
 
 See [the art direction study](ART-DIRECTION.md) for visual references and the review cameras. For this pass regenerate the forward wall, seats and leather, lining, structure and openings together in a fresh staging directory. Keep any edited Blender sources separately. The air lines in `Lining` terminate beside the fuses in `Headwall`. The guarded lamp and service socket belong to `Collar`. Export both stationary opening collections before rebuilding the full room with the moving and story groups.

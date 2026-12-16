@@ -10,6 +10,7 @@ import tomllib
 import numpy as np
 from PIL import Image
 
+import alignment
 import deck_light
 from finishes import finish
 
@@ -96,8 +97,11 @@ def style(path):
     return palette, data.get('emitters', {})
 
 
-def add_meshes(kit, path, origin, bounds, required, allowed, *, refine=None, yaw=0.0):
+def add_meshes(kit, path, origin, bounds, required, allowed, *, refine=None, yaw=0.0,
+               length_scale=1.0, radius=0., grade=0.):
     """Weld Blender corners only when position, normal and UV all match."""
+    if not np.isfinite([length_scale, radius, grade]).all() or length_scale <= 0:
+        raise ValueError('Use finite alignment parameters and a positive length scale')
     with np.load(path, allow_pickle=False) as parts:
         missing = required.difference(parts.files)
         if missing:
@@ -110,8 +114,17 @@ def add_meshes(kit, path, origin, bounds, required, allowed, *, refine=None, yaw
                 raise ValueError(f'Bad geometry for {name}')
             if refine is not None:
                 data = refine(name, data)
+            if radius:
+                if ((data[:,:,1]/radius >= 1).any()
+                        or np.max(np.abs(data[:,:,0]))*length_scale > np.pi*abs(radius)):
+                    raise ValueError('Part crosses the bend centre or wraps around it')
+                # Cap the chord angle at 1.83 degrees (1.4 mm sag on
+                # the outside of the Spire bends). Leave short edges alone.
+                data = alignment.subdivide(data, abs(radius)*.032/length_scale)
             vertices, indices = np.unique(data.reshape(-1, 8), axis=0, return_inverse=True)
             p, n, uv = np.split(vertices, [3, 6], axis=1)
+            if length_scale != 1 or radius or grade:
+                alignment.align(p, n, length_scale, radius, grade)
             if yaw:
                 angle = np.deg2rad(yaw)
                 c, s = np.cos(angle), np.sin(angle)
@@ -310,7 +323,8 @@ def reflections(folder, palette, probe, world_box, sides, polish):
         # Reflect the cabin on the instrument glass without changing a
         # pixel of the emissive artwork. Only the viewport is transparent.
         covers = {'rs_pane': (.037,.006), 'rs_radar': (.023,.011),
-                  'rs_scope': (.023,.011), 'rs_vitals': (.019,.013)}
+                  'rs_scope': (.023,.011), 'rs_vitals': (.019,.013),
+                  'rs_meter': (.024,.012), 'rs_plot': (.039,.014)}
         for name, (f0, blur) in covers.items():
             if name not in palette:
                 continue
@@ -348,6 +362,10 @@ def materials(folder, palette, displays, baked_finishes, polish=False):
             continue
         if name in displays:
             save(name, displays[name])
+            continue
+        if name in ('rs_meter','rs_plot'):
+            from instruments import screen
+            save(name, screen(name))
             continue
         if name == 'rs_alarm':
             # Red glass around a hotter inner tube. Broad falloff at the

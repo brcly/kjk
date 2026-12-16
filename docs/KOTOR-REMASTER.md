@@ -21,6 +21,8 @@ Ask which details could only belong here. If a space could pass for any futurist
 
 ### Environment review standard
 
+The [Endar Spire production record](../tools/remaster/SHIP.md) covers the first connected set of rooms, the checks for fitting shared parts and measured loading costs.
+
 Use the [Endar Spire crew quarters](../tools/remaster/README.md#interrupted-watch) as the reference for the next space. Follow the [environment production guide](../tools/remaster/PRODUCTION.md) for family kits, room recipes and handoff. Consult the [gameplay record](../tools/remaster/REVIEW.md) before estimating cost. At the end of each pass, review the room from the entry, at arm’s reach and on the way out. Record what still needs work alongside the captures.
 
 | Check | What to look for |

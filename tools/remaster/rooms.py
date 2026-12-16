@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 
 import kit
+import clearance
 
 
 def key(value):
@@ -81,9 +82,11 @@ def build(args, dest):
         if not np.isfinite(yaw):
             raise ValueError('Invalid yaw')
         kit.add_meshes(scene, base / part['file'], offset, bounds-offset,
-                       set(), allowed, yaw=yaw)
+                       set(), allowed, yaw=yaw, length_scale=float(part.get('length_scale', 1)),
+                       radius=float(part.get('radius',0)), grade=float(part.get('grade',0)))
     if not scene.groups:
         raise ValueError('No geometry')
+    clearance.check(scene, config.get('clearance', {}))
     materials = {slot: palette[slot] for slot in scene.groups}
     manifest = dict(version=1, module=key(config['module']), room=key(config['room']),
                     low=low.tolist(), high=high.tolist(), cuts=cuts)
@@ -91,11 +94,30 @@ def build(args, dest):
     def ambient(p, n, ao):
         return np.broadcast_to(fill, (len(p), 2))
 
+    pulse = None
+    if 'beacon' in config:
+        signal = config['beacon']
+        reach, period = vector([signal['range'], signal['seconds']], (2,))
+        center = vector(signal['center'])
+        rgb = vector(signal['color'])
+        if not (np.all(low <= center) and np.all(center <= high)
+                and np.all(rgb >= 0) and reach > 0 and period > 0 and 'rs_alarm' in materials):
+            raise ValueError('Check beacon position, color, range, period and alarm material')
+        pulse = center, reach, rgb, period
+
+    origin = vector(config['origin'])
+    if dest is None:
+        print(f"{manifest['room']}: {len(config['parts'])} placements, {len(cuts)} cuts, "
+              f"{len(config.get('clearance', {}))} clearances checked")
+        return
     kit.export(scene, dest, materials, ambient, manifest, args.baker.resolve(), {},
-               room_position=vector(config['origin']), probe_box=probe, power=power,
-               polish=True, local_density=False, prefix=prefix)
+               room_position=origin, probe_box=probe, power=power,
+               polish=True, local_density=False, prefix=prefix, pulse=pulse)
 
 def pack(args, dest):
+    pixels = {}
+    if args.compact:
+        import packed
     override = dest / 'override'
     override.mkdir()
     rigs, prefixes = set(), set()
@@ -135,13 +157,19 @@ def pack(args, dest):
             for name in (surface['texture'], surface.get('lightmap')):
                 if name and name+'.tga' not in assets and name+'.tpc' not in assets:
                     raise ValueError(f'Missing surface map {name} in {folder}')
+        target.parent.mkdir(exist_ok=True, parents=True)
+        if args.compact:
+            packed.encode(section,target.with_suffix('.kjroom'))
+        else:
+            shutil.copyfile(source,target)
         del section
         for name, path in assets.items():
             if not key(path.stem).startswith(prefix) or (override / name).exists():
                 raise ValueError(f'Unexpected or duplicate resource {path}')
-            shutil.copyfile(path, override / name)
-        target.parent.mkdir(exist_ok=True, parents=True)
-        shutil.copyfile(source, target)
+            if args.compact:
+                packed.store_map(path,override/name,pixels)
+            else:
+                shutil.copyfile(path, override / name)
         print(f'{module}/{room}  {prefix}  {len(assets)} resources')
 
 
@@ -158,13 +186,19 @@ def main():
     b.add_argument('job', type=Path)
     b.add_argument('--baker', required=True, type=Path)
     b.set_defaults(action=build)
+    check = commands.add_parser('check', help='Verify placements and clearances without baking')
+    check.add_argument('job', type=Path)
+    check.set_defaults(action=build)
     c = commands.add_parser('pack', help='Combine independent builds for a disposable game view')
     c.add_argument('rooms', nargs='+', type=Path)
+    c.add_argument('--compact',action='store_true',help='Use binary static meshes and link identical TPCs')
     c.set_defaults(action=pack)
     for command in (p, b, c):
         command.add_argument('--out', required=True, type=Path)
     args = parser.parse_args()
     try:
+        if not hasattr(args, 'out'):
+            return build(args, None)
         if args.out.exists():
             raise ValueError(f'Choose a fresh destination, {args.out} exists')
         args.out.parent.mkdir(exist_ok=True, parents=True)

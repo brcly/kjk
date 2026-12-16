@@ -7,6 +7,8 @@ use asset_odyssey::model::{MeshIr, ModelIr, NodeIr, invert_rigid, matrix};
 use serde::Deserialize;
 use vfs::resolver::Resolver;
 
+mod packed;
+
 /// Optional local planning data. Bounds use the same model frame as the
 /// cut test below. No mesh or texture payload goes into the report.
 pub fn survey(scene: &super::LoadedScene, selection: &str) -> serde_json::Value {
@@ -96,7 +98,11 @@ pub(super) fn manifest(root: &Path, module: &str, model: &str) -> Option<PathBuf
         return None;
     }
     let file = root.join(module).join(format!("{model}.json"));
-    file.is_file().then_some(file)
+    if file.is_file() {
+        return Some(file);
+    }
+    let packed = file.with_extension("kjroom");
+    packed.is_file().then_some(packed)
 }
 
 pub(super) fn unique_prop<'a>(
@@ -353,8 +359,12 @@ pub(super) fn apply(
     (assets, index): (&mut Assets, usize),
 ) -> Result<(Vec<Furniture>, Option<WindowLight>), String> {
     let data = std::fs::read(path).map_err(|e| e.to_string())?;
-    let section: Section = serde_json::from_slice(&data).map_err(|e| e.to_string())?;
-    // Release the authoring JSON before resolving the material library.
+    let section: Section = if path.extension().is_some_and(|ext| ext == "kjroom") {
+        packed::decode(&data)?
+    } else {
+        serde_json::from_slice(&data).map_err(|e| e.to_string())?
+    };
+    // Release the input before resolving the material library.
     drop(data);
     if !window_available && section.window_light.is_some() {
         return Err("only one exterior window rig is supported per module".into());

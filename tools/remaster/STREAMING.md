@@ -32,6 +32,10 @@ Inspect `facts.room_detail` in console dumps from both `module` and `play`. Chec
 - Verify that camera cuts preserve seals, trim, upholstery edges and contact shadows. Try an absent and a damaged file in a copy. The affected pieces should stay complete, log once each and let other detail load.
 - Benchmark identical staged textures and camera paths with live comparison disabled. Record process memory, GPU allocations, pass times, frame pacing and the cost of loading a new area separately. For visual review, use original off first and the remaster on from the same viewpoint.
 
+Use `--span 11` to split dense groups on long runs even below the triangle target. Small pieces can exceed the spatial target. Compare near triangles, base cost and draw count together before adopting it.
+
+See the [multi-room measurements](SHIP.md#local-validation) for the larger command-module build.
+
 ## Endar Spire validation
 
 The test pack combines the crew quarters and four repeated fittings in the next room. The second room is a placement and texture-sharing test. Only the cabin carries fine meshes. Six duplicate images qualified for reuse.

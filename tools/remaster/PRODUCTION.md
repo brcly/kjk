@@ -90,6 +90,8 @@ The static path shares materials, contact and bounce, probe filtering and air sc
 
 ## Prepare the gameplay build
 
+Use the [Endar Spire kit](SHIP.md) as a worked example of survey-driven placement, curved runs, clearance checks and compact multi-room packing.
+
 For dense rooms, try [distance-based detail](STREAMING.md) between optimization and packing. Keep a fixed-detail control build. Record the cost inside the room, in the next room and on the return trip.
 
 Run the [optimization pass](OPTIMIZATION.md) on each complete bake before packing the gameplay preview. Use the original bake for visual QA. Check both sides of an area transition at the same settings. Record vertex count, texture size, per-process graphics memory and resident memory separately.

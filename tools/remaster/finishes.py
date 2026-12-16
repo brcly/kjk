@@ -180,12 +180,14 @@ def finish(name, color, rough, metal, save, cabin_finish=False):
     door = name == 'rs_locker'
     kick = name == 'rs_kick'
     belt = name == 'rs_belt'
-    floor = deck or name == 'rs_deck'
+    floor = deck or name in ('rs_deck', 'rs_walk', 'rs_border')
     dim = 1024 if tread or deck or name in ('rs_hull', 'rs_iron', 'rs_ruby', 'rs_alloy', 'rs_locker',
                                     'rs_duvet', 'rs_linen', 'rs_claret', 'rs_escut') else 512
     if cabin_finish and name in ('rs_rim', 'rs_frame', 'rs_iron', 'rs_arch', 'rs_ruby', 'rs_pearl'):
         dim = 1024
     if name in ('rs_kick', 'rs_band', 'rs_canvas', 'rs_web', 'rs_rail', 'rs_pillow'):
+        dim = 1024
+    if name in ('rs_walk', 'rs_border'):
         dim = 1024
     if name in ('rs_issue', 'rs_pad'):
         dim = 1536
@@ -249,7 +251,7 @@ def finish(name, color, rough, metal, save, cabin_finish=False):
         gloss += .43*pit
     else:
         enamel = name in ('rs_hull', 'rs_pearl', 'rs_bone', 'rs_frame', 'rs_ruby',
-                          'rs_oxide', 'rs_locker', 'rs_arch', 'rs_kick', 'rs_belt', 'rs_rail')
+                          'rs_oxide', 'rs_locker', 'rs_arch', 'rs_kick', 'rs_belt', 'rs_rail', 'rs_enamel')
         hair = scratches(rng, dim, 360 if floor else 86)
         grain = brushed(rng, dim, 9, dim//2)*metal
         polish = brushed(rng, dim, 17, 91)

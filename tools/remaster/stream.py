@@ -12,19 +12,23 @@ import numpy as np
 from optimize import simplify
 
 
-def clusters(centers, indices, limit):
+def clusters(centers, indices, limit, span):
     """Split along the longest axis before reduction so shared seams are borders."""
-    if len(indices) <= limit:
+    if len(indices) <= limit and (not span or len(indices) < 8000):
         yield indices
         return
     layer = centers[indices]
-    axis = np.ptp(layer, axis=0).argmax()
+    extents = np.ptp(layer, axis=0)
+    axis = extents.argmax()
+    if len(indices) <= limit and extents[axis] <= span:
+        yield indices
+        return
     order = indices[np.argsort(layer[:, axis], kind='stable')]
     for group in np.array_split(order, 2):
-        yield from clusters(centers, group, limit)
+        yield from clusters(centers, group, limit, span)
 
 
-def stream(part, folder, reducer, error, limit):
+def stream(part, folder, reducer, error, limit, span):
     # Only opaque static surfaces with a complete secondary light UV set.
     if not part.get('lightmap') or any(part.get('glow', [])) or len(part['indices']) < 12000:
         yield part
@@ -34,7 +38,7 @@ def stream(part, folder, reducer, error, limit):
     faces = np.asarray(part['indices'], dtype='<u4').reshape(-1, 3)
     centers = vertices[faces, :3].mean(axis=1)
     pieces = []
-    for group in clusters(centers, np.arange(len(faces)), limit):
+    for group in clusters(centers, np.arange(len(faces)), limit, span):
         selected, local = np.unique(faces[group].ravel(), return_inverse=True)
         local = local.ravel().astype('<u4')
         near = vertices[selected]
@@ -61,7 +65,7 @@ def stream(part, folder, reducer, error, limit):
         yield coarse
 
 
-def build(source, dest, reducer, error, limit):
+def build(source, dest, reducer, error, limit, span):
     path, = source.glob('*.json')
     manifest = json.loads(path.read_bytes())
     parts = manifest['surfaces']
@@ -69,7 +73,7 @@ def build(source, dest, reducer, error, limit):
         raise ValueError('Use a version 1 room without existing detail layers')
     detail = dest / 'detail'
     detail.mkdir()
-    base = [piece for part in parts for piece in stream(part, detail, reducer, error, limit)]
+    base = [piece for part in parts for piece in stream(part, detail, reducer, error, limit, span)]
     manifest['surfaces'] = base
     (dest / path.name).write_text(json.dumps(manifest, separators=(',', ':'), allow_nan=False))
     for file in source.iterdir():
@@ -87,12 +91,17 @@ def main():
     parser.add_argument('--reducer', required=True, type=Path)
     parser.add_argument('--error-mm', default=8.0, type=float)
     parser.add_argument('--group-triangles', default=60000, type=int)
+    parser.add_argument('--span', default=0., type=float,
+                        help='Target extent of a group in metres for long runs, zero disables')
     args = parser.parse_args()
+    if not 0 <= args.span < float('inf'):
+        parser.error('Use a non-negative finite span')
     if args.out.exists() or not 0 < args.error_mm <= 20 or not 10000 <= args.group_triangles <= 100000:
         parser.error('Use a new destination, error in (0, 20] mm and 10000–100000 triangles')
     args.out.parent.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(dir=args.out.parent) as temp:
-        build(args.source, Path(temp), args.reducer.resolve(), args.error_mm/1000, args.group_triangles)
+        build(args.source, Path(temp), args.reducer.resolve(), args.error_mm/1000,
+              args.group_triangles, args.span)
         Path(temp).rename(args.out)
 
 

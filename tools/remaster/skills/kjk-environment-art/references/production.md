@@ -24,6 +24,14 @@ For a new district, record three landmarks from stock KOTOR first. Group spaces 
 
 Carry the care into other cultures. A maintained Republic hatch shows redundant seals and reachable service points. A wealthy residence might hide services behind quiet fitted panels. A worn utility junction earns rust around drains, patchwork repairs at leaks and clean paths where people pass. Derive each palette and trim profile from its own original views.
 
+### Lessons from the ship
+
+Read `tools/remaster/SHIP.md` before extending a family. Start from the room survey. Reuse a measured bay pitch and the same material library. Preserve silhouettes, glazing, animated screens, door motors, exterior effects and recognizable light patterns. Change damage, work surfaces and signs of occupation by purpose. Keep the halo of a task light attached to a physical fixture.
+
+- Draw the empty space too. Protect aisles, hatch sweeps, gear, cargo and recesses with named clearance boxes. Test sloped passages in short intervals. Run `rooms.py check` before baking. Connect both edges of curved profiles at every station to avoid a face spanning the aisle.
+- Give the outside of a bend more panels. Check both ends from standing, low and reverse views. Inspect corner returns for light leaks and seat backs against adjacent paths. A clearance test covers only the volumes provided.
+- Rebuild every consumer of a changed Blender collection. Review a complete staged module, including the original off first, then on, then a live switch. Benchmark outside the recording pass and keep the room set fixed. Distinguish load time, file footprint, resident process memory and GPU cost.
+
 ## Technical choices
 
 - Inspect the module with `KJK_ROOM_SURVEY` before authoring. Keep extracted data and footage local. Plan only confirmed stationary surfaces. Validate the cut and a failed count. The bounds are a fit check, not a pathfinding test.
