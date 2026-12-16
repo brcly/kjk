@@ -36,19 +36,19 @@ def ribs(parent, suspended=False):
         s.solid(name, material, vertices, faces, edge)
 
     side = [
-        (3.14, DECK, 0.85, -0.51),
-        (3.373, -1.095, 0.872, -0.482),
-        (3.817, -0.529, 0.961, -0.29),
-        (3.971, -0.162, 1, -0.076),
-        (3.942, 0.325, 1, 0.077),
-        (3.706, 0.973, 0.951, 0.422),
-        (3.268, 1.395, 0.576, 0.825),
-        (2.615, 1.619, 0.227, 1),
+        (4.53, DECK, 0.83, -0.35),
+        (4.58, -1.095, 0.88, -0.28),
+        (4.68, -0.529, 0.962, -0.12),
+        (4.71, -0.162, 1, -0.076),
+        (4.69, 0.325, 1, 0.077),
+        (4.45, 0.973, 0.951, 0.422),
+        (3.76, 1.395, 0.576, 0.825),
+        (2.834, 1.619, 0.227, 1),
         (1.154, 1.837, 0.127, 1),
     ]
     if suspended:
         # Terminate the middle frame on wall brackets above the stowed cargo.
-        side[:3] = [(4.49, -0.211, 1, 0)]
+        side[:3] = [(4.86, -0.211, 1, 0)]
     arch = [(-x, z, -nx, nz) for x, z, nx, nz in side] + [(0, 1.855, 0, 1)] + side[::-1]
     rail('Footing', 'iron', arch, 0.015, 0.806, 0.39, 0.021)
     rail('Paint mass', 'enamel', arch, -0.031, 0.704, 0.414, 0.021)
@@ -81,15 +81,15 @@ def ribs(parent, suspended=False):
             0.01,
         )
         if suspended:
-            s.box('Bracket', 'iron', sign * 4.793, 0, -0.194, 1.106, 0.859, 0.173, 0.019)
+            s.box('Bracket', 'iron', sign * 5.064, 0, -0.194, 1.022, 0.859, 0.173, 0.019)
             s.box('Return', 'enamel', sign * 5.244, 0, 0.589, 1.435, 0.816, 1.47, 0.021)
             for face in (-1, 1):
                 s.box('Clamp', 'alloy', sign * 5.039, face * 0.414, 0.695, 0.14, 0.052, 1.234, 0.014)
                 for h in (0.181, 1.246):
                     s.knob('Fixture', 'rim', sign * 5.039, face * 0.451 - 0.025, h, 0.045, 0.05, 8)
-            s.box('Marker', 'read', sign * 4.581, 0, -0.282, 0.431, 0.311, 0.042, 0.009)
+            s.box('Marker', 'read', sign * 4.827, 0, -0.282, 0.431, 0.311, 0.042, 0.009)
             continue
-        s.box('Seat', 'belt', sign * 3.579, 0, -1.184, 0.966, 0.958, 0.173, 0.018)
+        s.box('Seat', 'belt', sign * 4.831, 0, -1.184, 0.734, 0.958, 0.173, 0.018)
         rail(
             'Sill reveal',
             'seal',
@@ -109,10 +109,10 @@ def ribs(parent, suspended=False):
             0.009,
         )
         for face in (-1, 1):
-            s.box('Sill light', 'lamp', sign * 3.56, face * 0.483, -1.167, 0.346, 0.022, 0.043, 0.004)
-            s.box('Collar', 'alloy', sign * 4.247, face * 0.452, 0.07, 0.177, 0.044, 0.321, 0.01)
-            s.box('Index', 'oxide', sign * 4.247, face * 0.476, 0.071, 0.056, 0.012, 0.208, 0.002)
-        s.box('Spine', 'ruby', sign * 4.405, 0, 0.129, 0.593, 0.621, 2.606, 0.034)
+            s.box('Sill light', 'lamp', sign * 4.754, face * 0.483, -1.167, 0.346, 0.022, 0.043, 0.004)
+            s.box('Collar', 'alloy', sign * 4.987, face * 0.452, 0.07, 0.177, 0.044, 0.321, 0.01)
+            s.box('Index', 'oxide', sign * 4.987, face * 0.476, 0.071, 0.056, 0.012, 0.208, 0.002)
+        s.box('Spine', 'ruby', sign * 5.141, 0, 0.129, 0.593, 0.621, 2.606, 0.034)
 
 
 def ceiling(parent):
