@@ -3064,6 +3064,15 @@ pub fn textures<'m>(
     resolver: &Resolver,
     models: impl IntoIterator<Item = &'m Placed>,
 ) -> (BTreeMap<String, TextureIr>, Vec<String>) {
+    textures_for_rooms(resolver, models, &BTreeSet::new())
+}
+
+fn textures_for_rooms<'m>(
+    resolver: &Resolver,
+    models: impl IntoIterator<Item = &'m Placed>,
+    rooms: &BTreeSet<String>,
+) -> (BTreeMap<String, TextureIr>, Vec<String>) {
+    let pixels = room_art::pixels::Pixels::default();
     let mut textures = BTreeMap::new();
     let mut missing = Vec::new();
     let load_many = |names: Vec<String>,
@@ -3080,7 +3089,9 @@ pub fn textures<'m>(
             }
             todo.push(name);
         }
-        let decoded = par_map(&todo, |name| texture(resolver, name));
+        let decoded = par_map(&todo, |name| {
+            texture(resolver, name).map(|tex| pixels.share(rooms, name, tex))
+        });
         for (name, tex) in todo.into_iter().zip(decoded) {
             match tex {
                 Some(tex) => {
@@ -3179,7 +3190,11 @@ pub fn textures<'m>(
         }))
         .filter(|(file, _)| resolver.mod_only_texture(file))
         .collect();
-    let decoded = par_map(&companions, |(file, _)| companion_texture(resolver, file));
+    let decoded = par_map(&companions, |(file, key)| {
+        companion_texture(resolver, file).map(|tex| pixels.share(rooms, key, tex))
+    });
+    // A unique chain can be adjusted in place by settle_rm_maps below.
+    drop(pixels);
     for ((_, key), tex) in companions.into_iter().zip(decoded) {
         if let Some(tex) = tex {
             textures.insert(key, tex);
@@ -4302,8 +4317,11 @@ pub fn module_scene_with(
     laps.lap("creatures");
     // Lamps placed by hand (built-in and mod `[[lamp]]`, under D23).
     let lamps = crate::lamps::place(resolver, game, module, &level_data, classic, &mut models);
-    let (mut textures, mut missing) =
-        textures(art_textures, models.iter().chain(original_art.values()));
+    let (mut textures, mut missing) = textures_for_rooms(
+        art_textures,
+        models.iter().chain(original_art.values()),
+        &room_assets.textures,
+    );
     if let Some(default_env) = creatures.default_envmap.as_deref()
         && !textures.contains_key(default_env)
         && textures.values().any(|tex| {
@@ -4429,7 +4447,7 @@ pub fn module_scene_with(
         sound: None,
         name: module.to_string(),
         models,
-        images: crate::scene::SharedImages::for_rooms(room_assets, &mut textures),
+        images: crate::scene::SharedImages::for_rooms(room_assets, &textures),
         textures,
         missing,
         entry: Some((ir.entry_position, ir.entry_direction)),
