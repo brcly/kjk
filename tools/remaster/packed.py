@@ -34,11 +34,23 @@ def encode(section, target):
         part['indices'] = []
     metadata = json.dumps(section, separators=(',', ':'), allow_nan=False).encode()
     header = struct.pack('<I', len(metadata)) + metadata
+    digest = blake3(header).update(body).digest()
     with target.open('xb') as out:
         out.write(b'KJR1')
-        out.write(blake3(header).update(body).digest())
+        out.write(digest)
         out.write(header)
         out.write(body)
+    return digest.hex()
+
+
+def store_blob(source, folder):
+    """One copy per byte sequence. Names and material settings remain per room."""
+    data = source.read_bytes()
+    digest = blake3(data).hexdigest()
+    path = folder / digest
+    if not path.exists():
+        path.write_bytes(data)
+    return digest
 
 
 def store_map(source, dest, pixels):

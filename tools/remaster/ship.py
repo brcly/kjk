@@ -37,14 +37,112 @@ def run(name, *args):
     subprocess.run([sys.executable, '-B', TOOLS / (name + '.py'), *args], check=True)
 
 
+def blender(executable, name, out, *groups, scene=None):
+    source = ['--factory-startup'] if scene is None else [scene]
+    subprocess.run(
+        [
+            executable,
+            '-b',
+            *source,
+            '-t',
+            '4',
+            '--python-exit-code',
+            '1',
+            '-P',
+            TOOLS / ('blender_' + name + '.py'),
+            '--',
+            out,
+            *groups,
+        ],
+        check=True,
+    )
+
+
+def cook(dest, reducer, *, split=False):
+    run('optimize', dest / 'baked', '--reducer', reducer, '--out', dest / 'optimized')
+    extra = ['--span', '11'] if split else []
+    run('stream', dest / 'optimized', '--reducer', reducer, *extra, '--out', dest / 'streamed')
+    return dest / 'streamed'
+
+
+def cabin(dest, args):
+    """Build the full reference cabin from its editable Blender sources."""
+    dest.mkdir()
+    for script, directory, exports in [
+        ('bunk', '', {'bedding': ''}),
+        ('headwall', '', {'forward': 'Headwall'}),
+        ('stations', '', {'stations': 'Stations'}),
+        ('seats', 'seating', {'Banquettes': 'Banquettes', 'Swivel': 'Swivel'}),
+        ('lining', '', {'Lining': 'Lining'}),
+        ('structure', 'structure', {'Deck': 'Deck', 'Arches': 'Arches'}),
+        ('openings', 'openings', {'Collar': 'Collar', 'Windows': 'Windows'}),
+        (
+            'props',
+            'moving',
+            {k: k for k in 'object01 object02 object03 object04 mesh01 mesh02 box18 mesh03'.split()},
+        ),
+        ('story', 'story', {k: k for k in ('BerthKit', 'Cards', 'Watch')}),
+    ]:
+        folder = dest / directory
+        folder.mkdir(exist_ok=True)
+        scene = folder / (script + '.blend')
+        blender(args.blender, script, scene)
+        for stem, group in exports.items():
+            blender(
+                args.blender,
+                'export',
+                folder / (stem + '.npz'),
+                *([group] if group else []),
+                scene=scene,
+            )
+        if script == 'stations':
+            blender(args.blender, 'worktop', folder / 'worktop.npz', scene=scene)
+        elif script == 'seats':
+            blender(args.blender, 'leather', folder / 'hide.npz', scene=scene)
+    run(
+        'berth',
+        dest / 'baked',
+        args.baker,
+        '--polish',
+        '--bedding',
+        dest / 'bedding.npz',
+        '--headwall',
+        dest / 'forward.npz',
+        '--stations',
+        dest / 'stations.npz',
+        '--worktop',
+        dest / 'worktop.npz',
+        '--seating',
+        dest / 'seating',
+        '--lining',
+        dest / 'Lining.npz',
+        '--structure',
+        dest / 'structure',
+        '--openings',
+        dest / 'openings',
+        '--moving',
+        dest / 'moving',
+        '--story',
+        dest / 'story',
+    )
+    return cook(dest, args.reducer)
+
+
 def build(args):
-    module = json.loads(args.survey.read_bytes())['facts']['room_survey']['module']
-    if module not in RECIPES:
-        raise ValueError(f'No ship recipes for {module}')
-    recipes = RECIPES[module]
+    recipes = {}
+    for survey in args.survey:
+        module = json.loads(survey.read_bytes())['facts']['room_survey']['module']
+        if module not in RECIPES:
+            raise ValueError(f'No ship recipes for {module}')
+        for key, author in RECIPES[module].items():
+            if key in recipes:
+                raise ValueError(f'Duplicate survey or ambiguous room {key}')
+            recipes[key] = (author, survey)
     selection = args.room or list(recipes)
     if set(selection) - recipes.keys():
-        raise ValueError(f'Choose {module} rooms from {", ".join(recipes)}')
+        raise ValueError(f'Choose rooms from {", ".join(recipes)}')
+    if args.cabin and (args.check_only or '02a' not in recipes):
+        raise ValueError('Use --cabin on a full bake with a command-module survey')
     if len(set(selection)) != len(selection):
         raise ValueError('Choose each room once')
     if not args.check_only and (not args.baker or not args.reducer):
@@ -59,48 +157,39 @@ def build(args):
     jobs = {}
     for key in selection:
         jobs[key] = assembly / (key + '.toml')
-        recipes[key](args.survey, jobs[key])
+        author, survey = recipes[key]
+        author(survey, jobs[key])
     if args.library:
         for source in args.library.glob('*.npz'):
             (assembly / source.name).symlink_to(source.resolve())
     else:
         for name, rooms in LIBRARIES.items():
             if rooms.intersection(selection):
-                subprocess.run(
-                    [
-                        args.blender,
-                        '-t',
-                        '4',
-                        '-b',
-                        '--factory-startup',
-                        '--python-exit-code',
-                        '1',
-                        '-P',
-                        TOOLS / ('blender_' + name + '.py'),
-                        '--',
-                        assembly,
-                    ],
-                    check=True,
-                )
+                blender(args.blender, name, assembly)
     for job in jobs.values():
         run('rooms', 'check', job)
     if args.check_only:
         return
 
     ready = list(args.include)
+    if args.cabin:
+        ready.append(cabin(root / '01a', args))
     for key, job in jobs.items():
         dest = root / key
         run('rooms', 'build', job, '--baker', args.baker, '--out', dest / 'baked')
-        run('optimize', dest / 'baked', '--reducer', args.reducer, '--out', dest / 'optimized')
-        extra = ['--span', '11'] if key in ('03a', '06a', '07a', '09a') else []
-        run('stream', dest / 'optimized', '--reducer', args.reducer, *extra, '--out', dest / 'streamed')
-        ready.append(dest / 'streamed')
-    run('rooms', 'pack', *ready, '--compact', '--out', root / 'preview')
+        ready.append(cook(dest, args.reducer, split=key in ('03a', '06a', '07a', '09a')))
+    run('rooms', 'pack', *ready, '--bundle' if args.bundle else '--compact', '--out', root / 'preview')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('survey', type=Path)
+    parser.add_argument('survey', nargs='+', type=Path, help='One survey per module')
+    parser.add_argument(
+        '--bundle', action='store_true', help='Pack textures separately from the install'
+    )
+    parser.add_argument(
+        '--cabin', action='store_true', help='Also build the reference cabin from scratch'
+    )
     parser.add_argument('--out', type=Path, required=True, help='Fresh working directory')
     parser.add_argument(
         '--room', action='append', help='Repeat to select a subset in the surveyed module'
