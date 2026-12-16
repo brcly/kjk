@@ -74,6 +74,8 @@ struct LightList {
     tile_viewport: vec4<f32>,
     // 32x18 screen-space tile bitmasks of overlapping combat lights (4 tiles/vec4).
     tile_masks: array<vec4<u32>, 144>,
+    port_center: vec4<f32>,
+    port_energy: vec4<f32>,
 }
 
 // A character casting shadows (`shadows.rs`'s `GpuCaster`).
@@ -416,6 +418,15 @@ struct MapParams {
     height_light: vec4<f32>,
     paint: vec4<f32>,
     height_bounds: vec4<f32>,
+    probe_origin: vec4<f32>,
+    probe_min: vec4<f32>,
+    probe_max: vec4<f32>,
+    probe_side_x: vec4<f32>,
+    probe_side_z: vec4<f32>,
+    air_min: vec4<f32>,
+    air_max: vec4<f32>,
+    pulse_origin: vec4<f32>,
+    pulse_light: vec4<f32>,
 }
 @group(constants::MATERIAL_BIND_GROUP) @binding(32) var<uniform> maps: MapParams;
 @group(constants::MATERIAL_BIND_GROUP) @binding(33) var emissive_texture: texture_2d<f32>;

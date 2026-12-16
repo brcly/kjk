@@ -41,6 +41,7 @@ use kjk_game::scene::{
     flipbook_images, fly, game_to_bevy, local_bounds, local_triangles, material_image,
     minimized_frame, odyssey_mesh, placement, reserve_variant, room_at, to_mat4, within,
 };
+use kjk_game::scene::{room_detail, room_switch, window_light};
 use kjk_game::surface::Surface;
 use kjk_game::viewer::Placed;
 
@@ -66,6 +67,21 @@ pub struct ScenePlugin;
 
 impl Plugin for ScenePlugin {
     fn build(&self, app: &mut App) {
+        room_switch::install(app);
+        if std::env::var_os("KJK_ROOM_ART").is_some() {
+            app.add_systems(
+                Update,
+                room_detail::update
+                    .after(RoomsCulled)
+                    .before(console::ConsoleQueue),
+            );
+            app.add_systems(
+                PostUpdate,
+                window_light::update
+                    .after(bevy::transform::TransformSystems::Propagate)
+                    .before(update_tile_lights),
+            );
+        }
         kjk_game::teardown::add(app, kjk_game::teardown::Step::Warmup, crate::warmup::abort);
         kjk_game::teardown::add(app, kjk_game::teardown::Step::Scene, uninstall);
         app.add_plugins((
@@ -91,6 +107,15 @@ impl Plugin for ScenePlugin {
         app.add_plugins(crate::sky_box::SkyBoxPlugin);
         app.add_plugins(ExtractComponentPlugin::<EncodedView>::default());
         if let Some(render_app) = app.get_sub_app_mut(RenderApp) {
+            if std::env::var_os("KJK_ROOM_ART").is_some() {
+                // Keep room arrivals from growing and copying a single
+                // module-sized vertex buffer. Empty slabs can be freed.
+                use bevy::render::mesh::allocator::MeshAllocatorSettings;
+                let mut settings = render_app
+                    .world_mut()
+                    .resource_mut::<MeshAllocatorSettings>();
+                settings.max_slab_size = 16 * 1024 * 1024;
+            }
             render_app.add_systems(
                 Render,
                 keep_encoded_views
@@ -982,6 +1007,7 @@ fn merge_static_parts(parts: &[PendingStaticPart], rest_xforms: &[Mat4]) -> Mesh
 /// the textures' images by name, the materials made so far (shared by
 /// meshes alike), the flip-books and scrolling materials met, and counts.
 pub(crate) struct Spawner<'t> {
+    original_art: Option<&'t Placed>,
     pub textures: BTreeMap<&'t str, Handle<Image>>,
     irs: &'t BTreeMap<String, TextureIr>,
     shared: Option<&'t SharedImages>,
@@ -1231,6 +1257,7 @@ impl<'t> Spawner<'t> {
             .collect();
         let enhanced = kjk_game::rolloff::enhanced_in_shaders();
         let mut spawner = Spawner {
+            original_art: None,
             textures: handles,
             irs: textures,
             shared,
@@ -1479,7 +1506,14 @@ impl<'t> Spawner<'t> {
                 _ => part,
             };
             let light = light.or_else(|| room_flat_light.get_mut(part_index)?.take());
-            let merge = (room_merge || prop_merge).then(|| StaticMerge {
+            // Keep streamed pieces independent so a distant piece can be
+            // released without rebuilding its neighbours' materials.
+            let detail = self
+                .shared
+                .filter(|_| is_room && light.is_none())
+                .and_then(|shared| shared.room_art.detail.get(&index))
+                .and_then(|parts| parts.get(&part_index));
+            let merge = (detail.is_none() && (room_merge || prop_merge)).then(|| StaticMerge {
                 part_index,
                 dynamic: &dyn_nodes,
                 rest: &rest_xforms,
@@ -1494,6 +1528,11 @@ impl<'t> Spawner<'t> {
                 light,
                 merge,
             ) {
+                if let (Some(detail), Some(room)) = (detail, self.room)
+                    && let Some(base) = stores.meshes.get_strong_handle(mesh)
+                {
+                    room_detail::attach(commands, entity, room, placed.offset, base, detail);
+                }
                 parts.push(crate::shadow_tiles::SpawnedPart {
                     part: part_index,
                     entity,
@@ -1576,6 +1615,29 @@ impl<'t> Spawner<'t> {
                 material,
                 skinned: false,
             });
+        }
+        if let Some(original) = self.original_art {
+            for part in &parts {
+                commands
+                    .entity(part.entity)
+                    .insert(room_switch::Layer::Remastered);
+            }
+            // Both layers share the original model hierarchy, including all
+            // door and locker animation nodes. Never spawn a second object.
+            for part in &original.ir.meshes {
+                for (entity, ..) in self.mesh(
+                    commands,
+                    stores,
+                    (original, part, is_room),
+                    (model_root, &nodes, &rest_xforms),
+                    None,
+                    None,
+                ) {
+                    commands
+                        .entity(entity)
+                        .insert((room_switch::Layer::Original, Visibility::Hidden));
+                }
+            }
         }
         if self.bakes && self.owner.is_some() && self.area.shadowed {
             crate::shadow_tiles::bake(
@@ -1999,6 +2061,7 @@ impl<'t> Spawner<'t> {
                     let maps = texture.filter(|_| !any_water).and_then(|name| {
                         self.maps.of(
                             name,
+                            lightmap.filter(|_| is_room),
                             rm_handle.is_some(),
                             !holes,
                             |companion| textures.get(companion).cloned(),
@@ -3109,6 +3172,7 @@ pub(crate) fn spawn_scene(
         spawner.bakes = !is_room && !placeables.contains(&index) && !doors.contains(&index);
         spawner.merge_prop = !is_room && placeables.contains(&index) && !doors.contains(&index);
         spawner.room_referenced = referenced_models.contains(&index);
+        spawner.original_art = loaded.original_art.get(&index);
         spawner.vertex_light = loaded.probes.placeables.get(&index).cloned();
         let (model_root, nodes) = spawner.placed(
             &mut commands,
@@ -3143,6 +3207,7 @@ pub(crate) fn spawn_scene(
     spawner.walled = false;
     spawner.merge_prop = false;
     spawner.room_referenced = false;
+    spawner.original_art = None;
     spawner.vertex_light = None;
     let tally = &spawner.tally;
     let refused: Vec<String> = loaded
@@ -3198,6 +3263,12 @@ pub(crate) fn spawn_scene(
         .iter()
         .filter_map(|room| room.floor_error.as_deref())
         .collect();
+    if let Ok(selection) = std::env::var("KJK_ROOM_SURVEY") {
+        facts.0.insert(
+            "room_survey".into(),
+            kjk_game::viewer::room_art::survey(loaded, &selection),
+        );
+    }
     facts.0.insert(
         "scene".into(),
         serde_json::json!({
@@ -3506,6 +3577,7 @@ fn pick_lights(
     // The flash stays as the lightning left it, and the lighting and visual scales
     // stay as the options set them (`rolloff`).
     let flash = (area.0.flash_at, area.0.flash_colour);
+    let ports = (area.0.port_center, area.0.port_energy);
     let enhanced = area.0.enhanced;
     let visual_scales = area.0.visual_scales;
     let dark_room_light = area.0.sun_color.w;
@@ -3545,6 +3617,7 @@ fn pick_lights(
         light
     }));
     (area.0.flash_at, area.0.flash_colour) = flash;
+    (area.0.port_center, area.0.port_energy) = ports;
     area.0.enhanced = enhanced;
     area.0.visual_scales = visual_scales;
     area.0.sun_color.w = dark_room_light;

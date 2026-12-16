@@ -222,13 +222,14 @@ fn canonical_surface(surface: Surface) -> Surface {
 }
 
 /// How many flags an `odyssey` pair line has between its surface and its
-/// shape. Each flag is written as 0 or 1. Legacy 21-flag saved lines remain
-/// accepted and zero-pad the trailing 7 material-map and cutout flags.
+/// shape. Keep writing the 28-flag format unless the room needs the
+/// scattering grid or motes. Older lines read with the extra flags off.
 const LEGACY_ODYSSEY_FLAGS: usize = 21;
 const ODYSSEY_FLAGS: usize = 28;
+const ROOM_ART_FLAGS: usize = ODYSSEY_FLAGS + 2;
 
 /// A `WarmupSpec`'s flags, in the order an `odyssey` pair line writes them.
-fn odyssey_flags(spec: WarmupSpec) -> [bool; ODYSSEY_FLAGS] {
+fn odyssey_flags(spec: WarmupSpec) -> [bool; ROOM_ART_FLAGS] {
     [
         spec.culled,
         spec.particles,
@@ -258,11 +259,13 @@ fn odyssey_flags(spec: WarmupSpec) -> [bool; ODYSSEY_FLAGS] {
         spec.height_map,
         spec.packed_height,
         spec.paint_coat,
+        spec.air_grid,
+        spec.motes,
     ]
 }
 
 /// The `WarmupSpec` of a surface with the flags `odyssey_flags` lists.
-fn odyssey_spec(surface: Surface, flags: [bool; ODYSSEY_FLAGS]) -> WarmupSpec {
+fn odyssey_spec(surface: Surface, flags: [bool; ROOM_ART_FLAGS]) -> WarmupSpec {
     let [
         culled,
         particles,
@@ -292,6 +295,8 @@ fn odyssey_spec(surface: Surface, flags: [bool; ODYSSEY_FLAGS]) -> WarmupSpec {
         height_map,
         packed_height,
         paint_coat,
+        air_grid,
+        motes,
     ] = flags;
     WarmupSpec {
         surface,
@@ -320,6 +325,8 @@ fn odyssey_spec(surface: Surface, flags: [bool; ODYSSEY_FLAGS]) -> WarmupSpec {
         height_map,
         packed_height,
         paint_coat,
+        air_grid,
+        motes,
         weather,
         wet,
         slot_tint,
@@ -327,7 +334,12 @@ fn odyssey_spec(surface: Surface, flags: [bool; ODYSSEY_FLAGS]) -> WarmupSpec {
 }
 
 fn format_odyssey_pair(spec: WarmupSpec, shape: &str) -> String {
-    let flags: Vec<&str> = odyssey_flags(spec)
+    let count = if spec.air_grid || spec.motes {
+        ROOM_ART_FLAGS
+    } else {
+        ODYSSEY_FLAGS
+    };
+    let flags: Vec<&str> = odyssey_flags(spec)[..count]
         .iter()
         .map(|&on| if on { "1" } else { "0" })
         .collect();
@@ -482,7 +494,9 @@ fn spawn_pair_stand_ins(
         let words: Vec<&str> = pair.split_whitespace().collect();
         match words.as_slice() {
             ["odyssey", surface, rest @ ..]
-                if rest.len() == ODYSSEY_FLAGS + 3 || rest.len() == LEGACY_ODYSSEY_FLAGS + 3 =>
+                if [LEGACY_ODYSSEY_FLAGS, ODYSSEY_FLAGS, ROOM_ART_FLAGS]
+                    .iter()
+                    .any(|n| rest.len() == n + 3) =>
             {
                 let flag_count = rest.len() - 3;
                 let (flag_words, shape) = rest.split_at(flag_count);
@@ -491,8 +505,8 @@ fn spawn_pair_stand_ins(
                     .map(|word| parse_bool_flag(word))
                     .collect();
                 let flags = parsed.and_then(|mut v| {
-                    v.resize(ODYSSEY_FLAGS, false);
-                    <[bool; ODYSSEY_FLAGS]>::try_from(v).ok()
+                    v.resize(ROOM_ART_FLAGS, false);
+                    <[bool; ROOM_ART_FLAGS]>::try_from(v).ok()
                 });
                 let (Some(surface), Some(flags), [topo, skinned, attrs]) =
                     (Surface::from_name(surface), flags, shape)

@@ -159,6 +159,10 @@ pub struct LightList {
     /// Per-tile `u32` bitmasks of overlapping `LIGHT_COMBAT` lights (`32x18` grid,
     /// 4 tiles packed per `UVec4`).
     pub tile_masks: [UVec4; TILE_MASK_WORDS],
+    /// Middle port in module space, with bay spacing in w.
+    pub port_center: Vec4,
+    /// Port intensities along the hull and a distant afterglow.
+    pub port_energy: Vec4,
 }
 
 impl Default for LightList {
@@ -176,6 +180,8 @@ impl Default for LightList {
             light_masks: UVec4::ZERO,
             tile_viewport: Vec4::ZERO,
             tile_masks: [UVec4::ZERO; TILE_MASK_WORDS],
+            port_center: Vec4::ZERO,
+            port_energy: Vec4::ZERO,
         }
     }
 }

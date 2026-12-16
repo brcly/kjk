@@ -27,6 +27,9 @@ use crate::lights::{AreaLight, Fog};
 use crate::model_fx::{Chunk, ModelFx};
 use crate::weapons::{Arms, Owner};
 
+pub mod room_art;
+pub use room_art::WindowLight;
+
 /// What `Viewer::place_appearance` dresses a creature in: its
 /// `appearance.2da` row, its body item and how it came to wear it, its
 /// `heads.2da` row, and its headgear.
@@ -228,6 +231,11 @@ pub struct LoadedScene {
     /// of KOTOR or The Sith Lords.
     pub game: Option<Game>,
     pub models: Vec<Placed>,
+    /// Optional original draw meshes, indexed by the replacement's placement.
+    /// Only the live room-art preview keeps both sets resident.
+    pub original_art: BTreeMap<usize, Placed>,
+    /// Optional room-art viewport lighting in module coordinates.
+    pub window_light: Option<WindowLight>,
     pub textures: BTreeMap<String, TextureIr>,
     /// The images `textures` were uploaded as, which the characters and
     /// placeables spawned later take again (`scene::SharedImages`).
@@ -1159,7 +1167,11 @@ pub fn texture_arc(resolver: &Resolver, name: &str) -> Option<Arc<TextureIr>> {
     let parsed = resolver.read_texture(name)?;
     let decoded = (parsed.as_ref().ok()).and_then(|texture| {
         let txi = texture_txi(Some(texture), |restype| resolver.read(name, restype));
-        TextureIr::from_texture(texture, txi.as_ref())
+        let mut decoded = TextureIr::from_texture(texture, txi.as_ref())?;
+        if let Some(txi) = txi.as_ref() {
+            decoded.facts.tuning = crate::material_maps::diffuse_tuning(txi);
+        }
+        Some(decoded)
     });
     if decoded.is_none() {
         static WARNED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
@@ -3088,8 +3100,17 @@ pub fn textures<'m>(
     // nothing (`BladeSpec::meshes`).
     let mut names: Vec<String> = Vec::new();
     let mut diffuse: BTreeSet<String> = BTreeSet::new();
+    let mut lightmaps = BTreeSet::new();
     let mut objects_envmaps = Vec::new();
     for placed in models {
+        lightmaps.extend(
+            placed
+                .ir
+                .meshes
+                .iter()
+                .filter_map(|m| m.lightmap.as_deref())
+                .map(str::to_ascii_lowercase),
+        );
         objects_envmaps.extend(WornEnvMap::name(placed.envmap.as_ref()).cloned());
         names.extend(
             placed
@@ -3150,6 +3171,12 @@ pub fn textures<'m>(
     let companions: Vec<(String, String)> = diffuse
         .iter()
         .flat_map(|name| crate::material_maps::companions(name))
+        .chain(lightmaps.iter().map(|name| {
+            (
+                format!("{name}_air"),
+                crate::material_maps::companion_key(name, "_air"),
+            )
+        }))
         .filter(|(file, _)| resolver.mod_only_texture(file))
         .collect();
     let decoded = par_map(&companions, |(file, _)| companion_texture(resolver, file));
@@ -3679,6 +3706,9 @@ pub fn module_scene_with(
     let grass_placing = area.grass.as_ref();
     let has_grass =
         grass.as_ref().is_some_and(|drawn| !drawn.missing_texture) && !grassy.is_empty();
+    let art = std::env::var_os("KJK_ROOM_ART").filter(|_| game == Game::Kotor1);
+    let live_art = art.is_some() && std::env::var_os("KJK_ROOM_ART_LIVE").is_some_and(|v| v == "1");
+    let mut original_art = BTreeMap::new();
     let room_results = par_map(&area.rooms, |room| {
         let built = parsed_or_left_out_arc(resolver, &room.model).map(|parsed| {
             let grass_tufts = if let Some(placing) = grass_placing
@@ -3703,10 +3733,38 @@ pub fn module_scene_with(
         };
         (built, floor_faces, floor_error)
     });
+    let mut furniture = Vec::new();
+    let mut window_light = None;
+    let mut room_assets = room_art::Assets::default();
     for (room, (built, floor_faces, floor_error)) in area.rooms.iter().zip(room_results) {
         let room_idx = rooms.len();
         let index = match built {
-            Some((ir, grass_tufts, fx_item)) => {
+            Some((mut ir, grass_tufts, fx_item)) => {
+                if let Some(path) = art.as_deref().and_then(|root| {
+                    room_art::manifest(std::path::Path::new(root), module, &room.model)
+                }) {
+                    let original = live_art.then(|| Placed {
+                        is_static: true,
+                        ..Placed::at(ir.clone(), room.position)
+                    });
+                    match room_art::apply(
+                        &path,
+                        module,
+                        resolver,
+                        &mut ir,
+                        window_light.is_none(),
+                        (&mut room_assets, models.len()),
+                    ) {
+                        Ok((props, ports)) => {
+                            window_light = window_light.or(ports);
+                            if let Some(original) = original {
+                                original_art.insert(models.len(), original);
+                            }
+                            furniture.push((room.position, props));
+                        }
+                        Err(error) => warn!("Keeping original room {}: {error}", room.model),
+                    }
+                }
                 if let (Some((tufts, lightmap)), Some(drawn)) = (grass_tufts, grass.as_mut()) {
                     drawn.patches.push(GrassPatch {
                         room: room_idx,
@@ -3967,7 +4025,30 @@ pub fn module_scene_with(
         }
         match &loaded[name] {
             Some(ir) => {
-                if instance.kind == Kind::Placeable
+                // A replacement takes the area's probes. A baked vertex buffer
+                // for the original prop has the wrong topology.
+                let mut visual = ir.clone();
+                let replaced = matches!(instance.kind, Kind::Door | Kind::Placeable)
+                    && room_art::unique_prop(&furniture, &instance.template, instance.position).is_some_and(|prop| {
+                        // Only static furniture may discard the original hierarchy.
+                        let allow_static = instance.kind == Kind::Placeable
+                            && fx_of.get(name).and_then(Option::as_ref).is_none_or(|own| {
+                                matches!(&own.plays, Plays::Look { clips, .. }
+                                    if own.fx.emitters.is_empty() && clips.len() == 1 && clips.contains_key("default"))
+                            });
+                        prop.replace(&mut visual, allow_static)
+                    });
+                if replaced && live_art {
+                    original_art.insert(
+                        models.len(),
+                        Placed {
+                            facing: instance.facing,
+                            ..Placed::at(ir.clone(), instance.position)
+                        },
+                    );
+                }
+                if !replaced
+                    && instance.kind == Kind::Placeable
                     && let Some(meshes) = lit_of
                         .get(name)
                         .filter(|meshes| meshes.iter().any(|lit| *lit))
@@ -3976,7 +4057,7 @@ pub fn module_scene_with(
                 }
                 instance_models.insert(object as u32, models.len());
                 models.push(Placed {
-                    ir: ir.clone(),
+                    ir: visual,
                     offset: instance.position,
                     facing: instance.facing,
                     // A template's `Static` says how it is used (not
@@ -4202,7 +4283,8 @@ pub fn module_scene_with(
     laps.lap("creatures");
     // Lamps placed by hand (built-in and mod `[[lamp]]`, under D23).
     let lamps = crate::lamps::place(resolver, game, module, &level_data, classic, &mut models);
-    let (mut textures, mut missing) = textures(resolver, &models);
+    let (mut textures, mut missing) =
+        textures(resolver, models.iter().chain(original_art.values()));
     if let Some(default_env) = creatures.default_envmap.as_deref()
         && !textures.contains_key(default_env)
         && textures.values().any(|tex| {
@@ -4274,6 +4356,8 @@ pub fn module_scene_with(
         .map(|entry| entry.folder.source.clone())
         .collect();
     let mut scene = LoadedScene {
+        original_art,
+        window_light,
         game: Some(game),
         loose: None,
         probes: Arc::new(probes),
@@ -4326,8 +4410,8 @@ pub fn module_scene_with(
         sound: None,
         name: module.to_string(),
         models,
+        images: crate::scene::SharedImages::for_rooms(room_assets, &textures),
         textures,
-        images: Default::default(),
         missing,
         entry: Some((ir.entry_position, ir.entry_direction)),
         missing_models,

@@ -56,6 +56,8 @@ import kjk::odyssey_probes::{
 import kjk::odyssey_ambient::{
     LIGHTMAP_OCCLUDED, ambient_open, apply_dark_room_lift, dark_room_light, room_light_kept
 };
+@if(MATERIAL_MAPS) import kjk::odyssey_room_art::{practical_pulse, probe_side_exit, window_light};
+@if(HAS_AIR_GRID) import kjk::odyssey_room_art::{air_at, room_air};
 import kjk::odyssey_room_shadow::{room_shadow};
 import kjk::odyssey_fight_lights::{
     add_fight_light, combat_lights_fused, fight_highlights, fight_highlights_pbr
@@ -443,6 +445,15 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
 @if(OVERDRAW_PRE_DISCARD) {
     return overdraw_colour();
 }
+@if(AIR_MOTES) {
+    let center = vec3<f32>(in.world_position.x, -in.world_position.z, in.world_position.y);
+    let field = air_at((center - maps.air_min.xyz) / (maps.air_max.xyz - maps.air_min.xyz));
+    let lit = field.r * vec3<f32>(0.54, 0.76, 1.0) + field.g * vec3<f32>(1.0, 0.56, 0.24);
+    let spot = max(0.0, 1.0 - dot(in.uv, in.uv));
+    let amount = spot * spot * spot * in.uv_b.x * (0.35 + 0.65 * in.uv_b.y);
+    let energy = lit / (lit + vec3<f32>(0.025));
+    return vec4<f32>(energy, amount * 0.50);
+} @else {
 @if(RAY_QUERIES) {
     ray_pixel = floor(in.position.xy);
 }
@@ -493,7 +504,13 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
     // pixels a frame than they show) keeps the texture as sharp as the
     // frame shown. The lightmap and the env map take none: they are soft
     // light, not the surface's detail.
-    var texel = textureSampleBias(base_texture, base_sampler, uv, view.mip_bias);
+    var colour_bias = view.mip_bias;
+@if(MATERIAL_MAPS) {
+    if maps.probe_origin.w > 0.0 && (params.flags & ROOM) != 0u {
+        colour_bias = max(colour_bias, 0.35);
+    }
+}
+    var texel = textureSampleBias(base_texture, base_sampler, uv, colour_bias);
 @if(HAS_HEIGHT_MAP) {
     if parallax_wall > 0.001 {
         texel = vec4<f32>(parallax_wall_colour(texel.rgb, uv), texel.a);
@@ -667,8 +684,23 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
             dir_lm_texel = textureSample(dir_lightmap_texture, lightmap_sampler, uv2);
         }
 }
+        var detail_bias = view.mip_bias;
+@if(MATERIAL_MAPS) {
+        // Filter the microfinish before it displaces the reflected ray.
+        if maps.probe_origin.w > 0.0 && (params.flags & ROOM) != 0u {
+            detail_bias = max(detail_bias, 0.65);
+        }
+}
         if (params.flags & HAS_NORMAL_MAP) != 0u {
-            bump_texel = textureSampleBias(bump_normal_texture, base_sampler, uv, view.mip_bias);
+            bump_texel = textureSampleBias(bump_normal_texture, base_sampler, uv, detail_bias);
+@if(MATERIAL_MAPS) {
+            // DXT5nm keeps the two tangent components in independent blocks.
+            if maps.glow.w > 0.5 {
+                let tangent_xy = 2.0 * bump_texel.ag - vec2<f32>(1.0);
+                let z = sqrt(max(0.0, 1.0 - dot(tangent_xy, tangent_xy)));
+                bump_texel = vec4<f32>(bump_texel.ag, 0.5 * z + 0.5, 1.0);
+            }
+}
 @if(HAS_HEIGHT_MAP) {
             // A wall's normals are the rim's stretched like its colour.
             bump_texel = mix(bump_texel, vec4<f32>(0.5, 0.5, 1.0, 1.0), parallax_wall);
@@ -676,7 +708,7 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
         }
 @if(HAS_PBR_RM_TEX) {
         if (params.flags & HAS_PBR_RM) != 0u {
-            rm_texel = textureSampleBias(pbr_rm_texture, base_sampler, uv, view.mip_bias);
+            rm_texel = textureSampleBias(pbr_rm_texture, base_sampler, uv, detail_bias);
 @if(HAS_HEIGHT_MAP) {
             if parallax_wall > 0.001 {
                 let wall_rm = textureSampleLevel(pbr_rm_texture, base_sampler, uv, parallax_wall_level(textureDimensions(pbr_rm_texture)));
@@ -1739,6 +1771,9 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
     var colour = lighting * base.rgb;
     var env_shine = vec3<f32>(0.0);
     var has_env_shine = false;
+    var cover_light = vec3<f32>(0.0);
+    var env_gain = 1.0;
+    var screen_share = 1.0;
     if (params.flags & ENVMAP) != 0u {
         // Reflection mapping as KOTOR sets it up, done per fragment: the
         // direction from the eye to the point, mirrored about the surface
@@ -1753,8 +1788,62 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
         let reflect_n = select(geom_normal, shade_normal, pbr_on && raw_has_normal);
         let mirrored = reflect(incident, reflect_n);
         // Bevy's world (y up) back to the game's (z up).
-        let lookup = vec3<f32>(mirrored.x, -mirrored.z, mirrored.y);
-        var shine = textureSample(envmap_texture, envmap_sampler, lookup).rgb;
+        var lookup = vec3<f32>(mirrored.x, -mirrored.z, mirrored.y);
+        var probe_lod = -1.0;
+@if(MATERIAL_MAPS) {
+        if pbr_on && maps.probe_origin.w > 0.0
+            && (params.flags & SPHERE_ENVMAP) == 0u {
+            // Trace the mirrored ray from this fragment to the room boundary.
+            // Fetch the direction to that hit from the baked camera. The
+            // nearest forward plane wins, including along axis-parallel rays.
+            let point = vec3<f32>(in.world_position.x, -in.world_position.z, in.world_position.y);
+            let lo = maps.probe_min.xyz;
+            let hi = maps.probe_max.xyz;
+            // A moving panel can sit just beyond the probe box in its jamb.
+            // Project from the nearest point on the box, fading out across
+            // the reveal. Only materials carrying a local probe opt in.
+            let prop = (params.flags & ROOM) == 0u;
+            let pos = clamp(point, lo, hi);
+            let outside = length(point - pos);
+            let weight = select(select(0.0, 1.0, outside == 0.0),
+                1.0 - smoothstep(0.25, 0.65, outside), prop);
+            if weight > 0.0 {
+                let distance = select(pos - lo, hi - pos, lookup >= vec3<f32>(0.0));
+                let ad = abs(lookup);
+                let t = select(vec3<f32>(1e8), distance / max(ad, vec3<f32>(1e-6)), ad > vec3<f32>(1e-6));
+                let section = pos.xz - 0.5 * (lo.xz + hi.xz);
+                let flip = vec2<f32>(-1.0, 1.0);
+                let sides = min(probe_side_exit(section, lookup.xz), probe_side_exit(section * flip, lookup.xz * flip));
+                let hit = pos + lookup * min(sides, min(t.x, min(t.y, t.z)));
+                lookup = safe_normalize(mix(lookup, safe_normalize(hit - maps.probe_origin.xyz, lookup), weight), lookup);
+                // Set the filter cone from the finish. Screen derivatives of
+                // the reflected ray fluctuate with every subpixel scratch.
+                let size = f32(textureDimensions(envmap_texture, 0).x);
+                let cone = select(0.012 + 0.18 * pbr.roughness * pbr.roughness,
+                                  maps.probe_max.w, maps.probe_max.w > 0.0);
+                probe_lod = log2(max(1.0, size * cone));
+                env_gain = mix(1.0, maps.probe_origin.w * pbr.cavity, weight);
+                if prop && raw_has_normal {
+                    // A door has no lightmap. Sample broad indirect light
+                    // along its live normal, independently of eye direction.
+                    let n = vec3<f32>(shade_normal.x, -shade_normal.z, shade_normal.y);
+                    let bounce = textureSampleLevel(envmap_texture, envmap_sampler, n, log2(size)).rgb;
+                    let height = clamp((pos.z - lo.z) / (hi.z - lo.z), 0.0, 1.0);
+                    let fill = decode_22(bounce) * weight * mix(0.68, 1.52, height);
+                    colour = encode_22(decode_22(colour) + decode_22(base.rgb) * fill);
+                }
+                // The probe already carries the broad reflection. Keep more
+                // of the stochastic screen ray for sharp, polished surfaces.
+                screen_share = mix(1.0, 0.28, smoothstep(0.04, 0.24, pbr.roughness));
+            }
+        }
+}
+        var shine: vec3<f32>;
+        if probe_lod >= 0.0 {
+            shine = textureSampleLevel(envmap_texture, envmap_sampler, lookup, probe_lod).rgb;
+        } else {
+            shine = textureSample(envmap_texture, envmap_sampler, lookup).rgb;
+        }
         if (params.flags & SPHERE_ENVMAP) != 0u {
             // A flat env map, sphere-mapped as fixed function does it: the
             // eye-space reflection r picks (r.x, r.y) / m + 1/2, m being
@@ -1771,6 +1860,19 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
         }
         env_shine = shine;
         has_env_shine = true;
+@if(MATERIAL_MAPS) {
+        if pbr_on && probe_lod >= 0.0 && maps.probe_min.w > 0.0 {
+            // A polished cover reflects the room even above an unlit pixel
+            // on a display. Use one interface and keep highlights independent
+            // of the image underneath. The additive pane has a black base.
+            let f0 = maps.probe_min.w;
+            let x = 1.0 - clamp(abs(dot(reflect_n, view_dir)), 0.0, 1.0);
+            let f = f0 + (1.0-f0)*x*x*x*x*x;
+            cover_light = decode_22(shine) * min(f * env_gain, 0.32);
+            has_env_shine = false;
+            screen_share = 0.0;
+        }
+}
         if !pbr_on {
             colour = min(colour + shine * (1.0 - texel.a), vec3<f32>(1.0));
         }
@@ -1987,9 +2089,9 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
             let env_vis = clamp(local_luma * 1.15 + 0.015, 0.015, 1.15);
             let ibl_mask = select(pbr.shiny, max(pbr.shiny, pbr.metalness), (params.flags & HAS_PBR_RM) != 0u);
 @if(HAS_HEIGHT_MAP) {
-            extra = extra + decode_22(env_shine) * f_ibl * (env_vis * ibl_mask * 0.65 * height_spec_occ);
+            extra = extra + decode_22(env_shine) * env_gain * f_ibl * (env_vis * ibl_mask * 0.65 * height_spec_occ);
 } @else {
-            extra = extra + decode_22(env_shine) * f_ibl * (env_vis * ibl_mask * 0.65);
+            extra = extra + decode_22(env_shine) * env_gain * f_ibl * (env_vis * ibl_mask * 0.65);
 }
         }
         // A shiny surface also mirrors the light itself. The texture's
@@ -2142,9 +2244,9 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
                 let env_vis = clamp(local_luma * 1.15 + 0.015, 0.015, 1.15);
                 let ibl_mask = select(pbr.shiny, max(pbr.shiny, pbr.metalness), (params.flags & HAS_PBR_RM) != 0u);
 @if(HAS_HEIGHT_MAP) {
-                rt_ibl = decode_22(env_shine) * f_ibl * (env_vis * ibl_mask * 0.65 * height_spec_occ);
+                rt_ibl = decode_22(env_shine) * env_gain * f_ibl * (env_vis * ibl_mask * 0.65 * height_spec_occ);
 } @else {
-                rt_ibl = decode_22(env_shine) * f_ibl * (env_vis * ibl_mask * 0.65);
+                rt_ibl = decode_22(env_shine) * env_gain * f_ibl * (env_vis * ibl_mask * 0.65);
 }
             }
 @if(HAS_HEIGHT_MAP) {
@@ -2371,6 +2473,31 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
         water,
     );
     colour = finished.rgb;
+@if(MATERIAL_MAPS) {
+    if pbr_on && maps.probe_min.w > 0.0 {
+        let lit = select(decode_22(colour), colour, linear_output) + cover_light;
+        colour = select(encode_22(lit), lit, linear_output);
+    }
+    if enhanced && maps.pulse_origin.w > 0.0 {
+        let linear = select(decode_22(colour), colour, linear_output);
+        let lit = practical_pulse(linear, in.world_position.xyz, shade_normal, view_dir,
+            decode_22(base.rgb), pbr.roughness, pbr.cavity, is_room_emissive);
+        colour = select(encode_22(lit), lit, linear_output);
+    }
+    if enhanced && maps.glow.z > 0.0 && any(lights.port_energy > vec4<f32>(0.0)) {
+        let linear = select(decode_22(colour), colour, linear_output);
+        let lit = linear + window_light(in.world_position.xyz, shade_normal, view_dir,
+            decode_22(base.rgb), pbr.roughness, pbr.cavity);
+        colour = select(encode_22(lit), lit, linear_output);
+    }
+}
+@if(HAS_AIR_GRID) {
+    if enhanced && (params.flags & ROOM) != 0u {
+        let linear = select(decode_22(colour), colour, linear_output);
+        let through_air = room_air(linear, view.world_position, in.world_position.xyz);
+        colour = select(encode_22(through_air), through_air, linear_output);
+    }
+}
     var alpha = finished.a;
 @if(ALPHA_TO_COVERAGE) {
     if (params.flags & PUNCH_THROUGH) != 0u {
@@ -2457,7 +2584,8 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
                     && rain_map_params.info.z > 0.5 {
                     r_bin += PUDDLE_TAG;
                 }
-                let s_bin = u32(clamp(round(ssr_refl * 15.0), 1.0, s_max));
+                let share = select(screen_share, 1.0, wet_film.x > 0.0 || puddle_refl > 0.0);
+                let s_bin = u32(clamp(round(ssr_refl * share * 15.0), 1.0, s_max));
                 alpha = 2.0 + f32(r_bin * 16u + s_bin);
             } else {
                 alpha = 1.0;
@@ -2480,7 +2608,7 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
 }
             if ssr_rough < 0.34 && ssr_refl > 0.14 {
                 let r_bin = u32(clamp(round((ssr_rough / 0.52) * 15.0), 0.0, 15.0));
-                let s_bin = u32(clamp(round(ssr_refl * 15.0), 1.0, 15.0));
+                let s_bin = u32(clamp(round(ssr_refl * screen_share * 15.0), 1.0, 15.0));
                 alpha = 2.0 + f32(r_bin * 16u + s_bin);
             } else {
                 alpha = 1.0;
@@ -2494,6 +2622,7 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
     }
 }
     return vec4<f32>(colour, alpha);
+}
 }
 }
 }

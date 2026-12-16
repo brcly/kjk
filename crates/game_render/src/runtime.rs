@@ -274,6 +274,11 @@ pub fn run(options: RunOptions) -> AppExit {
             None
         }
         Scene::Loaded(scene) => {
+            // Standalone viewers skip SettingsPlugin. Honor the run's lighting
+            // override before RollOffPlugin initializes the camera defaults.
+            if let Some(mode) = kjk_game::rolloff::forced() {
+                app.insert_resource(kjk_game::rolloff::LightingMode::named(mode));
+            }
             app.insert_resource(SceneContent(scene));
             None
         }
@@ -287,15 +292,16 @@ pub fn run(options: RunOptions) -> AppExit {
     };
     // `KJK_RAYS=off` makes the render device without ray queries, as on a
     // card that has none (`ray_structures`).
+    let mut device = bevy::render::settings::WgpuSettings::default();
+    if kjk_game::render_options::asked() == Some(false) {
+        device.disabled_features = Some(kjk_game::render_options::RAY_FEATURES);
+    }
+    if std::env::var_os("KJK_ROOM_ART").is_some() {
+        // Fine meshes come and go in small batches during a walk.
+        device.memory_hints = bevy::render::settings::MemoryHints::MemoryUsage;
+    }
     let render = bevy::render::RenderPlugin {
-        render_creation: match kjk_game::render_options::asked() {
-            Some(false) => bevy::render::settings::WgpuSettings {
-                disabled_features: Some(kjk_game::render_options::RAY_FEATURES),
-                ..default()
-            }
-            .into(),
-            _ => default(),
-        },
+        render_creation: device.into(),
         ..default()
     };
     let mut laps = kjk_game::launch_times::Laps::new("app");
