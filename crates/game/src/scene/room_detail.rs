@@ -121,6 +121,7 @@ fn read(source: Detail) -> Result<Mesh, String> {
     file.take((13 + corners * 44) as u64)
         .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
+    let bytes = crate::viewer::room_art::unpack(bytes, 12 + corners * 44)?;
     if bytes.len() < 12
         || &bytes[..4] != b"KJD1"
         || blake3::hash(&bytes).to_hex().as_str() != source.key

@@ -36,7 +36,7 @@ def cameras(plan):
     return modules
 
 
-def capture(binary, dest, module, shots, bundle):
+def capture(binary, dest, module, shots, bundle, settle):
     dest.mkdir(parents=True)
     env = os.environ.copy()
     for key in ('KJK_ROOM_ART', 'KJK_ROOM_ART_LIVE', 'KJK_ROOM_ART_CUES', 'KJK_ROOM_SURVEY'):
@@ -45,7 +45,7 @@ def capture(binary, dest, module, shots, bundle):
     if bundle:
         env['KJK_ROOM_ART'] = str(bundle.resolve())
     commands = ''.join(
-        f'camera {pose};wait {45 if i else 90}f;screenshot {name};dump {name};'
+        f'camera {pose};wait {max(90, settle) if not i else settle}f;screenshot {name};dump {name};'
         for i, (name, pose) in enumerate(shots.items())
     )
     log = dest / 'capture.log'
@@ -81,6 +81,7 @@ def capture(binary, dest, module, shots, bundle):
             facts['scene']['name'] != module
             or facts.get('room_art_warnings')
             or detail.get('failed')
+            or detail.get('reading')
             or bool(detail.get('groups')) != bool(bundle)
         ):
             raise RuntimeError(f'Unexpected room art state in {run}/{name}.json, see {log}')
@@ -133,7 +134,10 @@ def main():
     )
     for name in ('binary', 'bundle', 'out'):
         parser.add_argument(f'--{name}', type=Path, required=True)
+    parser.add_argument('--settle', type=int, default=60, help='Frames to settle at each pose')
     args = parser.parse_args()
+    if args.settle < 1:
+        parser.error('--settle must be positive')
     plan = tomllib.loads(args.plan.read_text())
     modules = cameras(plan)
     index = json.loads((args.bundle / 'pack.json').read_text())
@@ -142,7 +146,7 @@ def main():
     args.out.mkdir(parents=True)
     for module, shots in modules.items():
         for side, pack in [('off', None), ('on', args.bundle)]:
-            capture(args.binary, args.out / module / side, module, shots, pack)
+            capture(args.binary, args.out / module / side, module, shots, pack, args.settle)
     report = args.out / 'index.html'
     report.write_text(gallery(plan), encoding='utf-8')
     print(report)

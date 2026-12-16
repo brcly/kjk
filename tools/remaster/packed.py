@@ -7,7 +7,21 @@ import numpy as np
 from blake3 import blake3
 
 
-def encode(section, target):
+def write_geometry(target, data, compress):
+    """KJZ1 wraps an unchanged KJR1 room or KJD1 detail block."""
+    if compress:
+        import lz4.block
+
+        if len(data) > 256 * 1024 * 1024:
+            raise ValueError(f'Split geometry over 256 MiB before compressing {target}')
+        smaller = lz4.block.compress(data, mode='high_compression', compression=4, store_size=True)
+        if len(smaller) + 4 < len(data):
+            data = b'KJZ1' + smaller
+    with target.open('xb') as out:
+        out.write(data)
+
+
+def encode(section, target, compress=False):
     """Write static geometry as f32/u32 columns. Keep rigged props in JSON."""
     body = bytearray()
     for part in section['surfaces']:
@@ -35,11 +49,7 @@ def encode(section, target):
     metadata = json.dumps(section, separators=(',', ':'), allow_nan=False).encode()
     header = struct.pack('<I', len(metadata)) + metadata
     digest = blake3(header).update(body).digest()
-    with target.open('xb') as out:
-        out.write(b'KJR1')
-        out.write(digest)
-        out.write(header)
-        out.write(body)
+    write_geometry(target, b'KJR1' + digest + header + body, compress)
     return digest.hex()
 
 
