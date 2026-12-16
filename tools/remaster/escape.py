@@ -6,6 +6,7 @@ from pathlib import Path
 from room_job import Job
 from runs import Run
 from upper_deck import Z
+from watch import frame
 
 
 def corridors(survey, path):
@@ -87,9 +88,9 @@ def compartment(job, x, y):
             job.put(name, x, at, z=Z)
         job.put('FreightBank', x, at, -90, z=Z)
         job.put('WatchGlass', x, at, 90, z=Z)
-    for dy in (-5.46, 6.23):
-        job.put('WatchArch', x, y + dy, z=Z)
-    job.put('WatchCorbel', x, y + 0.843, z=Z)
+    for dy in (-3.35, 6.57):
+        frame(job, x, y + dy, Z)
+    frame(job, x, y + 1.77, Z, suspended=True)
     job.put('WatchEnd', x, y - 7.65, z=Z)
     job.put('WatchEnd', x, y + 7.65, 180, z=Z)
 
@@ -117,6 +118,7 @@ def stores(survey, path):
     )
     compartment(job, 0.135, 0.09)
     job.clearance.update(
+        terminal=[[3.21, -5.65, 0.056], [4.41, -4.42, 2.04]],
         crates=[[3.25, -2.26, 0.056], [4.29, 4.21, 0.825]],
         containers=[[-4.02, -2.26, 0.056], [-3.0, 4.21, 0.825]],
     )
