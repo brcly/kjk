@@ -155,13 +155,16 @@ def pack(args, dest):
                 detail.mkdir(exist_ok=True, parents=True)
                 blob = detail / (digest+'.bin')
                 if not blob.exists():
-                    blob.write_bytes(data)
+                    if args.lz4:
+                        packed.write_geometry(blob, data, True)
+                    else:
+                        blob.write_bytes(data)
             for name in (surface['texture'], surface.get('lightmap')):
                 if name and name+'.tga' not in assets and name+'.tpc' not in assets:
                     raise ValueError(f'Missing surface map {name} in {folder}')
         target.parent.mkdir(exist_ok=True, parents=True)
         if binary:
-            digest = packed.encode(section,target.with_suffix('.kjroom'))
+            digest = packed.encode(section, target.with_suffix('.kjroom'), args.lz4)
             if args.bundle:
                 entry = modules.setdefault(module, {'rooms': {}, 'textures': {}})
                 entry['rooms'][room] = digest
@@ -204,10 +207,13 @@ def main():
     output = c.add_mutually_exclusive_group()
     output.add_argument('--compact', action='store_true', help='Use binary static meshes and link identical TPCs')
     output.add_argument('--bundle', action='store_true', help='Self-contained pack with private textures')
+    c.add_argument('--lz4', action='store_true', help='Lossless mesh compression for --bundle or --compact')
     c.set_defaults(action=pack)
     for command in (p, b, c):
         command.add_argument('--out', required=True, type=Path)
     args = parser.parse_args()
+    if args.action is pack and args.lz4 and not (args.compact or args.bundle):
+        parser.error('--lz4 requires --bundle or --compact')
     try:
         if not hasattr(args, 'out'):
             return build(args, None)

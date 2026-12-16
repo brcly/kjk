@@ -3,6 +3,25 @@
 
 use super::Section;
 
+/// A compressed block expands to the exact original KJR1 or KJD1 bytes.
+/// Validate the declaration before LZ4 allocates. The caller verifies the
+/// inner type, content hash and counts as for a loose, uncompressed file.
+pub(crate) fn unpack(bytes: Vec<u8>, limit: usize) -> Result<Vec<u8>, String> {
+    let Some(block) = bytes.strip_prefix(b"KJZ1") else {
+        return Ok(bytes);
+    };
+    let mut header = block;
+    let size = count(&mut header)?;
+    if size <= bytes.len() || size > limit || size > block.len().saturating_mul(255) {
+        return Err("invalid compressed geometry size".into());
+    }
+    let raw = lz4_flex::decompress_size_prepended(block).map_err(|e| e.to_string())?;
+    if raw.len() != size {
+        return Err("incomplete compressed geometry".into());
+    }
+    Ok(raw)
+}
+
 fn take<'a>(data: &mut &'a [u8], bytes: usize) -> Result<&'a [u8], String> {
     let (head, rest) = data.split_at_checked(bytes).ok_or("short room buffer")?;
     *data = rest;
