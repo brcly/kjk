@@ -6839,7 +6839,7 @@ fn dead_klm_fallback_probe() -> Result<String, String> {
     }
     let klm = TextureIr {
         encoding: Encoding::Rgba16Float,
-        mips: vec![klm_bytes],
+        mips: vec![klm_bytes].into(),
         ..stored.clone()
     };
     let dead_outlier = kjk_game::viewer::klm_is_dead(&klm, &stored);
@@ -6849,7 +6849,7 @@ fn dead_klm_fallback_probe() -> Result<String, String> {
         lit_bytes.extend_from_slice(&pack_texel([0.05, 0.05, 0.05, 1.0]));
     }
     let lit_klm = TextureIr {
-        mips: vec![lit_bytes],
+        mips: vec![lit_bytes].into(),
         ..klm
     };
     let keep_lit = !kjk_game::viewer::klm_is_dead(&lit_klm, &stored);
@@ -7252,7 +7252,7 @@ fn mip0_untouched_probe() -> Result<String, String> {
         width: 16,
         height: 16,
         encoding: Encoding::Rgba8,
-        mips: made_mips(rgba, 16, 16),
+        mips: made_mips(rgba, 16, 16).into(),
         cube: false,
         frames: 1,
         facts: TextureFacts {
@@ -7278,7 +7278,7 @@ fn mip0_untouched_probe() -> Result<String, String> {
         width: 8,
         height: 8,
         encoding: Encoding::Bc3,
-        mips: vec![bc3_mip0, bc3_mip1],
+        mips: vec![bc3_mip0, bc3_mip1].into(),
         cube: false,
         frames: 1,
         facts: TextureFacts {
@@ -7349,7 +7349,7 @@ fn thin_fence_distant_coverage_probe() -> Result<String, String> {
         width: 16,
         height: 16,
         encoding: Encoding::Rgba8,
-        mips: stock_mips,
+        mips: stock_mips.into(),
         cube: false,
         frames: 1,
         facts: TextureFacts {
@@ -7378,7 +7378,7 @@ fn thin_fence_distant_coverage_probe() -> Result<String, String> {
         width: 16,
         height: 16,
         encoding: Encoding::Rgba8,
-        mips: bar2_stock,
+        mips: bar2_stock.into(),
         cube: false,
         frames: 1,
         facts: TextureFacts {
@@ -7416,7 +7416,7 @@ fn shared_images_variant_isolation_probe() -> Result<String, String> {
         width: 4,
         height: 4,
         encoding: Encoding::Rgba8,
-        mips: made_mips(vec![255; 4 * 4 * 4], 4, 4),
+        mips: made_mips(vec![255; 4 * 4 * 4], 4, 4).into(),
         cube: false,
         frames: 1,
         facts: TextureFacts {
@@ -7461,7 +7461,7 @@ fn flipbook_cutout_rescaled_all_frames_probe() -> Result<String, String> {
         width: 16,
         height: 16,
         encoding: Encoding::Rgba8,
-        mips: m0.clone(),
+        mips: m0.clone().into(),
         cube: false,
         frames: 2,
         facts: TextureFacts {

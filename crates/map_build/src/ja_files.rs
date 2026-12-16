@@ -646,7 +646,7 @@ pub fn texture(files: &Files, path: &str) -> Option<TextureIr> {
         width: rgba.width(),
         height: rgba.height(),
         encoding: Encoding::Rgba8,
-        mips: vec![rgba.into_raw()],
+        mips: vec![rgba.into_raw()].into(),
         cube: false,
         frames: 1,
         facts: TextureFacts {
@@ -672,7 +672,7 @@ fn one_colour(colour: &str) -> Option<TextureIr> {
         width: 1,
         height: 1,
         encoding: Encoding::Rgba8,
-        mips: vec![vec![byte(red), byte(green), byte(blue), 255]],
+        mips: vec![vec![byte(red), byte(green), byte(blue), 255]].into(),
         cube: false,
         frames: 1,
         facts: TextureFacts::default(),
@@ -703,7 +703,7 @@ fn frame_strip(files: &Files, anim: &AnimMap) -> Option<TextureIr> {
     }
     Some(TextureIr {
         height: height * frames.len() as u32,
-        mips: vec![rgba],
+        mips: vec![rgba].into(),
         facts: TextureFacts {
             alpha: frames.iter().any(|frame| frame.facts.alpha),
             strip: Some(FrameStrip {

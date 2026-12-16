@@ -281,7 +281,7 @@ fn textures_incremental_skips_unchanged_and_reloads_dirty() {
             width: 1,
             height: 1,
             encoding: Encoding::Rgba8,
-            mips: vec![vec![99, 99, 99, 255]],
+            mips: vec![vec![99, 99, 99, 255]].into(),
             cube: false,
             frames: 1,
             facts: TextureFacts::default(),

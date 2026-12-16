@@ -2983,7 +2983,7 @@ fn add_stored_fill_klm(
         return;
     };
     let (mut w, mut h) = (klm.width as usize, klm.height as usize);
-    let Some((first, smaller)) = klm.mips.split_first_mut() else {
+    let Some((first, smaller)) = Arc::make_mut(&mut klm.mips).split_first_mut() else {
         return;
     };
     let Some(pixels) = decode_rgba16f_f32(first, w, h) else {
@@ -3129,7 +3129,7 @@ fn load_dir_lightmap(source: &crate::level_data::BakeSource, file: &str) -> Opti
         width,
         height,
         encoding: asset_odyssey::texture::Encoding::Rgba8,
-        mips: vec![rgba.into_raw()],
+        mips: vec![rgba.into_raw()].into(),
         cube: false,
         frames: 1,
         facts,
@@ -3338,7 +3338,7 @@ fn detail_baked_with_fill<'a>(
                     width: picture.width(),
                     height: picture.height(),
                     encoding: asset_odyssey::texture::Encoding::Rgba8,
-                    mips: vec![picture.into_raw()],
+                    mips: vec![picture.into_raw()].into(),
                     ..texture.clone()
                 },
                 dir,
@@ -4565,7 +4565,7 @@ fn new_lightmap_picture(
         width: SIDE,
         height: SIDE,
         encoding: asset_odyssey::texture::Encoding::Rgba8,
-        mips: vec![[r, g, b, 255].repeat((SIDE * SIDE) as usize)],
+        mips: vec![[r, g, b, 255].repeat((SIDE * SIDE) as usize)].into(),
         cube: false,
         frames: 1,
         facts: Default::default(),
@@ -5435,7 +5435,7 @@ pub fn module_scene_with(
         sound: None,
         name: module.to_string(),
         models,
-        images: crate::scene::SharedImages::for_rooms(room_assets, &textures),
+        images: crate::scene::SharedImages::for_rooms(room_assets, &mut textures),
         textures,
         missing,
         entry: Some((ir.entry_position, ir.entry_direction)),

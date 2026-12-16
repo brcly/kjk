@@ -3059,7 +3059,7 @@ fn make_rgba_ir(width: u32, height: u32, mips: Vec<Vec<u8>>) -> TextureIr {
         width,
         height,
         encoding: Encoding::Rgba8,
-        mips,
+        mips: mips.into(),
         cube: false,
         frames: 1,
         facts: asset_odyssey::texture::TextureFacts {
