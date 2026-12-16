@@ -1,6 +1,6 @@
 # Endar Spire environment preview
 
-The command module uses the [crew quarters](README.md) and twelve room recipes. It keeps the original walkmeshes, events, actors, doors and camera tracks. The two remaining model entries in the 15-entry survey are the space backdrop and an empty entry. The command bridge still uses original displays, consoles and glass. This is a local art preview. Campaign installation and the player-facing option remain open.
+The command module uses the [crew quarters](README.md) and twelve room recipes. Its two remaining survey entries are the space backdrop and an empty entry. Four more recipes cover the escape deck. The 09b door is unchanged. Both modules use original walkmeshes, events, actors, doors and camera tracks. The bridge still uses original displays, consoles and glass. This is a local art preview. Campaign installation and the player-facing option remain open.
 
 ## Build the shared library
 
@@ -16,6 +16,14 @@ python3 -B tools/remaster/ship.py "$run/survey.json" --out target/ship-check --c
 python3 -B tools/remaster/ship.py "$run/survey.json" --out target/ship \
     --library target/ship-check/library --baker "$d/occlusion" \
     --reducer "$d/reduce" --include "$d/streamed"
+
+# Survey the escape deck separately. Set escape_run to the new run folder.
+env -u KJK_ROOM_ART KJK_ROOM_SURVEY='*' target/release/kjk module k1 end_m01ab \
+    --lighting enhanced --headless --cmds 'wait 35f; dump survey; quit'
+python3 -B tools/remaster/ship.py "$escape_run/survey.json" --out target/escape \
+    --baker "$d/occlusion" --reducer "$d/reduce"
+python3 -B tools/remaster/rooms.py pack --compact "$d/streamed" \
+    target/ship/*/streamed target/escape/*/streamed --out target/spire
 ```
 
 Omit `--library` to make fresh editable .blend files and .npz exports. Re-export an edited library with its Blender script and `--export-only` in a working copy. A reused library is linked into the new job directory, so keep the source available. Select a subset by repeating `--room 03a --room 06a`. Use `--include` for each additional prebuilt room. A failed bake leaves its inputs and completed siblings for inspection. Combine known-good rooms with `rooms.py pack --compact` after a repair.
@@ -34,6 +42,9 @@ Copy `preview/override` into a fresh disposable game view, preserving hard links
 | 06a, 08b, 08c | Passage + Junction, upper_deck.py | Damaged hatch, service spur and short galleries |
 | 08a | Watch + Junction, upper_deck.py | Live signal on the relay desk, four amber shutters and side portal |
 | 07a | Bridge, bridge.py | Chart projection, 18 seat pivots, helm recess, original display planes and exterior |
+| 09a | Passage + Junction, escape.py | Preserve both outer bends, entry transitions, central intersection and live effects |
+| 10a, 11a | Watch + Escape, escape.py | Cargo, starfield and glass. Inspect both sides of the power bench and the door offsets |
+| 12a | Passage + Escape, escape.py | Four shallow ramps, pod sleeves, original iris, terminal, signs and boarding scene |
 
 ## Fit and safety checks
 
@@ -51,11 +62,13 @@ The triangle/box test catches faces spanning a lane even if every vertex lies ou
 
 - `rooms.py pack` still writes JSON by default. `ship.py` uses `--compact`. The packer links identical TPC payloads inside its new output and falls back to copies on filesystems without hard links. Treat the output as immutable. Edit and regenerate sources, since editing a linked texture in place would change every linked copy. TXI and light bindings remain local.
 - A .kjroom starts with KJR1 and a 32-byte BLAKE3 digest of the remaining bytes. These contain a little-endian u32 JSON length, the original JSON metadata with empty static arrays, and one block per surface. Each block has two u32 counts (vertices, indices), then contiguous f32 position, normal, UV and optional lightmap UV arrays followed by u32 indices. Rigged furniture stays in the header. The reader checks byte lengths and digest, then uses the regular section validator before any cut. Keep only one representation per room. An adjacent JSON file takes precedence.
-- Fine detail stays in the same hashed files in both packs. Long runs in 03a, 06a and 07a use `stream.py --span 11` to keep dense groups local. This is a splitting target. Small groups and surfaces that cannot be usefully simplified can still span a longer distance.
+- Fine detail stays in the same hashed files in both packs. Long runs in 03a, 06a, 07a and 09a use `stream.py --span 11` to keep dense groups local. This is a splitting target. Small groups and surfaces that cannot be usefully simplified can still span a longer distance.
 
 ## Local validation
 
-Thirteen command-module rooms were loaded together. Thirty matched 1600 × 900 viewer angles used enhanced lighting, TAA, PBR and full SSR. The original launch had no room detail. The preview registered 585 groups, 695 shared images and zero failed detail loads. A saved game at the open cabin hatch switched off, on, off and on at 0, 2, 4 and 6 seconds without a level reload. The separate simulation runs met 25/25 opening and return goals and 55/55 full Endar Spire goals. Both original and preview runs reported one missing script. Simulation checks cannot detect a purely visual obstruction.
+The command module and escape deck were reviewed at 30 and 27 matched 1600 × 900 angles respectively with enhanced lighting, TAA, PBR and full SSR. The original launch had no room detail. The preview registered 585 groups in the command module and 286 in the escape deck with zero failed detail loads. A saved game at the open cabin hatch switched off, on, off and on at 0, 2, 4 and 6 seconds without a level reload.
+
+The combined preview passed 25/25 opening and return goals and 55/55 full Endar Spire goals. Both original and preview runs reported one missing script. Simulation checks cannot detect a purely visual obstruction. Review the pod threshold from both ends, from the terminal, and in the boarding cut before release.
 
 ### Twelve-room cost comparison before adding the bridge
 

@@ -186,20 +186,40 @@ def keys(p, x, z, n):
         box('Plunger', tint, x + (i - (n - 1) * 0.5) * 0.062, 0.058, z, 0.047, 0.038, 0.081, 0.008)
 
 
-def bank(parent):
+def bank(parent, *, glazing=False, freight=False):
     """A wardrobe-sized plug-in distribution cabinet, facing local +Y."""
     s = Section(parent, 'Wall plenum')
     b = s.box
-    b('Backing', 'iron', 0, -6.151, 0.181, SPAN, 0.25, 3.046)
-    b('Fascia', 'hull', 0, -6.003, 0.941, SPAN - 0.01, 0.143, 1.49, 0.019)
-    b('Return', 'iron', 0, -5.859, 1.423, SPAN, 0.358, 0.129, 0.021)
-    for i in range(3):
-        x = (i - 1) * SPAN / 3
-        b('Cover', 'locker', x, -5.928, 0.951, SPAN / 3 - 0.027, 0.119, 0.809, 0.026)
-        b('Seam', 'belt', x, -5.862, 0.67, 0.877, 0.016, 0.038, 0.004)
-        b('Cam', 'alloy', x, -5.846, 0.666, 0.225, 0.041, 0.092, 0.011)
-        for dx in (-0.584, 0.584):
-            s.bolt(x + dx, -5.868, 1.217)
+    if glazing:
+        b('Lower sill', 'iron', 0, -6.034, 0.395, SPAN, 0.479, 0.396, 0.014)
+        b('Reveal', 'pearl', 0, -5.985, 0.568, SPAN, 0.607, 0.159, 0.018)
+        b('Edge', 'alloy', 0, -5.664, 0.535, SPAN, 0.058, 0.125, 0.011)
+        b('Upper reveal', 'iron', 0, -5.463, 1.684, SPAN, 1.102, 0.224, 0.009)
+        b('Coaming', 'rim', 0, -5.214, 1.571, SPAN, 0.453, 0.163, 0.016)
+        for sign in (-1, 1):
+            b(
+                'Weather strip',
+                'seal',
+                sign * SPAN * 0.25,
+                -5.879,
+                0.644,
+                SPAN * 0.49,
+                0.184,
+                0.051,
+                0.008,
+            )
+            b('Lock', 'ruby', sign * SPAN * 0.25, -5.696, 0.601, 0.568, 0.232, 0.101, 0.021)
+    else:
+        b('Backing', 'iron', 0, -6.151, 0.181, SPAN, 0.25, 3.046)
+        b('Fascia', 'hull', 0, -6.003, 0.941, SPAN - 0.01, 0.143, 1.49, 0.019)
+        b('Return', 'iron', 0, -5.859, 1.423, SPAN, 0.358, 0.129, 0.021)
+        for i in range(3):
+            x = (i - 1) * SPAN / 3
+            b('Cover', 'locker', x, -5.928, 0.951, SPAN / 3 - 0.027, 0.119, 0.809, 0.026)
+            b('Seam', 'belt', x, -5.862, 0.67, 0.877, 0.016, 0.038, 0.004)
+            b('Cam', 'alloy', x, -5.846, 0.666, 0.225, 0.041, 0.092, 0.011)
+            for dx in (-0.584, 0.584):
+                s.bolt(x + dx, -5.868, 1.217)
     b('Box', 'seal', 0, -5.872, 0.221, SPAN, 0.398, 0.663, 0.018)
     b('Header', 'ruby', 0, -5.642, -0.074, SPAN, 0.234, 0.185, 0.011)
     for k in (-1, 1):
@@ -211,6 +231,23 @@ def bank(parent):
     b('Slab', 'belt', 0, -5.784, -0.68, SPAN, 0.597, 1.178, 0.024)
     b('Toe', 'oxide', 0, -5.333, -1.099, SPAN, 0.696, 0.302, 0.026)
     b('Kick', 'rim', 0, -4.962, -1.012, SPAN, 0.08, 0.068, 0.007)
+    if freight:
+        # Flush restraints leave space for the original containers and crew.
+        for i in range(4):
+            x = (i - 1.5) * SPAN / 4
+            p = Section(parent, 'Cargo restraint', (x, -5.298, -0.596), 29)
+            panel = p.box
+            panel('Bay', 'oxide', 0, -0.121, 0, 0.95, 0.369, 0.974, 0.017)
+            panel('Enamel', 'locker', 0, 0.043, 0.023, 0.883, 0.078, 0.818, 0.018)
+            panel('Track', 'belt', 0, 0.089, 0.081, 0.609, 0.028, 0.185, 0.014)
+            panel('Saddle', 'seal', 0, 0.103, 0.083, 0.435, 0.027, 0.153, 0.009)
+            panel('Grip', 'rim', 0, 0.133, 0.086, 0.277, 0.031, 0.051, 0.009)
+            for sign in (-1, 1):
+                panel('Pivot', 'iron', sign * 0.144, 0.13, 0.084, 0.045, 0.063, 0.112, 0.006)
+                panel('Tab', 'ruby', sign * 0.251, 0.109, 0.084, 0.036, 0.024, 0.117, 0.004)
+            for dx in (-0.15, 0, 0.15):
+                panel('Bumper', 'iron', dx, 0.091, -0.223, 0.098, 0.034, 0.188, 0.008)
+        return
     # A console face projects 40 cm further at deck level.
     for i in (-1, 0, 1):
         x = i * 0.982
