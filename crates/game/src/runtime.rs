@@ -425,6 +425,7 @@ pub fn run(options: RunOptions) -> AppExit {
             crate::sound::SoundPlugin,
             (
                 crate::blade_fx::BladeFxPlugin,
+                crate::blade_debug::BladeDebugPlugin,
                 crate::landing_fx::LandingFxPlugin,
             ),
             crate::body_marks::BodyMarksPlugin,
@@ -681,6 +682,7 @@ pub fn set_campaign(ui: &mut crate::ui_view::Ui, campaign: vfs::Game) {
         return;
     }
     if assets.game == campaign {
+        ui.vm.session.campaign = Some(campaign);
         return;
     }
     let discovery = crate::discover();
