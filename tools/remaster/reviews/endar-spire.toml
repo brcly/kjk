@@ -80,6 +80,19 @@ glass = [34.32, 160.41, 1.54, 170, -7, 78]
 reverse = [34.48, 160.16, 1.55, -88, 0, 76]
 
 [[section]]
+module = "end_m01aa"
+title = "Flight instruments"
+note = "The original amber displays sit behind fitted bezels. Check the controls, seat strips and the edges of the recessed helm from above."
+[section.shots]
+sight = [37.51, 156.92, 1.56, 51, -14, 70]
+wing = [39.45, 148.4, 1.48, 12, -20, 56]
+switches = [37.128, 156.328, 1.59, 9, -41, 63]
+span = [34.373, 161.93, 1.56, 90, -24, 78]
+keys = [35.212, 162.648, 1.54, 90, -47, 56]
+track = [35.208, 163.28, 0.51, -90, -23, 67]
+pit = [34.373, 157.76, 2.3, 90, -89, 86]
+
+[[section]]
 module = "end_m01ab"
 title = "Escape deck"
 note = "Two turns, one warning light and a clear route down the central passage."
