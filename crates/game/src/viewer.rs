@@ -3706,7 +3706,24 @@ pub fn module_scene_with(
     let grass_placing = area.grass.as_ref();
     let has_grass =
         grass.as_ref().is_some_and(|drawn| !drawn.missing_texture) && !grassy.is_empty();
-    let art = std::env::var_os("KJK_ROOM_ART").filter(|_| game == Game::Kotor1);
+    let mut room_assets = room_art::Assets::default();
+    let art = std::env::var_os("KJK_ROOM_ART")
+        .filter(|_| game == Game::Kotor1)
+        .and_then(
+            |root| match room_art::Library::open(root.into(), module, resolver) {
+                Ok(library) => library,
+                Err(reason) => {
+                    room_assets
+                        .warnings
+                        .push(format!("Keeping original area {module}: {reason}"));
+                    None
+                }
+            },
+        );
+    let art_textures = art
+        .as_ref()
+        .and_then(|a| a.textures.as_ref())
+        .unwrap_or(resolver);
     let live_art = art.is_some() && std::env::var_os("KJK_ROOM_ART_LIVE").is_some_and(|v| v == "1");
     let mut original_art = BTreeMap::new();
     let room_results = par_map(&area.rooms, |room| {
@@ -3735,22 +3752,22 @@ pub fn module_scene_with(
     });
     let mut furniture = Vec::new();
     let mut window_light = None;
-    let mut room_assets = room_art::Assets::default();
     for (room, (built, floor_faces, floor_error)) in area.rooms.iter().zip(room_results) {
         let room_idx = rooms.len();
         let index = match built {
             Some((mut ir, grass_tufts, fx_item)) => {
-                if let Some(path) = art.as_deref().and_then(|root| {
-                    room_art::manifest(std::path::Path::new(root), module, &room.model)
-                }) {
+                if let Some(manifest) = art
+                    .as_ref()
+                    .and_then(|library| library.manifest(module, &room.model))
+                {
                     let original = live_art.then(|| Placed {
                         is_static: true,
                         ..Placed::at(ir.clone(), room.position)
                     });
                     match room_art::apply(
-                        &path,
+                        manifest,
                         module,
-                        resolver,
+                        art_textures,
                         &mut ir,
                         window_light.is_none(),
                         (&mut room_assets, models.len()),
@@ -3762,7 +3779,9 @@ pub fn module_scene_with(
                             }
                             furniture.push((room.position, props));
                         }
-                        Err(error) => warn!("Keeping original room {}: {error}", room.model),
+                        Err(error) => room_assets
+                            .warnings
+                            .push(format!("Keeping original room {}: {error}", room.model)),
                     }
                 }
                 if let (Some((tufts, lightmap)), Some(drawn)) = (grass_tufts, grass.as_mut()) {
@@ -4284,7 +4303,7 @@ pub fn module_scene_with(
     // Lamps placed by hand (built-in and mod `[[lamp]]`, under D23).
     let lamps = crate::lamps::place(resolver, game, module, &level_data, classic, &mut models);
     let (mut textures, mut missing) =
-        textures(resolver, models.iter().chain(original_art.values()));
+        textures(art_textures, models.iter().chain(original_art.values()));
     if let Some(default_env) = creatures.default_envmap.as_deref()
         && !textures.contains_key(default_env)
         && textures.values().any(|tex| {
@@ -4320,7 +4339,7 @@ pub fn module_scene_with(
     }
     laps.lap("textures");
     let stored = Stored {
-        resolver,
+        resolver: art_textures,
         lightmaps: &stored_lightmaps,
         dead_klms: &dead_klms,
     };

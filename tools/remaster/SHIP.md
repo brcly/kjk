@@ -4,31 +4,37 @@ The command module uses the [crew quarters](README.md) and twelve room recipes. 
 
 ## Build the shared library
 
-Run from the checkout root in the [isolated game view](PRODUCTION.md). Use the full original module survey, including all rooms. The authoring tools require Python 3.11+, NumPy, Pillow, blake3, Blender, the [Embree baker](README.md#build-an-isolated-preview) and the [mesh reducer](OPTIMIZATION.md). The cabin has its own animation, prop and window rig. Build it separately through [streaming](STREAMING.md) and include its single-room output.
+Run from the checkout root in the [isolated game view](PRODUCTION.md). Use full original module surveys, including all rooms. The authoring tools require Python 3.11+, NumPy, Pillow, blake3, Blender, the [Embree baker](README.md#build-an-isolated-preview) and the [mesh reducer](OPTIMIZATION.md). Point KJK at the original game view and a separate profile. Keep both survey files in local scratch space.
 
 ```sh
-env -u KJK_ROOM_ART KJK_ROOM_SURVEY='*' target/release/kjk module k1 end_m01aa \
-    --lighting enhanced --headless --cmds 'wait 35f; dump survey; quit'
+unset KJK_ROOM_ART KJK_ROOM_ART_LIVE KJK_ROOM_ART_CUES
+for module in end_m01aa end_m01ab; do
+    KJK_ROOM_SURVEY='*' target/release/kjk module k1 "$module" \
+        --lighting enhanced --headless --cmds 'wait 35f; dump survey; quit'
+done
 
-# Set run to the reported folder. Choose fresh output paths.
+# Set command_run and escape_run to the two reported run folders.
 d=target/berth
-python3 -B tools/remaster/ship.py "$run/survey.json" --out target/ship-check --check-only
-python3 -B tools/remaster/ship.py "$run/survey.json" --out target/ship \
-    --library target/ship-check/library --baker "$d/occlusion" \
-    --reducer "$d/reduce" --include "$d/streamed"
+python3 -B tools/remaster/ship.py "$command_run/survey.json" "$escape_run/survey.json" \
+    --cabin --bundle --out target/ship --baker "$d/occlusion" --reducer "$d/reduce"
 
-# Survey the escape deck separately. Set escape_run to the new run folder.
-env -u KJK_ROOM_ART KJK_ROOM_SURVEY='*' target/release/kjk module k1 end_m01ab \
-    --lighting enhanced --headless --cmds 'wait 35f; dump survey; quit'
-python3 -B tools/remaster/ship.py "$escape_run/survey.json" --out target/escape \
-    --baker "$d/occlusion" --reducer "$d/reduce"
-python3 -B tools/remaster/rooms.py pack --compact "$d/streamed" \
-    target/ship/*/streamed target/escape/*/streamed --out target/spire
+# Check with the original game resources. The pack never goes in override.
+KJK_ROOM_ART="$PWD/target/ship/preview" KJK_ROOM_ART_LIVE=1 \
+    target/release/kjk module k1 end_m01aa --lighting enhanced
 ```
 
-Omit `--library` to make fresh editable .blend files and .npz exports. Re-export an edited library with its Blender script and `--export-only` in a working copy. A reused library is linked into the new job directory, so keep the source available. Select a subset by repeating `--room 03a --room 06a`. Use `--include` for each additional prebuilt room. A failed bake leaves its inputs and completed siblings for inspection. Combine known-good rooms with `rooms.py pack --compact` after a repair.
+Use fresh output paths. The cabin has its own animation, prop and window rig. Omit `--cabin` and use `--include "$d/streamed"` to reuse a previously built [cabin](STREAMING.md). Repeat `--include` for each additional prebuilt room. A failed bake leaves completed siblings for inspection. Combine known-good rooms with `rooms.py pack --bundle` after a repair.
 
-Copy `preview/override` into a fresh disposable game view, preserving hard links if supported. Set `KJK_ROOM_ART` to the absolute path of `preview/rooms`. Leave the install and personal profile untouched. Use `KJK_ROOM_ART_LIVE=1` for the developer F10 switch. For comparisons, unset both variables for the original launch, then set only the room directory for the second launch.
+For faster iteration, omit `--cabin` and use `--check-only` to validate the selected fitted rooms without baking. Repeat `--room 03a --room 06a` to select a subset. Use `--library target/ship/library` on the next job to reuse Blender exports. Re-export an edited library with its Blender script and `--export-only` in a working copy. Keep the source available while using its linked exports.
+
+## Matched review
+
+```sh
+python3 -B tools/remaster/review.py --binary target/release/kjk \
+    --bundle target/ship/preview --out target/ship-review
+```
+
+Open `target/ship-review/index.html` locally. [The shot list](reviews/endar-spire.toml) drives both launches per module. To review a different area, pass `--plan` with its own sections and six-number camera poses. The tool expects streamed groups in the second launch. It checks component failures, warnings and the module name in every dump. A stock fallback fails the review. Check shots manually for unloaded detail, changing effects, clipping and visible art errors. For gameplay use the developer F10 switch with `KJK_ROOM_ART_LIVE=1`. Leave live switching off for cost measurements.
 
 ## Where to work
 
@@ -53,14 +59,15 @@ Work in local metres. The Blender run points along +X with +Z up. Give `runs.Run
 Survey each new model. `room_job.Job` checks the module, unique stationary nodes and full cut bounds. Keep light effects, window glass, animated elements and interaction targets out of the cut list. Write named low/high boxes under `[clearance]` for walking lanes, swept door areas, cargo and other protected spaces. Test slopes in short steps. Run the job before baking.
 
 ```sh
-python3 -B tools/remaster/rooms.py check target/ship-check/library/04a.toml
+python3 -B tools/remaster/rooms.py check target/ship/library/04a.toml
 ```
 
 The triangle/box test catches faces spanning a lane even if every vertex lies outside it. An early arch had just such a face. Connect corresponding profile stations explicitly and check the foot of each frame in both directions. Volumes only guard the chosen spaces against replacement triangles. Inspect other contacts, view-dependent occlusion, native effects, actors and the off state in the engine. Exercise the actual gameplay route too.
 
 ## Pack and runtime
 
-- `rooms.py pack` still writes JSON by default. `ship.py` uses `--compact`. The packer links identical TPC payloads inside its new output and falls back to copies on filesystems without hard links. Treat the output as immutable. Edit and regenerate sources, since editing a linked texture in place would change every linked copy. TXI and light bindings remain local.
+- With `--bundle`, the viewer reads the versioned `pack.json` index at the root of `KJK_ROOM_ART`. Each module lists its room digests and maps resource names to BLAKE3 keys under `textures/`. The renderer mounts only that module's verified images and TXIs, sharing identical payloads. Existing TPC, TGA or TXI bindings take precedence. A collision, invalid index or damaged texture keeps the area original. A bad room header or digest keeps that room original. Check `facts.room_art_warnings` and the log for reasons. Hashes detect corruption. Use only trusted local builds.
+- For legacy jobs, `rooms.py pack` writes JSON by default. `ship.py` defaults to compact rooms. Both loose modes require the generated override in an isolated view and `KJK_ROOM_ART` pointing to the rooms directory. The packer links identical TPCs inside its output when possible. Treat all packed output as immutable.
 - A .kjroom starts with KJR1 and a 32-byte BLAKE3 digest of the remaining bytes. These contain a little-endian u32 JSON length, the original JSON metadata with empty static arrays, and one block per surface. Each block has two u32 counts (vertices, indices), then contiguous f32 position, normal, UV and optional lightmap UV arrays followed by u32 indices. Rigged furniture stays in the header. The reader checks byte lengths and digest, then uses the regular section validator before any cut. Keep only one representation per room. An adjacent JSON file takes precedence.
 - Fine detail stays in the same hashed files in both packs. Long runs in 03a, 06a, 07a and 09a use `stream.py --span 11` to keep dense groups local. This is a splitting target. Small groups and surfaces that cannot be usefully simplified can still span a longer distance.
 
@@ -68,7 +75,35 @@ The triangle/box test catches faces spanning a lane even if every vertex lies ou
 
 The command module and escape deck were reviewed at 30 and 27 matched 1600 × 900 angles respectively with enhanced lighting, TAA, PBR and full SSR. The original launch had no room detail. The preview registered 585 groups in the command module and 286 in the escape deck with zero failed detail loads. A saved game at the open cabin hatch switched off, on, off and on at 0, 2, 4 and 6 seconds without a level reload.
 
-The combined preview passed 25/25 opening and return goals and 55/55 full Endar Spire goals. Both original and preview runs reported one missing script. Simulation checks cannot detect a purely visual obstruction. Review the pod threshold from both ends, from the terminal, and in the boarding cut before release.
+The combined preview passed 25/25 opening and return goals and 55/55 full Endar Spire goals. An extended route in an isolated profile reached all 62 goals with the bundle, including seven additional save points. Both original and preview runs reported one missing script. Simulation checks cannot detect a purely visual obstruction. Review the pod threshold from both ends, from the terminal, and in the boarding cut before release.
+
+### Full ship build and first load
+
+The clean Blender build produced 17 rooms, 871 streamed groups, and 1,438.5 MiB including 220.0 MiB of texture data. The two modules together bind 2,165 image and TXI names to 367 unique files. Verified each room, detail and texture digest. Rebuilding after signed-zero normalization changed mesh digests. Across all 57 matched cameras the average absolute channel differences between the two preview builds were 1.57/255 on the command deck and 1.16/255 on starboard. Repeated original launches measured 1.56 and 1.41 respectively. Effects and temporal filtering vary between launches.
+
+The viewer now checks the fitted-light grid cache when it discovers ray support after loading the scene. The initial light fitting and direct-scale sampling can process separate rooms in parallel. Retain the original order of sums inside each room and the final area sum. A changed reduction order can alter the exposure on a large deck.
+
+In separate empty stores, single 1280 × 720 viewer launches on the same 16-thread machine gave the following scene-spawn times (images, meshes and materials, including initial light fitting). Keep the pack fixed when measuring. Use a fresh `KJK_STORE` for each cold run and compare the resulting fitted-light cache payloads.
+
+| Module | Serial | Parallel | Cache output |
+| --- | ---: | ---: | --- |
+| Command | 22.48 s | 6.29 s | Byte-identical |
+| Escape | 7.38 s | 3.25 s | Byte-identical |
+
+An earlier 1600 × 900 launch with the same command-deck pack measured 22.43 s cold and 2.28 s with a populated cache. These figures cover a single viewer phase. Measure gameplay transitions separately.
+
+### Thirteen-room command-deck walk
+
+Use the same settings and route as the twelve-room test below. Texture clones share immutable mip data and copy on write. Identical room images can share their pixel data even when material settings differ. The command module shared 593 MiB across 695 image aliases and the escape deck 141 MiB across 169. These are logical byte counts, separate from the sampled process and GPU memory.
+
+| Mode | Process MiB | GPU MiB | Opaque ms | p95 ms | p99 ms | Hitches |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original, one control per build | 1,563–1,827 | 815 | 1.09–1.75 | 17.29–17.46 | 17.73–18.12 | 0 |
+| Loose compact, before sharing | 4,852–4,953 | 1,585–1,587 | 2.16–2.17 | 17.46–17.62 | 18.86–19.38 | 3 |
+| Loose compact, shared | 4,209–4,449 | 1,651 | 2.20–2.61 | 17.38–17.43 | 17.96–17.98 | 0 |
+| Indexed bundle, shared | 4,272–4,341 | 1,585–1,631 | 2.14–2.22 | 17.35–17.37 | 17.86–18.10 | 0 |
+
+The two compact runs per build averaged 574 MiB less process memory after sharing. GPU use increased slightly in that sample. The indexed bundle ran in a game view with only the walk fixture in override. Repeat on a lower-tier GPU and through a module change before selecting defaults.
 
 ### Twelve-room cost comparison before adding the bridge
 

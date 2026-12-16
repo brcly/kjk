@@ -3095,14 +3095,22 @@ pub(crate) fn spawn_scene(
     // shine (`fitted_lights`). They reach the rooms and every object, as a
     // fight's light does.
     if kjk_game::light_mode::wanted_in_rt_mode(loaded.lighting_mode, loaded.baked) {
-        let prebuilt = if std::env::var_os("KJK_FITTED_DUMP").is_none()
-            && loaded.lit
+        let cacheable = loaded.lit && std::env::var_os("KJK_FITTED_DUMP").is_none();
+        let prebuilt = if cacheable
             && let Some(prebuilt) = loaded
                 .builds
                 .get::<crate::fitted_lights::Prebuilt>()
                 .cloned()
         {
             prebuilt
+        } else if cacheable
+            && !loaded.images.room_art.textures.is_empty()
+            && let Some(game) = loaded.game
+        {
+            // A viewer scene can load before the adapter advertises RT.
+            // Use the same geometry-keyed grid cache as the gameplay loader
+            // when dense replacement rooms first need their lights here.
+            crate::fitted_lights::build_for_scene(loaded, game.key())
         } else {
             let fitted = if loaded.lit {
                 crate::fitted_lights::lights(loaded)
@@ -3263,6 +3271,17 @@ pub(crate) fn spawn_scene(
         .iter()
         .filter_map(|room| room.floor_error.as_deref())
         .collect();
+    let room_warnings = &loaded.images.room_art.warnings;
+    for reason in room_warnings {
+        warn!("{reason}");
+    }
+    if room_warnings.is_empty() {
+        facts.0.remove("room_art_warnings");
+    } else {
+        facts
+            .0
+            .insert("room_art_warnings".into(), serde_json::json!(room_warnings));
+    }
     if let Ok(selection) = std::env::var("KJK_ROOM_SURVEY") {
         facts.0.insert(
             "room_survey".into(),

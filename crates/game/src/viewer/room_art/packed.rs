@@ -25,8 +25,13 @@ fn column<const N: usize>(data: &mut &[u8], len: usize) -> Result<Vec<[f32; N]>,
         .collect())
 }
 
-pub(super) fn decode(mut data: &[u8]) -> Result<Section, String> {
-    if take(&mut data, 4)? != b"KJR1" || take(&mut data, 32)? != blake3::hash(data).as_bytes() {
+pub(super) fn decode(mut data: &[u8], expected: Option<blake3::Hash>) -> Result<Section, String> {
+    let magic = take(&mut data, 4)?;
+    let digest = take(&mut data, 32)?;
+    if magic != b"KJR1"
+        || expected.is_some_and(|hash| hash.as_bytes() != digest)
+        || digest != blake3::hash(data).as_bytes()
+    {
         return Err("invalid packed room header or digest".into());
     }
     let size = count(&mut data)?;

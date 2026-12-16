@@ -7,10 +7,9 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-import numpy as np
-
-import kit
 import clearance
+import kit
+import numpy as np
 
 
 def key(value):
@@ -116,9 +115,11 @@ def build(args, dest):
 
 def pack(args, dest):
     pixels = {}
-    if args.compact:
+    modules = {}
+    binary = args.compact or args.bundle
+    if binary:
         import packed
-    override = dest / 'override'
+    override = dest / ('textures' if args.bundle else 'override')
     override.mkdir()
     rigs, prefixes = set(), set()
     for folder in args.rooms:
@@ -129,7 +130,8 @@ def pack(args, dest):
         section = json.loads(source.read_bytes())
         module, room = key(section['module']), key(section['room'])
         target = dest / 'rooms' / module / f'{room}.json'
-        if target.exists() or source.name != target.name or section['version'] != 1:
+        if (target.exists() or target.with_suffix('.kjroom').exists()
+                or source.name != target.name or section['version'] != 1):
             raise ValueError(f'Duplicate room or invalid manifest {source}')
         if section.get('window_light'):
             if module in rigs:
@@ -158,19 +160,27 @@ def pack(args, dest):
                 if name and name+'.tga' not in assets and name+'.tpc' not in assets:
                     raise ValueError(f'Missing surface map {name} in {folder}')
         target.parent.mkdir(exist_ok=True, parents=True)
-        if args.compact:
-            packed.encode(section,target.with_suffix('.kjroom'))
+        if binary:
+            digest = packed.encode(section,target.with_suffix('.kjroom'))
+            if args.bundle:
+                entry = modules.setdefault(module, {'rooms': {}, 'textures': {}})
+                entry['rooms'][room] = digest
         else:
             shutil.copyfile(source,target)
         del section
         for name, path in assets.items():
             if not key(path.stem).startswith(prefix) or (override / name).exists():
                 raise ValueError(f'Unexpected or duplicate resource {path}')
-            if args.compact:
+            if args.bundle:
+                entry['textures'][name] = packed.store_blob(path, override)
+            elif args.compact:
                 packed.store_map(path,override/name,pixels)
             else:
                 shutil.copyfile(path, override / name)
         print(f'{module}/{room}  {prefix}  {len(assets)} resources')
+    if args.bundle:
+        index = dict(version=1, modules=modules)
+        (dest/'pack.json').write_text(json.dumps(index, indent=2, sort_keys=True)+'\n')
 
 
 def main():
@@ -191,7 +201,9 @@ def main():
     check.set_defaults(action=build)
     c = commands.add_parser('pack', help='Combine independent builds for a disposable game view')
     c.add_argument('rooms', nargs='+', type=Path)
-    c.add_argument('--compact',action='store_true',help='Use binary static meshes and link identical TPCs')
+    output = c.add_mutually_exclusive_group()
+    output.add_argument('--compact', action='store_true', help='Use binary static meshes and link identical TPCs')
+    output.add_argument('--bundle', action='store_true', help='Self-contained pack with private textures')
     c.set_defaults(action=pack)
     for command in (p, b, c):
         command.add_argument('--out', required=True, type=Path)

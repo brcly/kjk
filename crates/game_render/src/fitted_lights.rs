@@ -1088,13 +1088,13 @@ fn gives(light: &Light, at: Vec3, normal: Option<Vec3>) -> f32 {
 /// halls and door openings: "too bright". He also said its screens and
 /// panels gave too little light, because that form made them weaker too.
 fn level(loaded: &LoadedScene, lights: &mut [Light], rooms: &[Option<usize>], hidden: usize) {
-    let mut kept: Vec<(f32, f32, f32)> = vec![(1.0, 1.0, 1.0); loaded.rooms.len()];
-    let mut maps: HashMap<Option<String>, Option<LampTexture>> = HashMap::new();
-    let mut said: Vec<String> = Vec::new();
-    for (room, view) in loaded.rooms.iter().enumerate() {
+    // Each room reads the same unscaled lights. Keep the summation order
+    // inside each room, and apply its shares only after all workers finish.
+    let kept = session::par_map(&loaded.rooms, |view| {
         let Some(model) = view.model else {
-            continue;
+            return (1.0, 1.0, 1.0);
         };
+        let mut maps: HashMap<Option<String>, Option<LampTexture>> = HashMap::new();
         // What the lights give each piece of the room's baked surfaces:
         // how large the piece is, and how much it gets.
         let placed = &loaded.models[model];
@@ -1142,11 +1142,12 @@ fn level(loaded: &LoadedScene, lights: &mut [Light], rooms: &[Option<usize>], hi
                     .map_or(Vec3::ZERO, |n| node.transform_vector3(Vec3::from_array(*n)));
                 Some((at, Vec2::from_array(mesh.uv2[i as usize]), normal))
             };
+            let mut whole = Vec::new();
             for &[a, b, c] in mesh.indices.as_chunks::<3>().0 {
                 let (Some(a), Some(b), Some(c)) = (corner(a), corner(b), corner(c)) else {
                     continue;
                 };
-                let mut whole = vec![[a, b, c]];
+                whole.push([a, b, c]);
                 let mut emitted = 0usize;
                 while let Some([a, b, c]) = whole.pop() {
                     let front = (b.0 - a.0).cross(c.0 - a.0);
@@ -1187,7 +1188,7 @@ fn level(loaded: &LoadedScene, lights: &mut [Light], rooms: &[Option<usize>], hi
         }
         let area: f32 = pieces.iter().map(|piece| piece.0).sum();
         if area <= 0.0 {
-            continue;
+            return (1.0, 1.0, 1.0);
         }
         // What the room shows today, over all its surfaces.
         let today = pieces.iter().map(|piece| piece.0 * piece.4).sum::<f32>() / area;
@@ -1246,7 +1247,10 @@ fn level(loaded: &LoadedScene, lights: &mut [Light], rooms: &[Option<usize>], hi
         let low = most(&|low| fits(low, 0.0, 0.0, LEVEL_FAINT_PART));
         let share = most(&|share| fits(low, share, 0.0, 1.0));
         let last = most(&|last| fits(low, share, last, 1.0));
-        kept[room] = (low, share, last);
+        (low, share, last)
+    });
+    let mut said = Vec::new();
+    for (view, &(low, share, last)) in loaded.rooms.iter().zip(&kept) {
         if low < 1.0 || share < 1.0 || last < 1.0 {
             said.push(format!(
                 "{} {share:.2} (faint {low:.2}, hidden {last:.2})",
@@ -2334,13 +2338,11 @@ fn room_direct_scales(loaded: &LoadedScene, fitted: &[Light]) -> Vec<f32> {
 
     let needs_fallback = from_probes.iter().any(|&ok| !ok);
     if needs_fallback && !fitted.is_empty() {
-        let mut room_samples: Vec<Vec<(f32, f32)>> = vec![Vec::new(); room_count];
-        let mut area_w = 0.0f32;
-        let mut area_stored = 0.0f32;
-        for (room, view) in loaded.rooms.iter().enumerate().take(room_count) {
+        let room_samples = session::par_map(&loaded.rooms[..room_count], |view| {
             let Some(model) = view.model else {
-                continue;
+                return Vec::new();
             };
+            let mut samples = Vec::new();
             let placed = &loaded.models[model];
             let frame = placement(placed);
             for mesh in (placed.ir.meshes.iter()).filter(|mesh| mesh.lightmap.is_some()) {
@@ -2392,11 +2394,18 @@ fn room_direct_scales(loaded: &LoadedScene, fitted: &[Light]) -> Vec<f32> {
                     for light in &mesh_lights {
                         given += gives(light, middle, normal);
                     }
-                    room_samples[room].push((size, given));
-                    area_w += size;
-                    area_stored += size * stored_level(given);
+                    samples.push((size, given));
                 }
             }
+            samples
+        });
+        // Retain the serial fold across rooms. Rounding each room to a
+        // subtotal would change the target on large decks.
+        let mut area_w = 0.0f32;
+        let mut area_stored = 0.0f32;
+        for &(size, given) in room_samples.iter().flatten() {
+            area_w += size;
+            area_stored += size * stored_level(given);
         }
         let area_mean = if area_w > 0.0 {
             area_stored / area_w
