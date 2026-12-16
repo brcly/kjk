@@ -92,7 +92,7 @@ fn one_texel(level: u8) -> TextureIr {
         width: 1,
         height: 1,
         encoding: asset_odyssey::texture::Encoding::Rgba8,
-        mips: vec![vec![level, level, level, 255]],
+        mips: vec![vec![level, level, level, 255]].into(),
         cube: false,
         frames: 1,
         facts: Default::default(),
@@ -300,7 +300,7 @@ fn a_room_lightmap_without_a_fitting_png_shows_its_stored_light() -> Result<Stri
     let backdrop = crate::stored_fill::backdrop(&stored).ok_or("the backdrop does not decode")?;
     for name in ["lm1", "added"] {
         let drawn = detail_baked(&with_fit, &rooms, name, &stored).map(|(texture, _)| texture.mips);
-        if drawn.as_ref() != Some(&vec![backdrop.clone()]) {
+        if drawn.as_deref() != Some(&vec![backdrop.clone()]) {
             wrong.push(format!("{name} is drawn as {drawn:?}, not {backdrop:?}"));
         }
     }

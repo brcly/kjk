@@ -1394,7 +1394,7 @@ assets = true
             width: 2,
             height: 2,
             encoding: Encoding::Rgba8,
-            mips: vec![vec![128u8; 2 * 2 * 4]],
+            mips: vec![vec![128u8; 2 * 2 * 4]].into(),
             cube: false,
             faces: Vec::new(),
             frames: 1,

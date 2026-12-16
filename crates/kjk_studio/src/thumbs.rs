@@ -104,7 +104,9 @@ struct Texels {
 impl Texels {
     fn of(texture: &TextureIr) -> Option<Texels> {
         let decoded = texture.decoded();
-        let rgba = decoded.mips.into_iter().next()?;
+        let rgba = std::sync::Arc::unwrap_or_clone(decoded.mips)
+            .into_iter()
+            .next()?;
         let (width, height) = (decoded.width as usize, decoded.height as usize);
         // A flip-book's frames lie down the texture: the first is its top.
         let height = match texture.facts.strip {

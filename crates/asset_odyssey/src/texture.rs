@@ -10,6 +10,7 @@
 use fmt_odyssey::dxt;
 use fmt_odyssey::texture::{Mip, PixelFormat, Texture};
 use fmt_odyssey::txi::Txi;
+use std::sync::Arc;
 
 /// TXI `blending`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -179,7 +180,9 @@ pub struct TextureIr {
     pub height: u32,
     pub encoding: Encoding,
     /// Largest first; each in `encoding`, rows in stored order.
-    pub mips: Vec<Vec<u8>>,
+    /// Clones share immutable levels. Use `Arc::make_mut` for edits such as
+    /// fitting a texture or rescaling alpha for cutout coverage.
+    pub mips: Arc<Vec<Vec<u8>>>,
     pub cube: bool,
     pub frames: usize,
     pub facts: TextureFacts,
@@ -307,7 +310,7 @@ impl TextureIr {
             width,
             height,
             encoding,
-            mips,
+            mips: mips.into(),
             cube: texture.cube,
             frames: if texture.cube {
                 1
@@ -350,7 +353,7 @@ impl TextureIr {
             width: texture.width() as u32,
             height: texture.height() as u32,
             encoding,
-            mips,
+            mips: mips.into(),
             cube: false,
             frames: 1,
             facts,
@@ -391,7 +394,7 @@ impl TextureIr {
         };
         TextureIr {
             encoding: Encoding::Rgba8,
-            mips: chain(&self.mips),
+            mips: chain(&self.mips).into(),
             frame_mips: self.frame_mips.iter().map(chain).collect(),
             faces: self.faces.clone(),
             facts: self.facts.clone(),
@@ -449,7 +452,7 @@ impl TextureIr {
     /// `change` on the mip chain of the image, each cube face and each
     /// flip-book frame.
     fn each_chain(&mut self, mut change: impl FnMut(&mut Vec<Vec<u8>>)) {
-        change(&mut self.mips);
+        change(Arc::make_mut(&mut self.mips));
         self.faces.iter_mut().for_each(&mut change);
         self.frame_mips.iter_mut().for_each(&mut change);
     }
@@ -488,7 +491,14 @@ impl TextureIr {
         let width = self.width as usize;
         let height = self.height as usize;
         let encoding = self.encoding;
-        rescale_chain(&mut self.mips, width, height, encoding, cutoff, max_scale);
+        rescale_chain(
+            Arc::make_mut(&mut self.mips).as_mut_slice(),
+            width,
+            height,
+            encoding,
+            cutoff,
+            max_scale,
+        );
         for chain in &mut self.frame_mips {
             rescale_chain(chain, width, height, encoding, cutoff, max_scale);
         }

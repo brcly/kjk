@@ -485,7 +485,7 @@ pub fn decode_klm(bytes: &[u8]) -> Option<TextureIr> {
         width,
         height,
         encoding: Encoding::Rgba16Float,
-        mips,
+        mips: mips.into(),
         cube: false,
         frames: 1,
         facts,

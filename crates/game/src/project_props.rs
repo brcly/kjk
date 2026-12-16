@@ -423,7 +423,7 @@ fn lightmap_of(width: u32, height: u32, rgba: Vec<u8>) -> TextureIr {
         width,
         height,
         encoding: asset_odyssey::texture::Encoding::Rgba8,
-        mips: vec![rgba],
+        mips: vec![rgba].into(),
         cube: false,
         frames: 1,
         facts: asset_odyssey::texture::TextureFacts::default(),
@@ -513,7 +513,7 @@ fn baked_lightmap(prop: SceneProp<'_>, bakes: &[BakedProps]) -> Option<TextureIr
         if let Some(bytes) = source.read(&klm_file) {
             match asset_odyssey::lightmap::decode_klm(&bytes) {
                 Some(mut lightmap) => {
-                    lightmap.mips.truncate(1);
+                    std::sync::Arc::make_mut(&mut lightmap.mips).truncate(1);
                     return Some(lightmap);
                 }
                 None => {

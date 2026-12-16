@@ -1432,7 +1432,7 @@ fn art_probe() -> Result<String, String> {
         width: 32,
         height: 32,
         encoding: Encoding::Rgba8,
-        mips: made_mips(rgba, 32, 32),
+        mips: made_mips(rgba, 32, 32).into(),
         cube: false,
         frames: 1,
         facts: TextureFacts {

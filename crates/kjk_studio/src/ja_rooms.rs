@@ -294,7 +294,7 @@ impl Rooms {
             width: side as u32,
             height: side as u32,
             encoding: Encoding::Rgba8,
-            mips: vec![rgba],
+            mips: vec![rgba].into(),
             cube: false,
             frames: 1,
             facts: TextureFacts::default(),

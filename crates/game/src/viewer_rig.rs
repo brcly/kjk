@@ -1015,7 +1015,7 @@ fn floor() -> (ModelIr, asset_odyssey::texture::TextureIr) {
         width: size,
         height: size,
         encoding: asset_odyssey::texture::Encoding::Rgba8,
-        mips: vec![pixels],
+        mips: vec![pixels].into(),
         cube: false,
         frames: 1,
         facts: asset_odyssey::texture::TextureFacts::default(),

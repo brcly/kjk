@@ -369,7 +369,7 @@ fn neutral_stage_models(light_yaw_deg: f32) -> (Vec<Placed>, BTreeMap<String, Te
         width: side as u32,
         height: side as u32,
         encoding: Encoding::Rgba8,
-        mips: vec![rgba],
+        mips: vec![rgba].into(),
         cube: false,
         frames: 1,
         facts: TextureFacts {
@@ -1986,7 +1986,7 @@ fn extract_rm_channel(rm: &TextureIr, channel: &str) -> Option<TextureIr> {
         width: rm.width,
         height: rm.height,
         encoding: Encoding::Rgba8,
-        mips: vec![out],
+        mips: vec![out].into(),
         cube: false,
         frames: 1,
         facts: TextureFacts::default(),

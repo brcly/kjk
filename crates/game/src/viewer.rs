@@ -2398,7 +2398,7 @@ fn add_stored_fill_klm(
         return;
     };
     let (width, height) = (klm.width as usize, klm.height as usize);
-    for (level, mip) in klm.mips.iter_mut().enumerate() {
+    for (level, mip) in Arc::make_mut(&mut klm.mips).iter_mut().enumerate() {
         let (w, h) = ((width >> level).max(1), (height >> level).max(1));
         let Some(pixels) = decode_rgba16f_f32(mip, w, h) else {
             continue;
@@ -2543,7 +2543,7 @@ fn load_dir_lightmap(source: &crate::level_data::BakeSource, file: &str) -> Opti
         width,
         height,
         encoding: asset_odyssey::texture::Encoding::Rgba8,
-        mips: vec![rgba.into_raw()],
+        mips: vec![rgba.into_raw()].into(),
         cube: false,
         frames: 1,
         facts,
@@ -2748,7 +2748,7 @@ fn detail_baked_with_fill<'a>(
                     width: picture.width(),
                     height: picture.height(),
                     encoding: asset_odyssey::texture::Encoding::Rgba8,
-                    mips: vec![picture.into_raw()],
+                    mips: vec![picture.into_raw()].into(),
                     ..texture.clone()
                 },
                 dir,
@@ -4410,7 +4410,7 @@ pub fn module_scene_with(
         sound: None,
         name: module.to_string(),
         models,
-        images: crate::scene::SharedImages::for_rooms(room_assets, &textures),
+        images: crate::scene::SharedImages::for_rooms(room_assets, &mut textures),
         textures,
         missing,
         entry: Some((ir.entry_position, ir.entry_direction)),

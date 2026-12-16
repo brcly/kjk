@@ -822,7 +822,7 @@ pub fn flipbook_images(
 /// The image of one of a flip-book texture's frames, its levels `mips`.
 fn frame_image(texture: &TextureIr, mips: &[Vec<u8>]) -> Image {
     material_image(&TextureIr {
-        mips: mips.to_vec(),
+        mips: mips.to_vec().into(),
         frame_mips: Vec::new(),
         faces: Vec::new(),
         facts: texture.facts.clone(),
@@ -974,6 +974,7 @@ pub struct ForceLights(pub Vec<GpuLight>);
 pub struct SharedImages {
     pub room_art: crate::viewer::room_art::Assets,
     room_aliases: BTreeMap<String, String>,
+    shared_mip_bytes: usize,
     /// Each image by its texture's name, its variant (`0` for the stock
     /// texture, `1` for the cut-out one with rescaled mips) and its frame
     /// (`0` for the texture itself, `n` for flip-book frame `n - 1`).

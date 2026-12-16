@@ -296,7 +296,7 @@ pub(super) fn colour_texture(rgba: [u8; 4]) -> TextureIr {
         width: 4,
         height: 4,
         encoding: Encoding::Rgba8,
-        mips: vec![rgba.repeat(16)],
+        mips: vec![rgba.repeat(16)].into(),
         cube: false,
         frames: 1,
         facts: TextureFacts {

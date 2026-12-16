@@ -273,7 +273,7 @@ fn checks(grey: u8) -> TextureIr {
         width: size,
         height: size,
         encoding: Encoding::Rgba8,
-        mips: vec![pixels],
+        mips: vec![pixels].into(),
         cube: false,
         frames: 1,
         facts: TextureFacts::default(),

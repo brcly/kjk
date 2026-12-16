@@ -14,7 +14,11 @@ use std::collections::BTreeMap;
 impl SharedImages {
     /// Alias only immutable room pixels. TXI, probe, light and material
     /// bindings still use their own names. No global cross-area cache.
-    pub(crate) fn for_rooms(room_art: RoomAssets, textures: &BTreeMap<String, TextureIr>) -> Self {
+    pub(crate) fn for_rooms(
+        room_art: RoomAssets,
+        textures: &mut BTreeMap<String, TextureIr>,
+    ) -> Self {
+        let mut shared_mip_bytes = 0;
         let mut aliases = BTreeMap::new();
         let mut known = BTreeMap::new();
         if !room_art.textures.is_empty() {
@@ -24,7 +28,7 @@ impl SharedImages {
                     continue;
                 }
                 let mut hash = blake3::Hasher::new();
-                for mip in &tex.mips {
+                for mip in tex.mips.iter() {
                     hash.update(&mip.len().to_le_bytes());
                     hash.update(mip);
                 }
@@ -34,15 +38,25 @@ impl SharedImages {
                     tex.encoding as u8,
                     *hash.finalize().as_bytes(),
                 );
-                let source = known.entry(key).or_insert(name);
-                if *source != name {
-                    aliases.insert(name.clone(), (*source).clone());
+                // Share only the pixels. TXI tuning, light probes, and the
+                // owning texture's name remain local to each room.
+                match known.entry(key) {
+                    std::collections::btree_map::Entry::Vacant(entry) => {
+                        entry.insert((name, tex.mips.clone()));
+                    }
+                    std::collections::btree_map::Entry::Occupied(entry) => {
+                        let (source, levels) = entry.get();
+                        shared_mip_bytes += tex.mips_byte_size();
+                        tex.mips.clone_from(levels);
+                        aliases.insert(name.clone(), (*source).clone());
+                    }
                 }
             }
         }
         Self {
             room_art,
             room_aliases: aliases,
+            shared_mip_bytes,
             ..Default::default()
         }
     }
@@ -251,6 +265,7 @@ pub fn update(
         serde_json::json!({
             "groups": pieces.iter().len(), "reading": reading, "resident": resident,
             "near": drawn, "near_triangles": triangles, "failed": failed, "shared_images": aliases,
+            "shared_mip_bytes": scene.0.images.shared_mip_bytes,
         }),
     );
 }

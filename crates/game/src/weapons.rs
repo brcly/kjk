@@ -1125,7 +1125,7 @@ pub(crate) fn procedural_rgba8(
         width,
         height,
         encoding: asset_odyssey::texture::Encoding::Rgba8,
-        mips: vec![data],
+        mips: vec![data].into(),
         cube: false,
         frames: 1,
         facts,

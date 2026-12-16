@@ -76,7 +76,7 @@ fn a_stored_backdrop_is_named_and_halved() -> Result<String, String> {
         width: 2,
         height: 1,
         encoding: Encoding::Rgba8,
-        mips: vec![vec![0, 2, 4, 9, 254, 200, 128, 0]],
+        mips: vec![vec![0, 2, 4, 9, 254, 200, 128, 0]].into(),
         cube: false,
         frames: 1,
         facts: Default::default(),
