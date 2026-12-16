@@ -14,42 +14,27 @@ use std::collections::BTreeMap;
 impl SharedImages {
     /// Alias only immutable room pixels. TXI, probe, light and material
     /// bindings still use their own names. No global cross-area cache.
-    pub(crate) fn for_rooms(
-        room_art: RoomAssets,
-        textures: &mut BTreeMap<String, TextureIr>,
-    ) -> Self {
+    pub(crate) fn for_rooms(room_art: RoomAssets, textures: &BTreeMap<String, TextureIr>) -> Self {
         let mut shared_mip_bytes = 0;
         let mut aliases = BTreeMap::new();
         let mut known = BTreeMap::new();
         if !room_art.textures.is_empty() {
+            // Use the final mip identity after any copy-on-write changes. All
+            // the Arcs remain alive in textures until this local map goes away.
             for (name, tex) in textures {
-                let base = name.split_once(".kjk_").map_or(name.as_str(), |(n, _)| n);
-                if !room_art.textures.contains(base) || tex.cube || !tex.frame_mips.is_empty() {
+                if !crate::viewer::room_art::pixels::eligible(&room_art.textures, name, tex) {
                     continue;
-                }
-                let mut hash = blake3::Hasher::new();
-                for mip in tex.mips.iter() {
-                    hash.update(&mip.len().to_le_bytes());
-                    hash.update(mip);
                 }
                 let key = (
                     tex.width,
                     tex.height,
                     tex.encoding as u8,
-                    *hash.finalize().as_bytes(),
+                    std::sync::Arc::as_ptr(&tex.mips),
                 );
-                // Share only the pixels. TXI tuning, light probes, and the
-                // owning texture's name remain local to each room.
-                match known.entry(key) {
-                    std::collections::btree_map::Entry::Vacant(entry) => {
-                        entry.insert((name, tex.mips.clone()));
-                    }
-                    std::collections::btree_map::Entry::Occupied(entry) => {
-                        let (source, levels) = entry.get();
-                        shared_mip_bytes += tex.mips_byte_size();
-                        tex.mips.clone_from(levels);
-                        aliases.insert(name.clone(), (*source).clone());
-                    }
+                let source = *known.entry(key).or_insert(name);
+                if source != name {
+                    shared_mip_bytes += tex.mips_byte_size();
+                    aliases.insert(name.clone(), source.clone());
                 }
             }
         }

@@ -9,6 +9,7 @@ use vfs::resolver::Resolver;
 
 mod bundle;
 mod packed;
+pub(crate) mod pixels;
 pub(crate) use packed::unpack;
 
 pub(super) use bundle::Library;

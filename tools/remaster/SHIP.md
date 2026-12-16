@@ -121,7 +121,48 @@ In separate empty stores, single 1280 × 720 viewer launches on the same 16-thre
 
 An earlier 1600 × 900 launch with the same command-deck pack measured 22.43 s cold and 2.28 s with a populated cache. These figures cover a single viewer phase. Measure gameplay transitions separately.
 
-### Thirteen-room command-deck walk
+### Checked walking runs
+
+Use the release launcher in isolated profiles with a fresh process per sample. The cabin needs the [opening review fixture](REVIEW.md) with area entry bypassed. Starboard uses the standard area with no override. Keep live switching disabled. A conversation can take over even in a test fixture. Verify the screenshots alongside the measurements.
+
+```sh
+# Run this once with the art variables unset and once with the bundle.
+unset KJK_ROOM_ART_LIVE KJK_ROOM_ART_CUES KJK_ROOM_SURVEY
+export KJK_GPU_TIMES=1 KJK_LIGHTING=enhanced KJK_AA=taa KJK_SSR=full KJK_PBR=1
+moves='1.6s;1.6s w walk;1.6s s walk;1.6s a walk;1.6s d walk;1.6s w walk;1.6s s walk;1.6s a walk;1.6s d walk;3s'
+measure='dump warm;wait 600f;dump measure;wait 70f;dump finish;screenshot end;quit'
+target/release/kjk play --stage end_m01aa --at 15.5,21.1,-1.27,180 --camera third \
+    --headless --size 1920x1080 --moves "$moves" --cmds "wait 50f;dump start;wait 103f;$measure"
+
+# In the standard view, advance the opening radio lines before the walk.
+intro='0.6s;'
+for i in $(seq 1 14); do intro="${intro}0.1s skip;0.2s;"; done
+target/release/kjk play --stage end_m01ab --at 49.88,120.26,0,0 --camera third \
+    --headless --size 1920x1080 --moves "$intro$moves" --cmds "wait 50f;dump start;wait 388f;$measure"
+
+# Supply each module's reported run directories separately.
+python3 -B tools/remaster/walk.py --off "$original1" "$original2" --on "$preview1" "$preview2"
+```
+
+The checker requires a displacement of at least 30 cm between warm and measure and a walking animation in the samples. It checks for fades, dialogue, failed pipelines, missing detail, changes of scene and mismatched adapters or output sizes. Sampling cannot rule out interruptions between dumps. Check the settings and inputs match and inspect the final shot.
+
+In the command module, share matching mip chains as workers finish decoding. Compare dimensions, format, mip lengths and BLAKE3 digests. Drop the temporary lookup before any material adjustments. Only share GPU images for chains that still have the same storage after copy-on-write edits. Use the same room pack for both builds.
+
+Release Vulkan on one RTX 4070 Ti SUPER. Each timed sample contained 602 frames at a paced 60 fps. Process figures are the medians of the per-run Linux peak RSS and KJK footprint respectively. GPU figures span the per-run medians of the last seven NVIDIA pmon framebuffer samples. Frame and opaque pass times are per-run ranges. Hitches are totals.
+
+| Walk | Runs | Peak MiB | Process MiB | GPU MiB | Opaque ms | Frame p95 ms | Hitches |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cabin, off | 2 | 1,648 | 1,622 | 813–817 | 1.10–1.48 | 17.31–17.38 | 1 |
+| Cabin, on, late sharing | 3 | 4,337 | 4,298 | 1,521 | 2.22–2.63 | 17.34–17.36 | 0 |
+| Cabin, on, sharing during decode | 3 | 4,072 | 4,039 | 1,503–1,525 | 2.17–2.44 | 17.34–17.35 | 0 |
+| Starboard, off | 2 | 1,359 | 1,332 | 813 | 0.96–1.57 | 17.05–17.07 | 0 |
+| Starboard, on, sharing during decode | 2 | 2,141 | 2,120 | 1,117–1,181 | 2.14–2.49 | 17.01–17.03 | 0 |
+
+The command module saved 265 MiB of median peak RSS with early sharing. Both builds drew 52 near groups with 1,533,022 triangles at the cabin measurement point. The sample size and single GPU limit the conclusions. Check lower-tier hardware and real campaign transitions before setting defaults.
+
+### Thirteen-room command-deck dialogue sample
+
+The earlier twelve-room and thirteen-room corridor measurements used movement inputs but stopped in the opening conversation. Both the warm and measured dumps show the same player position and dialogue. Treat these as load and static scene costs only.
 
 Use the same settings and route as the twelve-room test below. Texture clones share immutable mip data and copy on write. Identical room images can share their pixel data even when material settings differ. The command module shared 593 MiB across 695 image aliases and the escape deck 141 MiB across 169. These are logical byte counts, separate from the sampled process and GPU memory.
 
@@ -134,11 +175,11 @@ Use the same settings and route as the twelve-room test below. Texture clones sh
 
 The two compact runs per build averaged 574 MiB less process memory after sharing. GPU use increased slightly in that sample. The indexed bundle ran in a game view with only the walk fixture in override. Repeat on a lower-tier GPU and through a module change before selecting defaults.
 
-To isolate LZ4, repack the same clean build both ways. In four additional walks (raw, LZ4, LZ4, raw), the room-loading phase took 478–502 ms raw and 549–578 ms compressed. Frame p95 was 17.36–17.44 ms raw and 17.57–17.73 ms compressed. All four recorded zero hitches. This small sample included background authoring work. Use uncompressed rooms for fast iteration and test compressed delivery on the target machine.
+To isolate LZ4, repack the same clean build both ways. In four additional launches (raw, LZ4, LZ4, raw), the room-loading phase took 478–502 ms raw and 549–578 ms compressed. Frame p95 was 17.36–17.44 ms raw and 17.57–17.73 ms compressed. All four recorded zero hitches. This small sample included background authoring work. Use uncompressed rooms for fast iteration and test compressed delivery on the target machine.
 
-### Twelve-room cost comparison before adding the bridge
+### Twelve-room dialogue sample before adding the bridge
 
-RTX 4070 Ti SUPER, Vulkan, 1920 × 1080, third person, enhanced lighting, TAA, full SSR, two runs per mode. Use the [walk fixture](STREAMING.md#playable-walk) with `--at 28.3,20.72,-1.267,0`. Wait 155 frames and measure 600 frames with live switching disabled. Room time is the scene loader's rooms phase. GPU memory is the median of the last seven per-process samples. The frame cap and the single adapter limit the conclusion.
+RTX 4070 Ti SUPER, Vulkan, 1920 × 1080, third person, enhanced lighting, TAA, full SSR, two runs per mode. These samples used the [walk fixture](STREAMING.md#playable-walk) with `--at 28.3,20.72,-1.267,0`. Wait 155 frames and measure 600 frames with live switching disabled. Room time is the scene loader's rooms phase. GPU memory is the median of the last seven per-process samples. The frame cap and the single adapter limit the conclusion.
 
 | Build | Room load ms | RSS MiB | GPU MiB | Opaque ms | p95 ms | p99 ms | Worst ms |
 | --- | --- | --- | --- | --- | --- | --- | --- |
