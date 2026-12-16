@@ -82,11 +82,21 @@ The triangle/box test catches faces spanning a lane even if every vertex lies ou
 
 ## Bridge and clearance review
 
-The later bridge pass changes the command deck to 593 groups. The escape deck still has 286. The final compressed pack occupies 773.5 MiB. It includes 12 open display surrounds and six banks of controls. Retain the original screen surfaces, keyed lights, transparent window layer and exterior. Measure the pitch of the keyboard separately from the rake of the display above it. A housing fitted to a seat pivot can intersect its panel.
+The later bridge pass changes the command deck to 593 groups. The escape deck still has 286. The final compressed pack occupies 773.3 MiB. It includes 12 open display surrounds and six banks of controls. Retain the original screen surfaces, keyed lights, transparent window layer and exterior. Measure the pitch of the keyboard separately from the rake of the display above it. A housing fitted to a seat pivot can intersect its panel.
 
 Follow the lip of the helm aperture. The cockpit widens below deck. A rectangular opening based on its widest point used to expose space from above. The current job has separate clearance checks above and below that lip. Inspect the shape looking down and in reverse, including the clipped corners at the rear. Also inspect the illuminated strips along the seat fronts. Keep the native strip clear of the raised sill with a continuous backing behind it.
 
 The review plan includes seven close and overhead views for these checks in addition to the original 57. In future rooms, include a low-angle test of illuminated surfaces that survive after their supporting geometry is replaced.
+
+The command and escape decks share support frames. Fit the feet to a narrowing in the original aisle and leave both walking lanes open. The four rooms using these frames have 46 named clearance volumes between them. The test near the cargo terminal came from a real save where a character stood inside a frame. For each new interaction, load the save, wait for gameplay and issue `dump terminal` in the capture commands. Pass the resulting file to the room checker.
+
+```sh
+python3 -B tools/remaster/rooms.py check target/ship/library/10a.toml --pose "$play_run/terminal.json"
+```
+
+Repeat `--pose` for more positions. Each sample protects a 0.56 m square from 8 cm above the soles to 1.90 m above them. The checker rejects samples from another module or outside the room bounds. The terminal sample fails on the old frame and passes on the new one. These samples cannot check the path between saves or a second actor.
+
+A longer scripted pass reached all 64 goals through the pod gallery and into Taris with the revised bundle. It used `--skill security=2 --god --mighty` in an isolated profile to exercise the route. It still reported the single missing script seen in the original run. Check ordinary play and the boarding sequence separately.
 
 ## Local validation before the bridge instrument pass
 

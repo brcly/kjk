@@ -85,7 +85,21 @@ def build(args, dest):
                        radius=float(part.get('radius',0)), grade=float(part.get('grade',0)))
     if not scene.groups:
         raise ValueError('No geometry')
-    clearance.check(scene, config.get('clearance', {}))
+    origin = vector(config['origin'])
+    areas = config.get('clearance', {})
+    # A saved interaction can put the player outside the planned aisles.
+    # Work in metres from the soles, leaving room for the raised deck.
+    for i, path in enumerate(getattr(args, 'pose', ())):
+        facts = json.loads(path.read_text())['facts']
+        if facts['scene']['name'].rsplit(' in ', 1)[-1] != config['module']:
+            raise ValueError(f'{path} belongs to a different module')
+        feet = vector(facts['play']['soles_m']) - origin
+        if not (np.all(low <= feet) and np.all(feet <= high)):
+            raise ValueError(f'{path} is outside the room bounds')
+        areas[f'pose {i + 1} ({path})'] = [
+            feet + [-0.28, -0.28, 0.08], feet + [0.28, 0.28, 1.90]
+        ]
+    clearance.check(scene, areas)
     materials = {slot: palette[slot] for slot in scene.groups}
     manifest = dict(version=1, module=key(config['module']), room=key(config['room']),
                     low=low.tolist(), high=high.tolist(), cuts=cuts)
@@ -104,10 +118,9 @@ def build(args, dest):
             raise ValueError('Check beacon position, color, range, period and alarm material')
         pulse = center, reach, rgb, period
 
-    origin = vector(config['origin'])
     if dest is None:
         print(f"{manifest['room']}: {len(config['parts'])} placements, {len(cuts)} cuts, "
-              f"{len(config.get('clearance', {}))} clearances checked")
+              f"{len(areas)} clearances checked")
         return
     kit.export(scene, dest, materials, ambient, manifest, args.baker.resolve(), {},
                room_position=origin, probe_box=probe, power=power,
@@ -201,6 +214,8 @@ def main():
     b.set_defaults(action=build)
     check = commands.add_parser('check', help='Verify placements and clearances without baking')
     check.add_argument('job', type=Path)
+    check.add_argument('--pose', action='append', type=Path, default=[],
+                       help='Protect a player position from a gameplay dump. Repeat for more samples.')
     check.set_defaults(action=build)
     c = commands.add_parser('pack', help='Combine independent builds for a disposable game view')
     c.add_argument('rooms', nargs='+', type=Path)

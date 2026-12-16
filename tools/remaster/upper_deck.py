@@ -5,6 +5,7 @@ from pathlib import Path
 
 from room_job import Job
 from runs import Run
+from watch import frame
 
 Z = 1.267
 
@@ -185,8 +186,8 @@ def relay(survey, path):
         job.put('WatchBank', x, y, -90, z=Z)
     for a, b in [(-8.56, -4.865), (-4.865, -1.17), (4.99, 6.74)]:
         job.put('WatchBank', x, (a + b) * 0.5, 90, (b - a) / 3.822, Z)
-    for y in (-5.24, -1.531, 5.438):
-        job.put('WatchArch', x, y, z=Z)
+    for y in (-4.42, -1.94, 5.63):
+        frame(job, x, y, Z)
     job.put('Throat', 9.24, 1.91, 90, z=Z)
     job.put('Relay', x, 0)
     job.put('ThermalEnd', x, -8.56, z=Z)

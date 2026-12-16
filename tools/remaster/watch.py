@@ -13,6 +13,20 @@ object2398 object2407 object2408 object2369 object2372 object2352 object2394 obj
 """.split()
 
 
+def frame(job, x, y, z=0, *, suspended=False):
+    """Place at a measured narrowing in the original walkmesh."""
+    count = len(job.parts)
+    # Protect both side aisles at player height, including the space near
+    # the jambs where a companion may stop while the leader uses a panel.
+    for side in (-1, 1):
+        a, b = sorted((x + side * 2.67, x + side * 4.37))
+        job.clearance[f'frame_{count}_{"left" if side < 0 else "right"}'] = [
+            [a, y - 0.53, z - 1.21],
+            [b, y + 0.53, z + 0.75],
+        ]
+    job.put('WatchCorbel' if suspended else 'WatchArch', x, y, z=z)
+
+
 def author(survey, path):
     job = Job(
         survey,
@@ -40,9 +54,9 @@ def author(survey, path):
             job.put('Watch' + name, x, y)
         for yaw in (-90, 90):
             job.put('WatchBank', x, y, yaw)
-    job.put('WatchCorbel', x, 1.752)
-    for y in (-4.08, 6.188):
-        job.put('WatchArch', x, y)
+    frame(job, x, 1.752, suspended=True)
+    for y in (-3.48, 6.51):
+        frame(job, x, y)
     job.put('WatchTable', x, -0.88)
     job.put('WatchEnd', x, -7.74)
     job.put('WatchEnd', x, 7.56, 180)
