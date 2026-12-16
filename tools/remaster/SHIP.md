@@ -25,6 +25,12 @@ KJK_ROOM_ART="$PWD/target/ship/preview" KJK_ROOM_ART_LIVE=1 \
 
 Use fresh output paths. The cabin has its own animation, prop and window rig. Omit `--cabin` and use `--include "$d/streamed"` to reuse a previously built [cabin](STREAMING.md). Repeat `--include` for each additional prebuilt room. A failed bake leaves completed siblings for inspection. Combine known-good rooms with `rooms.py pack --bundle` after a repair.
 
+For a smaller pack, install the Python `lz4` package in the authoring environment. Add `--lz4` to the ship command or repack existing streamed outputs.
+
+```sh
+python3 -B tools/remaster/rooms.py pack --bundle --lz4 target/ship/*/streamed --out target/ship-lz4
+```
+
 For faster iteration, omit `--cabin` and use `--check-only` to validate the selected fitted rooms without baking. Repeat `--room 03a --room 06a` to select a subset. Use `--library target/ship/library` on the next job to reuse Blender exports. Re-export an edited library with its Blender script and `--export-only` in a working copy. Keep the source available while using its linked exports.
 
 ## Matched review
@@ -35,6 +41,8 @@ python3 -B tools/remaster/review.py --binary target/release/kjk \
 ```
 
 Open `target/ship-review/index.html` locally. [The shot list](reviews/endar-spire.toml) drives both launches per module. To review a different area, pass `--plan` with its own sections and six-number camera poses. The tool expects streamed groups in the second launch. It checks component failures, warnings and the module name in every dump. A stock fallback fails the review. Check shots manually for unloaded detail, changing effects, clipping and visible art errors. For gameplay use the developer F10 switch with `KJK_ROOM_ART_LIVE=1`. Leave live switching off for cost measurements.
+
+The review also flags detail reads still pending at the time of the dump. Increase `--settle` from the default 60 frames on slower storage and repeat both launches.
 
 ## Where to work
 
@@ -68,6 +76,7 @@ The triangle/box test catches faces spanning a lane even if every vertex lies ou
 
 - With `--bundle`, the viewer reads the versioned `pack.json` index at the root of `KJK_ROOM_ART`. Each module lists its room digests and maps resource names to BLAKE3 keys under `textures/`. The renderer mounts only that module's verified images and TXIs, sharing identical payloads. Existing TPC, TGA or TXI bindings take precedence. A collision, invalid index or damaged texture keeps the area original. A bad room header or digest keeps that room original. Check `facts.room_art_warnings` and the log for reasons. Hashes detect corruption. Use only trusted local builds.
 - For legacy jobs, `rooms.py pack` writes JSON by default. `ship.py` defaults to compact rooms. Both loose modes require the generated override in an isolated view and `KJK_ROOM_ART` pointing to the rooms directory. The packer links identical TPCs inside its output when possible. Treat all packed output as immutable.
+- Optional compression wraps each KJR1 or KJD1 file in KJZ1 followed by a little-endian u32 uncompressed length and an LZ4 block. The loader bounds the decoded size by 256 MiB per room and the existing triangle budget per detail group. It then applies the original format and digest validation. Texture bindings, digests and filenames are unchanged. Files stay raw if compression would increase their size.
 - A .kjroom starts with KJR1 and a 32-byte BLAKE3 digest of the remaining bytes. These contain a little-endian u32 JSON length, the original JSON metadata with empty static arrays, and one block per surface. Each block has two u32 counts (vertices, indices), then contiguous f32 position, normal, UV and optional lightmap UV arrays followed by u32 indices. Rigged furniture stays in the header. The reader checks byte lengths and digest, then uses the regular section validator before any cut. Keep only one representation per room. An adjacent JSON file takes precedence.
 - Fine detail stays in the same hashed files in both packs. Long runs in 03a, 06a, 07a and 09a use `stream.py --span 11` to keep dense groups local. This is a splitting target. Small groups and surfaces that cannot be usefully simplified can still span a longer distance.
 
@@ -79,7 +88,9 @@ The combined preview passed 25/25 opening and return goals and 55/55 full Endar 
 
 ### Full ship build and first load
 
-The clean Blender build produced 17 rooms, 871 streamed groups, and 1,438.5 MiB including 220.0 MiB of texture data. The two modules together bind 2,165 image and TXI names to 367 unique files. Verified each room, detail and texture digest. Rebuilding after signed-zero normalization changed mesh digests. Across all 57 matched cameras the average absolute channel differences between the two preview builds were 1.57/255 on the command deck and 1.16/255 on starboard. Repeated original launches measured 1.56 and 1.41 respectively. Effects and temporal filtering vary between launches.
+The clean Blender build produced 17 rooms and 871 streamed groups. The two modules together bind 2,165 image and TXI names to 369 unique files. The pack measured 1,438.5 MiB before geometry compression and 768.9 MiB after it. Textures accounted for 220.0 MiB in both. Decoding all 888 geometry files reproduced every original byte.
+
+Rebuilding after signed-zero normalization changed mesh digests. Across all 57 matched cameras the average absolute channel differences between the two preview builds were 1.57/255 on the command deck and 1.16/255 on starboard. Repeated original launches measured 1.56 and 1.41 respectively. Effects and temporal filtering vary between launches.
 
 The viewer now checks the fitted-light grid cache when it discovers ray support after loading the scene. The initial light fitting and direct-scale sampling can process separate rooms in parallel. Retain the original order of sums inside each room and the final area sum. A changed reduction order can alter the exposure on a large deck.
 
@@ -104,6 +115,8 @@ Use the same settings and route as the twelve-room test below. Texture clones sh
 | Indexed bundle, shared | 4,272–4,341 | 1,585–1,631 | 2.14–2.22 | 17.35–17.37 | 17.86–18.10 | 0 |
 
 The two compact runs per build averaged 574 MiB less process memory after sharing. GPU use increased slightly in that sample. The indexed bundle ran in a game view with only the walk fixture in override. Repeat on a lower-tier GPU and through a module change before selecting defaults.
+
+To isolate LZ4, repack the same clean build both ways. In four additional walks (raw, LZ4, LZ4, raw), the room-loading phase took 478–502 ms raw and 549–578 ms compressed. Frame p95 was 17.36–17.44 ms raw and 17.57–17.73 ms compressed. All four recorded zero hitches. This small sample included background authoring work. Use uncompressed rooms for fast iteration and test compressed delivery on the target machine.
 
 ### Twelve-room cost comparison before adding the bridge
 

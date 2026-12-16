@@ -178,7 +178,9 @@ def build(args):
         dest = root / key
         run('rooms', 'build', job, '--baker', args.baker, '--out', dest / 'baked')
         ready.append(cook(dest, args.reducer, split=key in ('03a', '06a', '07a', '09a')))
-    run('rooms', 'pack', *ready, '--bundle' if args.bundle else '--compact', '--out', root / 'preview')
+    mode = '--bundle' if args.bundle else '--compact'
+    options = ['--lz4'] if args.lz4 else []
+    run('rooms', 'pack', *ready, mode, *options, '--out', root / 'preview')
 
 
 def main():
@@ -190,6 +192,7 @@ def main():
     parser.add_argument(
         '--cabin', action='store_true', help='Also build the reference cabin from scratch'
     )
+    parser.add_argument('--lz4', action='store_true', help='Losslessly compress geometry in the preview')
     parser.add_argument('--out', type=Path, required=True, help='Fresh working directory')
     parser.add_argument(
         '--room', action='append', help='Repeat to select a subset in the surveyed module'

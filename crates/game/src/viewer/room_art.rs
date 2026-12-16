@@ -9,6 +9,7 @@ use vfs::resolver::Resolver;
 
 mod bundle;
 mod packed;
+pub(crate) use packed::unpack;
 
 pub(super) use bundle::Library;
 
@@ -365,14 +366,15 @@ pub(super) fn apply(
     (assets, index): (&mut Assets, usize),
 ) -> Result<(Vec<Furniture>, Option<WindowLight>), String> {
     let path = manifest.path;
-    let data = std::fs::read(&path).map_err(|e| e.to_string())?;
-    let section: Section = if path.extension().is_some_and(|ext| ext == "kjroom") {
-        packed::decode(&data, manifest.digest)?
-    } else {
-        serde_json::from_slice(&data).map_err(|e| e.to_string())?
+    let section: Section = {
+        let data = std::fs::read(&path).map_err(|e| e.to_string())?;
+        if path.extension().is_some_and(|ext| ext == "kjroom") {
+            let data = unpack(data, 256 * 1024 * 1024)?;
+            packed::decode(&data, manifest.digest)?
+        } else {
+            serde_json::from_slice(&data).map_err(|e| e.to_string())?
+        }
     };
-    // Release the input before resolving the material library.
-    drop(data);
     if !window_available && section.window_light.is_some() {
         return Err("only one exterior window rig is supported per module".into());
     }
