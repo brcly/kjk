@@ -30,6 +30,7 @@ Read `tools/remaster/SHIP.md` before extending a family. Start from the room sur
 
 - Draw the empty space too. Protect aisles, hatch sweeps, gear, cargo and recesses with named clearance boxes. Test sloped passages in short intervals. Run `rooms.py check` before baking. Connect both edges of curved profiles at every station to avoid a face spanning the aisle.
 - Give the outside of a bend more panels. Check both ends from standing, low and reverse views. Inspect corner returns for light leaks and seat backs against adjacent paths. A clearance test covers only the volumes provided.
+- Preserve the difference between a cargo bay, a maintenance station and a bridge. Let the same wall kit carry recessed restraints, a tethered cell on a test stand or instruments according to function. Match the deck to shallow threshold drops and leave moving sleeves and door signs intact.
 - Rebuild every consumer of a changed Blender collection. Review a complete staged module, including the original off first, then on, then a live switch. Benchmark outside the recording pass and keep the room set fixed. Distinguish load time, file footprint, resident process memory and GPU cost.
 
 ## Technical choices
