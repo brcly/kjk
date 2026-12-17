@@ -65,7 +65,6 @@ use kjk_game::scene::{
     current_anisotropy, game_to_bevy, reset_upload_fallback_count, set_anisotropy_for_probe,
     set_primary_scene_world, texture_side, to_bevy_world, to_game_world, upload_fallback_count,
 };
-use kjk_game::shadows::RoomSurfaces;
 use kjk_game::sim_host::{CameraAim, PresentedSnapshot, SceneSwap};
 use kjk_game::stream_loader::CellKey;
 use kjk_game::temporal::TemporalCut;
@@ -318,7 +317,6 @@ fn build_m3_spawn_app(gpu_class: GpuStreamingClass, policy: TeardownPolicy) -> A
     .init_resource::<FittedVolumeLights>()
     .init_resource::<FogGridArea>()
     .init_resource::<LiveBlades>()
-    .init_resource::<RoomSurfaces>()
     .init_resource::<AreaFogColor>()
     .init_resource::<ClearColor>()
     .init_resource::<TemporalCut>()
@@ -963,7 +961,6 @@ fn spike_m3_5_area_global_isolation_on_hidden_mount() -> Result<String, String> 
         fitted_vol: usize,
         blades: usize,
         lights: usize,
-        surfaces: usize,
         warmup: Option<String>,
         fog: [f32; 3],
         clear: Color,
@@ -978,7 +975,6 @@ fn spike_m3_5_area_global_isolation_on_hidden_mount() -> Result<String, String> 
         fitted_vol: world.resource::<FittedVolumeLights>().0.len(),
         blades: world.resource::<LiveBlades>().0.len(),
         lights: world.resource::<SceneLights>().all.len(),
-        surfaces: world.resource::<RoomSurfaces>().0.len(),
         warmup: world
             .resource::<kjk_game::pipelines::WarmupModule>()
             .0

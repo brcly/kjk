@@ -60,6 +60,8 @@ python3 -B tools/remaster/live.py --binary target/release/kjk \
 
 The first launch switches rapidly and holds each layer for 41 samples. The control stays remastered. The test checks player position, camera position, exclusive layer visibility, window light binding and simulation hashes at common ticks. It requires at least one common tick. A switch triggered on the film clock follows the F10 visibility path but does not test keyboard input. Draw counts are layer membership before camera culling.
 
+For a remastered area with opaque walls in both layers, add `--check-rays` on a GPU that supports ray queries. The test uses TAA and enables hardware rays. It checks that the room structures stay built and that each layer consistently traces a subset of the resident triangles. Compare `room_traced_triangles` against separate OFF and ON launches to verify the exact counts. See [performance measurements](PERFORMANCE.md).
+
 ## Optional Blender study
 
 The spare berth can take a Blender blanket and pillow. The occupied berth stays aligned with the opening animation. Blender runs offline. The game uses the same section manifest, texture set and static light bake as the rest of the room.

@@ -44,8 +44,9 @@ def capture(binary, dest, module, shots, bundle, settle):
     env.update(KJK_AA='taa', KJK_SSR='full', KJK_PBR='1')
     if bundle:
         env['KJK_ROOM_ART'] = str(bundle.resolve())
+    # The first view also has to warm the streaming queue on the escape deck.
     commands = ''.join(
-        f'camera {pose};wait {max(90, settle) if not i else settle}f;screenshot {name};dump {name};'
+        f'camera {pose};wait {max(180, settle) if not i else settle}f;screenshot {name};dump {name};'
         for i, (name, pose) in enumerate(shots.items())
     )
     log = dest / 'capture.log'
@@ -80,6 +81,7 @@ def capture(binary, dest, module, shots, bundle, settle):
         if (
             facts['scene']['name'] != module
             or facts.get('room_art_warnings')
+            or facts.get('pipelines', {}).get('failed')
             or detail.get('failed')
             or detail.get('reading')
             or bool(detail.get('groups')) != bool(bundle)

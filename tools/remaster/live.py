@@ -27,6 +27,8 @@ def launch(args, switched):
     env.pop('KJK_ROOM_ART_CUES', None)
     env.update(KJK_ROOM_ART=str(args.bundle.resolve()), KJK_ROOM_ART_LIVE='1',
                KJK_AA='taa', KJK_SSR='full', KJK_PBR='1')
+    if args.check_rays:
+        env['KJK_RAYS'] = 'on'
     if switched:
         env['KJK_ROOM_ART_CUES'] = '0,0.2,0.4,0.6,0.8,1.0,1.2,1.6'
     log = args.out / f'{label}.log'
@@ -44,7 +46,7 @@ def launch(args, switched):
     return run
 
 
-def inspect(run, switched):
+def inspect(run, switched, ray_counts=None):
     def read(name):
         return json.loads((run / f'{name}.json').read_text())['facts']
 
@@ -53,6 +55,7 @@ def inspect(run, switched):
     camera = initial['play']['camera_units']
     feet = initial['play']['soles_m']
     window = 'window_light' in initial
+    builds = initial.get('ray_structures', {}).get('room_builds')
     hashes = {}
     draws = {}
     for side in ('off', 'on'):
@@ -73,6 +76,15 @@ def inspect(run, switched):
                 raise ValueError(f'{run}/{name}: expected idle gameplay')
             if f.get('room_art_warnings') or f['room_detail']['failed'] or f['pipelines']['failed']:
                 raise ValueError(f'{run}/{name}: failed room or pipeline')
+            if ray_counts is not None:
+                rays = f['ray_structures']
+                traced = rays.get('room_traced_triangles', 0)
+                if (not rays['traced'] or rays['room_unfit'] or rays['dropped'] or not builds
+                        or rays['room_builds'] != builds or not 0 < traced < rays['room_triangles']):
+                    raise ValueError(f'{run}/{name}: expected stable, separate ray geometry {rays}')
+                key = 'on' if enabled else 'off'
+                if traced != ray_counts.setdefault(key, traced):
+                    raise ValueError(f'{run}/{name}: changed triangle count for layer {key}')
             if (play['camera_units'] != camera or play['soles_m'] != feet
                     or f['sim']['module'] != module):
                 raise ValueError(f'{run}/{name}: camera, player or area moved')
@@ -85,16 +97,21 @@ def main():
     for arg in ('binary', 'bundle', 'out'):
         p.add_argument(f'--{arg}', type=Path, required=True)
     p.add_argument('--save', required=True, help='An idle gameplay save in the test profile')
+    p.add_argument('--check-rays', action='store_true',
+                   help='Require hardware ray queries and distinct opaque rooms in both layers')
     args = p.parse_args()
     args.out.mkdir(parents=True)
-    switched, draws = inspect(launch(args, True), True)
-    control, _ = inspect(launch(args, False), False)
+    ray_counts = {} if args.check_rays else None
+    switched, draws = inspect(launch(args, True), True, ray_counts)
+    control, _ = inspect(launch(args, False), False, ray_counts)
     common = switched.keys() & control.keys()
     if not common:
         p.error('No common simulation ticks. Repeat the pair.')
     if differing := sorted(t for t in common if switched[t] != control[t]):
         p.error(f'Simulation mismatch at ticks {differing}')
     result = dict(draws_original_remastered=draws, matched_ticks=sorted(common))
+    if ray_counts is not None:
+        result['room_traced_triangles'] = ray_counts
     (args.out / 'result.json').write_text(json.dumps(result, indent=2) + '\n')
     print(f'{len(common)} matching ticks, {draws}')
 

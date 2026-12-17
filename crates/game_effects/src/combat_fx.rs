@@ -247,6 +247,7 @@ type Trails = BTreeMap<(u32, u64), Trail>;
 /// Tears down combat effects, despawns their persistent shader meshes, and
 /// resets death-cry tracking when returning to the main menu.
 pub(crate) fn uninstall(world: &mut World) {
+    world.remove_resource::<DrawnLevel>();
     world.remove_resource::<Pending>();
     if let Some(drawn) = world.remove_resource::<Drawn>() {
         drawn.shaders.despawn(world);
@@ -288,6 +289,12 @@ impl Plugin for CombatFxPlugin {
             .init_resource::<Cuts>()
             .init_resource::<BoltHits>()
             .init_resource::<Cried>()
+            .add_systems(
+                Update,
+                index_rooms
+                    .after(kjk_game::scene::SceneSpawn)
+                    .run_if(kjk_game::scene::primary_scene_changed),
+            )
             .add_systems(PreUpdate, spawn.run_if(resource_exists::<Pending>))
             .add_systems(
                 PostUpdate,
@@ -298,6 +305,14 @@ impl Plugin for CombatFxPlugin {
                     .before(bevy::asset::AssetEventSystems),
             )
             .add_systems(PostUpdate, cries.in_set(FightDrawn));
+    }
+}
+
+/// The index points into this scene's meshes. Rebuild it before `draw`
+/// can receive the first contact for a new area.
+fn index_rooms(scene: PrimaryScene, mut commands: Commands) {
+    if let Some(scene) = scene.get() {
+        commands.insert_resource(DrawnLevel::new(scene));
     }
 }
 
@@ -535,9 +550,9 @@ fn draw(
         Option<ResMut<HookVisuals>>,
         ResMut<BlasterShots>,
     ),
-    (rooms, mut level, doors, origin): (
-        Option<Res<kjk_game::shadows::RoomSurfaces>>,
-        Local<DrawnLevel>,
+    (scene, level, doors, origin): (
+        PrimaryScene,
+        Option<Res<DrawnLevel>>,
         Res<kjk_game::sim_host::PresentedDoors>,
         Option<Res<kjk_game::scene::RenderOrigin>>,
     ),
@@ -640,21 +655,18 @@ fn draw(
     // blade's contact with the collision (none where no drawn wall is near:
     // an open doorway the collision closes); a level without drawn rooms
     // (JA's stages) lays them on the collision's faces.
-    if rooms.as_ref().is_none_or(|rooms| rooms.is_changed()) {
-        let to_game = kjk_game::scene::game_to_bevy().inverse();
-        let triangles = rooms.iter().flat_map(|rooms| rooms.0.iter().flatten());
-        *level =
-            DrawnLevel::new(triangles.map(|surface| surface.corners.map(|p| to_game * p / UNIT)));
-    }
+    let level = level
+        .as_deref()
+        .filter(|level| !level.is_empty())
+        .zip(scene.get());
     let _span = (!cuts.0.is_empty()).then(|| bevy::log::info_span!("saber_marks.lay").entered());
-    let level = (!level.is_empty()).then_some(&*level);
     for cut in cuts.0.drain(..) {
         match level {
-            Some(level) => {
-                if let Some(moved) = level.onto(&cut) {
+            Some((level, scene)) => {
+                if let Some(moved) = level.onto(scene, &cut) {
                     drawn
                         .saber_marks
-                        .lay(&moved, &|least, most| level.faces(least, most));
+                        .lay(&moved, &|least, most| level.faces(scene, least, most));
                 }
             }
             None => drawn.saber_marks.lay(&cut, &faces),

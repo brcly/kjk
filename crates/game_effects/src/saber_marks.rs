@@ -33,7 +33,7 @@
 //!
 //! The wall sound and sparks are `blade_fx`'s.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 
 use asset_ja::fx::Rng;
 use bevy::prelude::*;
@@ -41,6 +41,8 @@ use bevy::prelude::*;
 use crate::scene_fx::{ShaderMeshes, vertex_colour};
 use kjk_game::fight_effects::wall_marks::{BURN, Cut, GLOW};
 use kjk_game::quad_batch::Batch;
+use kjk_game::triangle_bounds::{Bounds, RUN};
+use kjk_game::viewer::LoadedScene;
 
 /// How far a strip reaches either side of the blade's line and past its
 /// ends (units).
@@ -76,96 +78,131 @@ pub type Faces<'a> = &'a dyn Fn(Vec3, Vec3) -> Vec<[Vec3; 3]>;
 /// chosen reach.
 const DRAWN_REACH: f32 = 40.0;
 
-/// The side of a `DrawnLevel` grid cell (units, across the ground). Our
-/// chosen size: a cut's look along its normal spans about one.
-const CELL: f32 = 2.0 * DRAWN_REACH;
-
-/// One drawn face: its corners, its unit normal, its bounds.
-struct DrawnFace {
-    corners: [Vec3; 3],
-    normal: Vec3,
-    low: Vec3,
-    high: Vec3,
+struct DrawnMesh {
+    model: usize,
+    part: usize,
+    world: Mat4,
+    bounds: Bounds,
+    runs: Vec<Bounds>,
 }
 
-impl DrawnFace {
-    fn overlaps(&self, least: Vec3, most: Vec3) -> bool {
-        self.low.cmple(most).all() && self.high.cmpge(least).all()
+impl DrawnMesh {
+    /// Keep the same round trip through Bevy space as the drawn surfaces.
+    /// Compare bounds and intersect rays in exactly the same game units.
+    fn corners(&self, positions: &[[f32; 3]], [a, b, c]: [u32; 3]) -> Option<[Vec3; 3]> {
+        let to_game = kjk_game::scene::game_to_bevy().inverse();
+        let at = |index: u32| {
+            let p = Vec3::from_array(*positions.get(index as usize)?);
+            Some(to_game * self.world.transform_point3(p) / asset_ja::UNIT)
+        };
+        Some([at(a)?, at(b)?, at(c)?])
     }
 }
 
-/// The drawn level's faces, for the marks: each room's triangles as its
-/// model has them (units, game space), not the collision's. Built once a
-/// level; a box asks only the faces in the ground cells it covers.
-#[derive(Default)]
-pub struct DrawnLevel {
-    faces: Vec<DrawnFace>,
-    cells: HashMap<(i32, i32), Vec<u32>>,
-}
-
-/// The ground cells a box covers.
-fn cells(least: Vec3, most: Vec3) -> impl Iterator<Item = (i32, i32)> {
-    let cell = |v: f32| (v / CELL).floor() as i32;
-    let (x0, x1, y0, y1) = (cell(least.x), cell(most.x), cell(least.y), cell(most.y));
-    (x0..=x1).flat_map(move |x| (y0..=y1).map(move |y| (x, y)))
-}
+/// An index into the primary scene, rebuilt when another takes its place.
+/// It borrows triangles only during a cut, avoiding a second copy of the level.
+#[derive(Resource, Default)]
+pub struct DrawnLevel(Vec<DrawnMesh>);
 
 impl DrawnLevel {
-    pub fn new(triangles: impl IntoIterator<Item = [Vec3; 3]>) -> Self {
+    pub fn new(scene: &LoadedScene) -> Self {
         let mut level = Self::default();
-        for corners in triangles {
-            let [a, b, c] = corners;
-            let face = DrawnFace {
-                corners,
-                normal: (b - a).cross(c - a).normalize_or_zero(),
-                low: a.min(b).min(c),
-                high: a.max(b).max(c),
+        if !scene.lit {
+            return level;
+        }
+        let to_bevy = Mat4::from_quat(kjk_game::scene::game_to_bevy());
+        let mut seen = vec![false; scene.models.len()];
+        for room in &scene.rooms {
+            // As in the spawner, the first room referring to a model owns it.
+            let Some(model) = room.model else { continue };
+            let Some(already_seen) = seen.get_mut(model) else {
+                continue;
             };
-            let at = level.faces.len() as u32;
-            for key in cells(face.low, face.high) {
-                level.cells.entry(key).or_default().push(at);
+            if std::mem::replace(already_seen, true) {
+                continue;
             }
-            level.faces.push(face);
+            // Skies and backdrops have no floor. A failed floor read is
+            // different: a wall there can still take a mark.
+            if room.floor.is_empty() && room.floor_error.is_none() {
+                continue;
+            }
+            let placed = &scene.models[model];
+            let frame = to_bevy * kjk_game::scene::placement(placed);
+            for (part, mesh) in placed.ir.meshes.iter().enumerate() {
+                if mesh.skin.is_some() {
+                    continue;
+                }
+                let mut entry = DrawnMesh {
+                    model,
+                    part,
+                    world: frame * kjk_game::scene::to_mat4(&placed.ir.nodes[mesh.node].world),
+                    bounds: Bounds::EMPTY,
+                    runs: Vec::with_capacity((mesh.indices.len() / 3).div_ceil(RUN)),
+                };
+                for run in mesh.indices.as_chunks::<3>().0.chunks(RUN) {
+                    let mut bounds = Bounds::EMPTY;
+                    for &triangle in run {
+                        if let Some(corners) = entry.corners(&mesh.positions, triangle) {
+                            bounds.include(Bounds::of(corners));
+                        }
+                    }
+                    entry.bounds.include(bounds);
+                    entry.runs.push(bounds);
+                }
+                if entry.bounds.low.cmple(entry.bounds.high).all() {
+                    level.0.push(entry);
+                }
+            }
         }
         level
     }
 
     pub fn is_empty(&self) -> bool {
-        self.faces.is_empty()
+        self.0.is_empty()
     }
 
-    /// The faces overlapping a box, each once.
-    fn near(&self, least: Vec3, most: Vec3) -> impl Iterator<Item = &DrawnFace> {
-        let mut found: Vec<u32> = cells(least, most)
-            .filter_map(|key| self.cells.get(&key))
-            .flatten()
-            .copied()
-            .collect();
-        found.sort_unstable();
-        found.dedup();
-        found
-            .into_iter()
-            .map(|at| &self.faces[at as usize])
-            .filter(move |face| face.overlaps(least, most))
+    /// Each overlapping face exactly once, in room, mesh and triangle order.
+    fn near<'a>(
+        &'a self,
+        scene: &'a LoadedScene,
+        least: Vec3,
+        most: Vec3,
+    ) -> impl Iterator<Item = [Vec3; 3]> + 'a {
+        self.0
+            .iter()
+            .filter(move |entry| entry.bounds.overlaps(least, most))
+            .filter_map(|entry| {
+                let mesh = scene.models.get(entry.model)?.ir.meshes.get(entry.part)?;
+                Some((entry, mesh))
+            })
+            .flat_map(move |(entry, mesh)| {
+                entry
+                    .runs
+                    .iter()
+                    .zip(mesh.indices.as_chunks::<3>().0.chunks(RUN))
+                    .filter(move |(bounds, _)| bounds.overlaps(least, most))
+                    .flat_map(|(_, run)| run)
+                    .filter_map(move |&tri| entry.corners(&mesh.positions, tri))
+            })
+            .filter(move |&corners| Bounds::of(corners).overlaps(least, most))
     }
 
-    /// The faces overlapping a box, as `Faces` asks.
-    pub fn faces(&self, least: Vec3, most: Vec3) -> Vec<[Vec3; 3]> {
-        self.near(least, most).map(|face| face.corners).collect()
+    pub fn faces(&self, scene: &LoadedScene, least: Vec3, most: Vec3) -> Vec<[Vec3; 3]> {
+        self.near(scene, least, most).collect()
     }
 
     /// `cut` moved along its normal onto the nearest drawn face turned
     /// towards the blade within `DRAWN_REACH` of where it met the
     /// collision; `None` when no drawn face is there.
-    pub fn onto(&self, cut: &Cut) -> Option<Cut> {
+    pub fn onto(&self, scene: &LoadedScene, cut: &Cut) -> Option<Cut> {
         let normal = cut.normal.try_normalize()?;
         let middle = (cut.from + cut.to) / 2.0;
         let origin = middle - normal * DRAWN_REACH;
         let end = middle + normal * DRAWN_REACH;
         let offset = self
-            .near(origin.min(end), origin.max(end))
-            .filter(|face| face.normal.dot(normal) > 0.5)
-            .filter_map(|face| kjk_game::shadows::ray_hit(origin, normal, &face.corners))
+            .near(scene, origin.min(end), origin.max(end))
+            .filter(|&[a, b, c]| (b - a).cross(c - a).normalize_or_zero().dot(normal) > 0.5)
+            .filter_map(|corners| kjk_game::shadows::ray_hit(origin, normal, &corners))
             .map(|t| t - DRAWN_REACH)
             .filter(|offset| offset.abs() <= DRAWN_REACH)
             .min_by(|a, b| a.abs().total_cmp(&b.abs()))?;

@@ -1117,6 +1117,59 @@ fn gives(light: &Light, at: Vec3, normal: Option<Vec3>) -> f32 {
     light.colour.max_element() * falloff(distance, light.radius) * facing * cone
 }
 
+/// A light cannot reach beyond its radius plus half its strip length.
+/// Nearby triangles usually sample the same small part of a large mesh.
+/// Reuse a conservative set for a ball around the last search, in the
+/// original order so even the rounding of each brightness sum is unchanged.
+struct MeshLights<'a> {
+    candidates: Vec<(usize, &'a Light)>,
+    nearby: Vec<(usize, &'a Light)>,
+    centre: Vec3,
+}
+
+impl<'a> MeshLights<'a> {
+    fn new(lights: &'a [Light], node: Mat4, positions: &[[f32; 3]]) -> Self {
+        let mut low = Vec3::splat(f32::INFINITY);
+        let mut high = Vec3::splat(f32::NEG_INFINITY);
+        for pos in positions {
+            let p = node.transform_point3(Vec3::from_array(*pos));
+            low = low.min(p);
+            high = high.max(p);
+        }
+        let candidates = lights
+            .iter()
+            .enumerate()
+            .filter(|(_, light)| {
+                let reach = light.radius + light.half;
+                let nearest = light.at.clamp(low, high);
+                nearest.distance_squared(light.at) < reach * reach
+            })
+            .collect();
+        Self {
+            candidates,
+            nearby: Vec::new(),
+            centre: Vec3::splat(f32::INFINITY),
+        }
+    }
+
+    fn at(&mut self, point: Vec3) -> &[(usize, &'a Light)] {
+        const SPAN: f32 = 0.75;
+        if self.candidates.len() <= 8 {
+            return &self.candidates;
+        }
+        if point.distance_squared(self.centre) > SPAN * SPAN {
+            self.centre = point;
+            self.nearby.clear();
+            self.nearby
+                .extend(self.candidates.iter().copied().filter(|(_, light)| {
+                    let reach = light.radius + light.half + SPAN;
+                    point.distance_squared(light.at) <= reach * reach
+                }));
+        }
+        &self.nearby
+    }
+}
+
 /// Keeps each room about as bright as it is today. It works out what
 /// each piece of a room's baked surfaces shows with the lights on
 /// (`shown`, from the piece's own baked light), and holds the room to
@@ -1167,24 +1220,7 @@ fn level(loaded: &LoadedScene, lights: &mut [Light], rooms: &[Option<usize>], hi
                 continue;
             }
             let node = frame * to_mat4(&placed.ir.nodes[mesh.node].world);
-            // Exact AABB light cull: `gives()` is identically 0 outside
-            // `light.radius + light.half` of `light.at`.
-            let mut mesh_low = Vec3::splat(f32::INFINITY);
-            let mut mesh_high = Vec3::splat(f32::NEG_INFINITY);
-            for pos in &mesh.positions {
-                let p = node.transform_point3(Vec3::from_array(*pos));
-                mesh_low = mesh_low.min(p);
-                mesh_high = mesh_high.max(p);
-            }
-            let mesh_lights: Vec<(usize, &Light)> = lights
-                .iter()
-                .enumerate()
-                .filter(|(_, light)| {
-                    let reach = light.radius + light.half;
-                    let nearest = light.at.clamp(mesh_low, mesh_high);
-                    nearest.distance_squared(light.at) < reach * reach
-                })
-                .collect();
+            let mut mesh_lights = MeshLights::new(lights, node, &mesh.positions);
             let corner = |i: u32| {
                 let at = node.transform_point3(Vec3::from_array(*mesh.positions.get(i as usize)?));
                 let normal = (mesh.normals.get(i as usize))
@@ -1221,7 +1257,7 @@ fn level(loaded: &LoadedScene, lights: &mut [Light], rooms: &[Option<usize>], hi
                     // What the faint lights give it, what the other
                     // fittings do, and what the hidden lamps do.
                     let (mut faint, mut strong, mut fill) = (0.0, 0.0, 0.0);
-                    for &(index, light) in &mesh_lights {
+                    for &(index, light) in mesh_lights.at(middle) {
                         let given = gives(light, middle, normal);
                         if index >= hidden {
                             fill += given;
@@ -2399,21 +2435,7 @@ fn room_direct_scales(loaded: &LoadedScene, fitted: &[Light]) -> Vec<f32> {
                     continue;
                 }
                 let node = frame * to_mat4(&placed.ir.nodes[mesh.node].world);
-                let mut mesh_low = Vec3::splat(f32::INFINITY);
-                let mut mesh_high = Vec3::splat(f32::NEG_INFINITY);
-                for pos in &mesh.positions {
-                    let p = node.transform_point3(Vec3::from_array(*pos));
-                    mesh_low = mesh_low.min(p);
-                    mesh_high = mesh_high.max(p);
-                }
-                let mesh_lights: Vec<&Light> = fitted
-                    .iter()
-                    .filter(|light| {
-                        let reach = light.radius + light.half;
-                        let nearest = light.at.clamp(mesh_low, mesh_high);
-                        nearest.distance_squared(light.at) < reach * reach
-                    })
-                    .collect();
+                let mut mesh_lights = MeshLights::new(fitted, node, &mesh.positions);
                 for &[a, b, c] in mesh.indices.as_chunks::<3>().0 {
                     let (Some(pa), Some(pb), Some(pc)) = (
                         mesh.positions.get(a as usize),
@@ -2440,7 +2462,7 @@ fn room_direct_scales(loaded: &LoadedScene, fitted: &[Light]) -> Vec<f32> {
                             node.transform_vector3(n).try_normalize()
                         });
                     let mut given = 0.0f32;
-                    for light in &mesh_lights {
+                    for &(_, light) in mesh_lights.at(middle) {
                         given += gives(light, middle, normal);
                     }
                     samples.push((size, given));
@@ -2757,26 +2779,11 @@ pub fn grid_key(loaded: &LoadedScene, game_key: &str, inputs: &LightInputs) -> s
                     hash_f32s(&mut hasher, row);
                 }
             }
-            hasher.update(&(mesh.positions.len() as u64).to_le_bytes());
-            for p in &mesh.positions {
-                hash_f32s(&mut hasher, p);
-            }
-            hasher.update(&(mesh.normals.len() as u64).to_le_bytes());
-            for n in &mesh.normals {
-                hash_f32s(&mut hasher, n);
-            }
-            hasher.update(&(mesh.uv1.len() as u64).to_le_bytes());
-            for uv in &mesh.uv1 {
-                hash_f32s(&mut hasher, uv);
-            }
-            hasher.update(&(mesh.uv2.len() as u64).to_le_bytes());
-            for uv in &mesh.uv2 {
-                hash_f32s(&mut hasher, uv);
-            }
-            hasher.update(&(mesh.indices.len() as u64).to_le_bytes());
-            for &i in &mesh.indices {
-                hasher.update(&i.to_le_bytes());
-            }
+            kjk_game::mesh_hash::column(&mut hasher, &mesh.positions, true);
+            kjk_game::mesh_hash::column(&mut hasher, &mesh.normals, true);
+            kjk_game::mesh_hash::column(&mut hasher, &mesh.uv1, true);
+            kjk_game::mesh_hash::column(&mut hasher, &mesh.uv2, true);
+            kjk_game::mesh_hash::indices(&mut hasher, &mesh.indices);
         }
     }
 

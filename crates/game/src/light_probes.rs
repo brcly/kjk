@@ -67,6 +67,7 @@ use crate::lights::{AreaLights, GpuLight, LIGHT_COMBAT, LIGHT_DYNAMIC_ALL};
 use crate::scene::{
     ActiveScenes, DormantCell, PrimaryScene, RenderOrigin, SceneModel, to_game_world,
 };
+use crate::triangle_bounds::{Bounds, RUN};
 use crate::viewer::{Placed, RoomView};
 
 /// The file in a bake's set that holds indirect-only 3D probes and live sun
@@ -815,11 +816,32 @@ struct Hit {
 /// with it too.
 pub struct Level<'s> {
     surfaces: &'s [Surface],
-    /// Each triangle's front (`(b − a) × (c − a)`, as the games wind a
-    /// face drawn from its front), taken from its corners: some models
-    /// store no normals.
-    facing: Vec<Vec3>,
-    cells: HashMap<IVec3, Vec<u32>>,
+    cells: HashMap<IVec3, ProbeCell>,
+}
+
+#[derive(Default)]
+struct ProbeCell {
+    indices: Vec<u32>,
+    bounds: Vec<Bounds>,
+}
+
+impl ProbeCell {
+    fn push(&mut self, index: u32, bounds: Bounds) {
+        if self.indices.len().is_multiple_of(RUN) {
+            self.bounds.push(bounds);
+        } else if let Some(last) = self.bounds.last_mut() {
+            last.include(bounds);
+        }
+        self.indices.push(index);
+    }
+
+    fn along(&self, low: Vec3, high: Vec3) -> impl Iterator<Item = u32> + '_ {
+        self.bounds
+            .iter()
+            .zip(self.indices.chunks(RUN))
+            .filter(move |(bounds, _)| bounds.overlaps(low, high))
+            .flat_map(|(_, indices)| indices.iter().copied())
+    }
 }
 
 fn cell_of(at: Vec3) -> IVec3 {
@@ -832,12 +854,10 @@ impl<'s> Level<'s> {
     /// metres (the space outside the Ebon Hawk's cockpit), and the cells
     /// they would fill outside the box cost seconds.
     pub fn new(surfaces: &'s [Surface], (least, most): (Vec3, Vec3)) -> Level<'s> {
-        let mut cells: HashMap<IVec3, Vec<u32>> = HashMap::new();
-        let mut facing = Vec::with_capacity(surfaces.len());
+        let mut cells: HashMap<IVec3, ProbeCell> = HashMap::new();
         for (index, surface) in surfaces.iter().enumerate() {
-            let [a, b, c] = surface.corners;
-            facing.push((b - a).cross(c - a).normalize_or_zero());
-            let (low, high) = (a.min(b).min(c), a.max(b).max(c));
+            let bounds = Bounds::of(surface.corners);
+            let Bounds { low, high } = bounds;
             if low.cmpgt(most).any() || high.cmplt(least).any() {
                 continue;
             }
@@ -848,16 +868,12 @@ impl<'s> Level<'s> {
                         cells
                             .entry(IVec3::new(x, y, z))
                             .or_default()
-                            .push(index as u32);
+                            .push(index as u32, bounds);
                     }
                 }
             }
         }
-        Level {
-            surfaces,
-            facing,
-            cells,
-        }
+        Level { surfaces, cells }
     }
 
     /// The nearest surface the ray from `from` along `direction` (a unit
@@ -904,9 +920,21 @@ impl<'s> Level<'s> {
             CELL / direction.y.abs(),
             CELL / direction.z.abs(),
         );
+        // In a detailed room one cell can hold thousands of triangles.
+        // Keep the same traversal and tie order. Include a margin for
+        // grazing hits when bounding the ray segment.
+        let end = from + direction * reach;
+        let margin = Vec3::splat(0.001);
+        let low = from.min(end) - margin;
+        let high = from.max(end) + margin;
         let mut best: Option<Hit> = None;
         loop {
-            for &index in self.cells.get(&cell).into_iter().flatten() {
+            for index in self
+                .cells
+                .get(&cell)
+                .into_iter()
+                .flat_map(|batch| batch.along(low, high))
+            {
                 if let Some((t, u, v)) =
                     ray_hit_uv(from, direction, &self.surfaces[index as usize].corners)
                     && t <= reach
@@ -986,7 +1014,9 @@ fn light_probe(level: &Level, maps: &[Pixels], at: Vec3) -> Probe {
                 continue;
             };
             let surface = &level.surfaces[hit.surface as usize];
-            let front = level.facing[hit.surface as usize];
+            // Most surfaces are never hit. Only compute a face normal for those we see.
+            let [a, b, c] = surface.corners;
+            let front = (b - a).cross(c - a).normalize_or_zero();
             let (colour, w) = if from_floor {
                 // The floor's front faces up, and its lightmap is the
                 // light arriving on it from above.
@@ -1411,22 +1441,10 @@ fn cache_key(
             for row in node {
                 feed_f32s(&mut hasher, row);
             }
-            hasher.update(&(mesh.positions.len() as u64).to_le_bytes());
-            for pos in &mesh.positions {
-                feed_f32s(&mut hasher, pos);
-            }
-            hasher.update(&(mesh.uv1.len() as u64).to_le_bytes());
-            for uv in &mesh.uv1 {
-                feed_f32s(&mut hasher, uv);
-            }
-            hasher.update(&(mesh.uv2.len() as u64).to_le_bytes());
-            for uv in &mesh.uv2 {
-                feed_f32s(&mut hasher, uv);
-            }
-            hasher.update(&(mesh.indices.len() as u64).to_le_bytes());
-            for idx in &mesh.indices {
-                hasher.update(&idx.to_le_bytes());
-            }
+            crate::mesh_hash::column(&mut hasher, &mesh.positions, false);
+            crate::mesh_hash::column(&mut hasher, &mesh.uv1, false);
+            crate::mesh_hash::column(&mut hasher, &mesh.uv2, false);
+            crate::mesh_hash::indices(&mut hasher, &mesh.indices);
         }
     }
 
@@ -1777,6 +1795,7 @@ fn model_sample_height(placed: &Placed) -> f32 {
 /// What `light_objects` keeps between frames.
 #[derive(Default)]
 struct ProbeState {
+    bounce_enabled: bool,
     entries: Vec<Entry>,
     lamps: Vec<GpuLight>,
     /// Whether the shader's list holds any light now.
@@ -1824,6 +1843,27 @@ impl ProbeState {
     }
 }
 
+/// A soft, finite lobe for light returned by nearby surfaces. Accumulate
+/// squared light levels (a close approximation to linear for probe colours)
+/// only when a model moves, a lamp changes or the preview switches.
+fn bounce_light(sides: &mut [Vec3; 6], at: Vec3, sources: &[crate::viewer::room_art::Bounce]) {
+    for source in sources {
+        let delta = Vec3::from_array(source.at) - at;
+        let weight = 1.0 - delta.length_squared() / source.radius.powi(2);
+        if weight <= 0.0 {
+            continue;
+        }
+        let direction = delta.normalize_or_zero();
+        let rgb = Vec3::from_array(source.rgb) * weight;
+        for (level, axis) in sides.iter_mut().zip(AXES) {
+            let facing = (0.32 + 0.68 * to_game(axis).dot(direction)).max(0.0);
+            if facing > 0.0 {
+                *level = (*level * *level + rgb * rgb * facing).map(f32::sqrt);
+            }
+        }
+    }
+}
+
 pub struct LightProbesPlugin;
 
 /// Changed when the scene's probes were put in place of others without
@@ -1845,6 +1885,7 @@ impl Plugin for LightProbesPlugin {
         app.add_systems(
             PostUpdate,
             (own_armed_meshes, light_objects)
+                .after(crate::scene::room_switch::Switched)
                 .after(bevy::transform::TransformSystems::Propagate)
                 .after(crate::shadows::Uploaded),
         );
@@ -1929,7 +1970,10 @@ pub fn fallback_suns(lights: &[GpuLight]) -> FallbackSuns {
 #[allow(clippy::too_many_arguments)]
 fn light_objects(
     placed: Query<(&SceneModel, &GlobalTransform), Without<DormantCell>>,
-    primary: PrimaryScene,
+    (primary, preview): (
+        PrimaryScene,
+        Option<Res<crate::scene::room_switch::Preview>>,
+    ),
     render_origin: Option<Res<RenderOrigin>>,
     (culling, scene_lights, area): (
         Res<crate::scene::Culling>,
@@ -1980,7 +2024,11 @@ fn light_objects(
                 ..*light
             })
             .collect();
-        let lamps_changed = lamps != state.lamps;
+        let bounce = loaded.images.room_bounce();
+        let enabled = !bounce.is_empty() && preview.is_none_or(|p| p.remastered());
+        let switched = state.bounce_enabled != enabled;
+        state.bounce_enabled = enabled;
+        let lamps_changed = lamps != state.lamps || switched;
         state.lamps = lamps;
         let state = &mut *state;
         state.past_slots = 0;
@@ -2061,12 +2109,15 @@ fn light_objects(
                             model_placed.is_static,
                         )
                     };
+                    if enabled {
+                        bounce_light(&mut entry.target, to_game_pt(sample), bounce);
+                    }
                     entry.room_target = match room_shadow() {
                         RoomShadow::Probes => room_light(&entry.raw),
                         RoomShadow::LampsOut => room_light(&entry.target),
                         RoomShadow::Up => Vec4::ZERO,
                     };
-                    if !entry.valid {
+                    if !entry.valid || switched {
                         entry.now = entry.target;
                         entry.direct_scale_now = entry.direct_scale_target;
                         entry.sun_now = entry.sun_target;

@@ -591,8 +591,8 @@ pub(crate) fn stored(color: Color) -> Color {
 }
 
 /// How the fly controls take the keys and the mouse, where a program sets
-/// it (the level editor). Without it, W, A, S, D, Q and E always fly and the
-/// right mouse button looks.
+/// it (the level editor). Without it, W, A, S, D, Q and E always fly and
+/// the arrows or right mouse button look around.
 #[derive(Resource, Default)]
 pub struct FlyControls {
     /// The keys fly only while the right mouse button is held, as in a
@@ -654,7 +654,7 @@ type FlyCameraOwners<'w> = (
     Option<Res<'w, crate::minigame_view::MinigameView>>,
 );
 
-/// WASD to move, Q/E down and up, Shift faster, right mouse button to look.
+/// WASD to move, Q/E down and up, Shift faster, arrows or right mouse to look.
 /// In walk mode (`walk`) the mouse also looks while the game holds the
 /// cursor, and nothing moves while a screen is open (a bug report's box
 /// takes typing).
@@ -699,12 +699,29 @@ pub fn fly(
         .is_some_and(|controls| controls.keys_need_look)
         || buttons.pressed(MouseButton::Right)
         || grabbed;
+    let mut look = Vec2::ZERO;
+    if buttons.pressed(MouseButton::Right) || grabbed {
+        look -= motion.delta * 0.15;
+    }
+    // Leave custom key bindings (including the editor's movement keys) alone.
+    if keys_fly
+        && controls
+            .as_ref()
+            .is_none_or(|controls| controls.keys.is_none())
+    {
+        let axis = |a, b| f32::from(keys.pressed(a)) - f32::from(keys.pressed(b));
+        let arrows = Vec2::new(
+            axis(KeyCode::ArrowLeft, KeyCode::ArrowRight),
+            axis(KeyCode::ArrowUp, KeyCode::ArrowDown),
+        );
+        look += arrows * (75.0 * time.delta_secs());
+    }
+    let turned = look != Vec2::ZERO;
     for (mut transform, mut fly) in &mut cameras {
-        let turned = (buttons.pressed(MouseButton::Right) || grabbed) && motion.delta != Vec2::ZERO;
         if turned {
-            fly.yaw -= motion.delta.x * 0.15;
+            fly.yaw += look.x;
             let most = crate::sim_host::pitch_limit();
-            fly.pitch = (fly.pitch - motion.delta.y * 0.15).clamp(-most, most);
+            fly.pitch = (fly.pitch + look.y).clamp(-most, most);
         }
         let (forward, right) = fly_axes(fly.yaw, fly.pitch);
         let standard;
@@ -1083,6 +1100,10 @@ type ImageKey = (String, u8, u16);
 pub type VariantImages = (Handle<Image>, Option<(Vec<Handle<Image>>, f32)>);
 
 impl SharedImages {
+    pub(crate) fn room_bounce(&self) -> &[crate::viewer::room_art::Bounce] {
+        &self.room_art.bounce
+    }
+
     /// Puts `texture` in the place of the stock image uploaded as `name`,
     /// so every mesh drawn with that image shows the new one. False when no
     /// image of that name is loaded.
@@ -1969,8 +1990,8 @@ pub fn odyssey_mesh(
     piece: Option<&[u32]>,
 ) -> Mesh {
     let count = part.positions.len();
-    let (vertices, indices): (Vec<u32>, Vec<u32>) = match piece {
-        None => ((0..count as u32).collect(), part.indices.clone()),
+    let (vertices, indices): (Option<Vec<u32>>, Vec<u32>) = match piece {
+        None => (None, part.indices.clone()),
         Some(corners) => {
             let mut renumbered: BTreeMap<u32, u32> = BTreeMap::new();
             let mut vertices = Vec::new();
@@ -1983,22 +2004,26 @@ pub fn odyssey_mesh(
                     })
                 })
                 .collect();
-            (vertices, indices)
+            (Some(vertices), indices)
         }
     };
-    fn pick<T: Copy>(values: &[T], vertices: &[u32]) -> Vec<T> {
-        vertices.iter().map(|&v| values[v as usize]).collect()
+    fn pick<T: Copy>(values: &[T], vertices: Option<&[u32]>) -> Vec<T> {
+        match vertices {
+            Some(only) => only.iter().map(|&v| values[v as usize]).collect(),
+            None => values.to_vec(),
+        }
     }
-    let v_count = vertices.len();
+    let vertices = vertices.as_deref();
+    let v_count = vertices.map_or(count, <[u32]>::len);
     let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, usage);
-    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, pick(&part.positions, &vertices));
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, pick(&part.positions, vertices));
     if part.normals.len() == count {
-        mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, pick(&part.normals, &vertices));
+        mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, pick(&part.normals, vertices));
     }
     mesh.insert_attribute(
         Mesh::ATTRIBUTE_UV_0,
         if part.uv1.len() == count {
-            pick(&part.uv1, &vertices)
+            pick(&part.uv1, vertices)
         } else {
             vec![[0.0f32; 2]; v_count]
         },
@@ -2006,7 +2031,7 @@ pub fn odyssey_mesh(
     mesh.insert_attribute(
         Mesh::ATTRIBUTE_UV_1,
         if lightmapped {
-            pick(&part.uv2, &vertices)
+            pick(&part.uv2, vertices)
         } else {
             vec![[0.0f32; 2]; v_count]
         },
@@ -2532,9 +2557,6 @@ pub fn uninstall(world: &mut World) {
     }
     if let Some(mut r) = world.get_resource_mut::<RetiredBlades>() {
         *r = RetiredBlades::default();
-    }
-    if let Some(mut r) = world.get_resource_mut::<crate::shadows::RoomSurfaces>() {
-        r.0.clear();
     }
     if let Some(mut r) = world.get_resource_mut::<crate::shadows::Casters>() {
         *r = Default::default();

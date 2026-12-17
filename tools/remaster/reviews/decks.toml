@@ -1,0 +1,27 @@
+title = "Endar Spire · Deck joints"
+
+[[section]]
+module = "end_m01aa"
+title = "Four-way crossing"
+note = "Follow the paired treads through every arm. Check the inspection cover seat, the four perimeter drains and the transition into the ramp."
+[section.shots]
+cross = [29.14, 78.08, 0.34, 90, -26, 82]
+high = [29.16, 81.74, 1.31, 90, -87, 102]
+west = [33.30, 81.68, 0.37, 180, -27, 86]
+join = [31.32, 79.02, 0.12, 33, -35, 83]
+
+[[section]]
+module = "end_m01aa"
+title = "Command deck branches"
+note = "Check the back-wall drain and the side passage on both the standard and raised decks."
+[section.shots]
+branch = [53.13, 36.01, 0.26, 176, -17, 79]
+relay = [29.18, 117.2, 1.56, 118, -29, 83]
+
+[[section]]
+module = "end_m01ab"
+title = "Starboard service junction"
+note = "Check the turn in both directions under the emergency lighting."
+[section.shots]
+trunk = [62.22, 92.5, 1.61, 62, -25, 83]
+link = [68.8, 96, 1.59, 180, -24, 82]

@@ -89,7 +89,7 @@ wing = [39.45, 148.4, 1.48, 12, -20, 56]
 switches = [37.128, 156.328, 1.59, 9, -41, 63]
 span = [34.373, 161.93, 1.56, 90, -24, 78]
 keys = [35.212, 162.648, 1.54, 90, -47, 56]
-track = [35.208, 163.28, 0.51, -90, -23, 67]
+track = [35.21, 162.64, 1.23, 90, -8, 78]
 pit = [34.373, 157.76, 2.3, 90, -89, 86]
 
 [[section]]
@@ -123,11 +123,11 @@ side = [76.09, 71.13, 1.57, 179, 4, 75]
 
 [[section]]
 module = "end_m01ab"
-title = "Service bench"
-note = "Two power cells, a test lead and a backlit service cradle under the original window line."
+title = "Crew seating"
+note = "Ten jump seats face out toward the aisles. Keep both routes to the evacuation hatch clear."
 [section.shots]
 repair = [79.68, 63.98, 1.52, -84, 0, 78]
-repairdesk = [80.92, 62.66, 1.48, -90, -5, 78]
+repairdesk = [78.01, 57.14, 1.36, 6, -14, 91]
 work = [78.68, 58.14, 1.53, 176, -5, 76]
 opposite = [83.26, 58.74, 1.55, 1, 4, 77]
 door = [82.28, 50.47, 1.47, 97, 1, 78]

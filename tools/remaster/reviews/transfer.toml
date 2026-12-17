@@ -1,0 +1,45 @@
+title = "Endar Spire · Transfer station"
+
+[[section]]
+module = "end_m01aa"
+title = "From the junction"
+note = "Check the illuminated frame, both aisles and the overhead mains."
+[section.shots]
+entry = [46.56, 51.44, 0.12, 101, -4, 78]
+high = [46.27, 53.16, 0.16, 110, 14, 85]
+aisle = [47.16, 54.3, 0.17, 91, -4, 72]
+desk = [45.2, 53, 0.22, 90, -12, 70]
+
+[[section]]
+module = "end_m01aa"
+title = "Load check"
+note = "Inspect the overhead scale, tablet, carrier rails and control bays."
+[section.shots]
+check = [46.63, 54.36, 0.05, 147, -25, 68]
+table = [47.48, 58.96, 0.17, 195, -22, 78]
+port = [43.32, 59.1, 0.12, 1, -11, 77]
+controls = [47.26, 56.31, 0.23, 10, -8, 78]
+
+[[section]]
+module = "end_m01aa"
+title = "Deck cargo"
+note = "Check the movable trunk, raised rear row, cassette spacing and locker."
+[section.shots]
+station = [48.24, 55.56, 0.12, 145, -8, 76]
+cargo = [43.5, 55.95, 0.18, 152, -20, 78]
+crate = [43.33, 58.43, -0.19, -160, -12, 76]
+lid = [43, 55.95, -0.21, -171, -19, 67]
+low = [42.9, 59.02, -0.56, -126, -4, 72]
+box = [47.96, 59.78, -0.21, 52, -30, 76]
+trip = [47.68, 62.3, 0.11, 19, 2, 78]
+join = [43.63, 60.46, 0.14, 157, -9, 81]
+
+[[section]]
+module = "end_m01aa"
+title = "Hatch travel"
+note = "Compare both returns and the exit from the other end of the load table."
+[section.shots]
+back = [45.8, 55.21, 0.12, -82, 0, 78]
+reverse = [45.14, 65.2, 0.12, -85, 0, 78]
+out = [44.65, 62.95, 0.14, 100, 0, 74]
+threshold = [44.01, 64.64, 0.06, 92, 1, 76]

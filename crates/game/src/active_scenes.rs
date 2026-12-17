@@ -41,7 +41,6 @@ use sim::{OutOfLimits, within};
 use crate::hardware_budget::{HardwareBudget, StreamingTier};
 use crate::lights::GpuLight;
 use crate::scene::{Culling, game_to_bevy};
-use crate::shadows::Surface;
 use crate::stream_loader::CellKey;
 use crate::viewer::{LoadedScene, Placed};
 use crate::vram_pool::{StreamSlot, StreamSlotAllocator, TexturePoolKey};
@@ -123,7 +122,6 @@ pub struct CellAreaData {
     pub culling: Culling,
     pub lights: Vec<GpuLight>,
     pub light_rooms: Vec<Option<usize>>,
-    pub room_surfaces: Vec<Vec<Surface>>,
     pub static_handles: Vec<CellStaticHandle>,
     pub textures: BTreeMap<String, Handle<Image>>,
     pub area_maps_bytes: usize,

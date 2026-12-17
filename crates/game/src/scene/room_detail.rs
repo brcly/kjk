@@ -96,6 +96,32 @@ pub fn attach(
     ));
 }
 
+/// A validated streamed surface is static and lightmapped. It has no
+/// skin, tint, alpha or vertex lighting. Omitting the constant white colour
+/// saves 16 bytes per vertex and the material already treats it as white.
+pub fn base_mesh(part: &asset_odyssey::model::MeshIr, usage: RenderAssetUsages) -> Mesh {
+    let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, usage);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, part.positions.clone());
+    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, part.normals.clone());
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, part.uv1.clone());
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, part.uv2.clone());
+    mesh.insert_indices(index_buffer(
+        part.positions.len(),
+        part.indices.iter().copied(),
+    ));
+    mesh
+}
+
+/// Both input formats check every index against the vertex count before
+/// narrowing it. Larger pieces still draw with the original 32-bit indices.
+fn index_buffer(count: usize, indices: impl Iterator<Item = u32>) -> Indices {
+    if count <= u16::MAX as usize + 1 {
+        Indices::U16(indices.map(|i| i as u16).collect())
+    } else {
+        Indices::U32(indices.collect())
+    }
+}
+
 /// Only the background task opens the fine mesh. All retained vertices
 /// must be within the box used for both visibility and distance.
 fn read(source: Detail) -> Result<Mesh, String> {
@@ -141,8 +167,8 @@ fn read(source: Detail) -> Result<Mesh, String> {
         uv.push([v[6], v[7]]);
         light.push([v[8], v[9]]);
     }
-    let indices: Vec<u32> = indices.as_chunks::<4>().0.iter().map(|v| uint(v)).collect();
-    if indices.iter().any(|i| *i as usize >= count) {
+    let indices = indices.as_chunks::<4>().0.iter().map(|v| uint(v));
+    if indices.clone().any(|i| i as usize >= count) {
         return Err("invalid detail index".into());
     }
     let mut mesh = Mesh::new(
@@ -153,8 +179,7 @@ fn read(source: Detail) -> Result<Mesh, String> {
     mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, n);
     mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
     mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, light);
-    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, vec![[1.0f32; 4]; count]);
-    mesh.insert_indices(Indices::U32(indices));
+    mesh.insert_indices(index_buffer(count, indices));
     Ok(mesh)
 }
 
@@ -172,11 +197,14 @@ pub fn update(
     };
     let aliases = scene.images.room_aliases.len();
     if pieces.is_empty() && aliases == 0 {
-        facts.0.remove("room_detail");
+        if facts.wanted() {
+            facts.0.remove("room_detail");
+        }
         return;
     }
     let eye = game_to_bevy().inverse() * camera.translation;
     let mut pending = Vec::new();
+    let dump = facts.wanted();
     let mut reading = 0;
     let mut resident = 0;
     let mut drawn = 0;
@@ -229,7 +257,7 @@ pub fn update(
                 } else if distance > FAR && draw.0 != piece.base {
                     draw.0 = piece.base.clone();
                 }
-                if draw.0 == *handle && wanted {
+                if dump && draw.0 == *handle && wanted {
                     drawn += 1;
                     triangles += piece.source.triangles;
                 }
@@ -245,6 +273,9 @@ pub fn update(
                 State::Reading(AsyncComputeTaskPool::get().spawn(async move { read(source) }));
             reading += 1;
         }
+    }
+    if !dump {
+        return;
     }
     facts.0.insert(
         "room_detail".into(),
