@@ -221,7 +221,7 @@ def build(path):
     scene = bpy.context.scene
     scene.name = 'Cabin seats'
     scene.unit_settings.system = 'METRIC'
-    for name, code in {**SWATCHES, 'hide':'495d75', 'welt':'394859','white':'c7e4eb'}.items():
+    for name, code in {**SWATCHES, 'hide':'495d75', 'welt':'394859'}.items():
         mat = bpy.data.materials.new('rs_'+name)
         mat.diffuse_color = (*[(v/255)**2.2 for v in bytes.fromhex(code)],1.)
     seats = bpy.data.collections.new('Banquettes')

@@ -170,6 +170,7 @@ mod menu_figure;
 #[cfg(feature = "probes")]
 pub use menu_figure::probes as menu_figure_probes;
 mod merchant;
+pub mod mesh_hash;
 mod message_log;
 #[cfg(feature = "checks")]
 pub mod minigame_bot;
@@ -305,6 +306,7 @@ pub mod transcript;
 pub mod transforms;
 #[cfg(feature = "probes")]
 pub mod transition_probes;
+pub mod triangle_bounds;
 pub mod ui_composite;
 mod ui_input;
 pub mod ui_material;

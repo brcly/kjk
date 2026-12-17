@@ -1,0 +1,74 @@
+title = "Endar Spire · Crew spaces and clearances"
+
+[[section]]
+module = "end_m01ab"
+title = "Starboard junction"
+note = "Follow the shoulder lights up to the open crossing from both approaches."
+[section.shots]
+cross = [60.6, 96.05, 1.57, 3, -3, 84]
+reverse = [68.27, 96.06, 1.52, 180, -8, 80]
+corner = [62.26, 100.75, 1.54, -57, -12, 86]
+boot = [63.01, 111.46, 0.7, 36, -24, 74]
+
+[[section]]
+module = "end_m01ab"
+title = "Lifeboat gallery"
+note = "Inspect the strip, instrument panels and hull curves up to the end bulkheads."
+[section.shots]
+return = [82.16, 45.91, 1.55, 25, -9, 78]
+nook = [82.86, 46.76, 1.4, 38, -7, 78]
+reserve = [84.03, 47.61, 1.36, 2, -3, 77]
+rear = [82.76, 32.2, 1.42, -36, -7, 77]
+tail = [84.13, 31.88, 1.42, 0, -3, 78]
+
+[[section]]
+module = "end_m01ab"
+title = "Jump seats and power conduit"
+note = "Check both rows of seats, their supports and the aisles past the crew."
+[section.shots]
+entry = [79.68, 63.98, 1.52, -84, -6, 78]
+bank = [78.01, 57.14, 1.36, 6, -14, 91]
+end = [83.56, 52.82, 1.52, 115, -9, 77]
+seat = [83.39, 59.6, 1.16, -139, -14, 78]
+
+[[section]]
+module = "end_m01ab"
+title = "Cargo controls"
+note = "Inspect the controls behind the lockable case and beside the opposite bank of windows."
+[section.shots]
+locker = [76.35, 72.81, 1.27, 180, -15, 78]
+cargo = [79.76, 76.5, 1.43, 0, -18, 81]
+console = [75.58, 77.43, 1.32, 180, -10, 79]
+lane = [74.04, 74.22, 1.47, -99, -24, 81]
+terminal = [81.19, 68.50, 1.5, -38, -9, 78]
+
+[[section]]
+module = "end_m01aa"
+title = "Bridge projections"
+note = "Check the deck beneath each chart and the overhead projectors."
+[section.shots]
+left = [28.65, 138.22, 1.14, -134, -19, 78]
+right = [40.21, 138.37, 0.99, -58, -19, 78]
+projector = [30.32, 141.12, 1.48, 185, 2, 82]
+helm = [33.36, 160.51, 0.58, 115, -14, 78]
+
+[[section]]
+module = "end_m01aa"
+title = "Fallen crew"
+note = "Look along the deck, especially at the shutter plates, frame feet and raised treads."
+[section.shots]
+rib = [46.28, 13.95, -0.35, -146, -21, 78]
+blind = [16.31, 121.4, 0.97, 147, -16, 80]
+hand = [20.54, 121.84, 0.66, 119, -24, 78]
+transfer = [47.31, 63.19, 0.012, 12, -20, 81]
+boots = [48.31, 62.67, -0.56, 28, -16, 68]
+relay = [37.77, 112.61, 1.09, -153, -23, 74]
+plinth = [37.35, 110.97, 0.56, 137, -12, 82]
+
+[[section]]
+module = "end_m01aa"
+title = "Ramp contact"
+note = "These two poses are level on a sloping deck in both modes. Inspect hands and boots against the incline."
+[section.shots]
+slope = [28.94, 89.32, -0.23, -131, -24, 76]
+slope2 = [29.11, 93.94, 0.13, 176, -20, 80]

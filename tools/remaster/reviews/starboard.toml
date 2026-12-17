@@ -1,0 +1,36 @@
+title = "Endar Spire · Starboard passage"
+
+[[section]]
+module = "end_m01aa"
+title = "Relay room"
+note = "The original signal is still running in the new desk."
+[section.shots]
+relay = [39.57, 124.14, 1.58, -83, 1, 79]
+signal = [40.93, 122.75, 1.57, -91, -9, 74]
+airlock = [42.79, 120, 1.5, 0, 0, 79]
+exit = [42.27, 108.04, 1.49, -90, -2, 77]
+short = [39.48, 134.22, 1.54, -90, 0, 73]
+desk = [38.56, 120.17, 1.49, -36, -14, 76]
+transfer = [44.71, 120.11, 1.63, 180, -6, 82]
+aftseal = [42.28, 101.15, 1.54, 90, 0, 77]
+[[section]]
+module = "end_m01ab"
+title = "Escape deck"
+note = "Two turns, one warning light and a clear route down the central passage."
+[section.shots]
+first = [48.33, 120.14, 1.56, 0, 1, 77]
+bend = [56.21, 120.14, 1.57, -28, 0, 74]
+through = [62.24, 116.41, 1.56, -90, 0, 78]
+aft = [62.17, 111.57, 1.61, 90, 1, 76]
+junction = [62.24, 102.8, 1.55, -65, 3, 76]
+trunk = [62.23, 106, 1.51, -90, 1, 78]
+end = [62.21, 88.04, 1.52, -90, 1, 77]
+reverse = [62.22, 84.1, 1.55, 90, 0, 77]
+west = [72.26, 96.01, 1.51, 180, 1, 78]
+turn = [68.21, 96.02, 1.52, -15, 0, 77]
+gate = [76.86, 91.48, 1.6, -90, 0, 76]
+back = [76.89, 83.18, 1.57, 90, -1, 78]
+return = [54.9, 120.13, 1.51, 180, -1, 77]
+cross = [60.6, 96.05, 1.57, 3, -3, 84]
+wall = [62.12, 98.21, 1.47, -148, -2, 75]
+dim = [62.15, 110.11, 1.52, -90, 0, 81]

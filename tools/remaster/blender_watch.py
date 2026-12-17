@@ -4,18 +4,21 @@ import sys
 from math import pi
 from pathlib import Path
 
+import bpy
 from mathutils import Matrix
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_export import export
+from blender_freight import canister, cassette, drum, pallet
 from blender_headwall import Section
-from blender_passage import DECK, outline
+from blender_passage import DECK, outline, tube
+from blender_props import locker
 from blender_republic import library, service_port
 
 SPAN = 3.822
 
 
-def ribs(parent, suspended=False):
+def ribs(parent, suspended=False, *, illuminated=False):
     """Leave the broad oxide paint uninterrupted across the shoulders."""
     s = Section(parent, 'Transverse bent')
 
@@ -54,9 +57,30 @@ def ribs(parent, suspended=False):
     rail('Paint mass', 'enamel', arch, -0.031, 0.704, 0.414, 0.021)
     rail('Edge guard', 'oxide', arch, 0.603, 0.684, 0.437, 0.007)
     rail('Tip', 'ruby', arch, -0.062, 0.023, 0.428, 0.012)
-    shoulder = arch[len(side) - 4 : len(side) + 5]
-    rail('Recess', 'seal', shoulder, 0.167, 0.473, 0.44, 0.014)
-    rail('Lens', 'white', shoulder, 0.211, 0.427, 0.447, 0.009)
+    if illuminated:
+        # Return the enamel around the intrados. A narrow, inward-facing
+        # strip leaves the shoulders red even at a grazing angle.
+        crown = arch[len(side) - 3:len(side) + 4]
+        rail('Enamel return', 'enamel', arch, -0.084, -0.015, 0.424, 0.009)
+        rail('Crown socket', 'iron', crown, -0.111, -0.077, 0.129, 0.006)
+        rail('Opal glass', 'white', crown, -0.121, -0.102, 0.086, 0.005)
+        for sign in (-1, 1):
+            points = [(sign * x, z, sign * nx, nz) for x, z, nx, nz in side]
+            lower = points[:-3] if suspended else points[1:-3]
+            rail('Rebate', 'iron', lower, -0.121, -0.078, 0.14, 0.008)
+            rail('Guide', 'guide', lower, -0.131, -0.109, 0.086, 0.006)
+            for x, z, nx, nz in points[-3:]:
+                clip = s.box('Retainer', 'alloy', x - nx * 0.112, 0, z - nz * 0.112,
+                             0.047, 0.309, 0.056, 0.005)
+                clip.rotation_euler.y = sign * 0.24
+            for face in (-1, 1):
+                for h in (0.52, 0.613, 0.706):
+                    s.box('Dash', 'pearl', sign * 4.898, face * 0.422, h,
+                          0.163, 0.025, 0.046, 0.004)
+    else:
+        shoulder = arch[len(side) - 4 : len(side) + 5]
+        rail('Recess', 'seal', shoulder, 0.167, 0.473, 0.44, 0.014)
+        rail('Lens', 'white', shoulder, 0.211, 0.427, 0.447, 0.009)
     for sign in (-1, 1):
         for x, z, nx, nz in side[-3:]:
             s.box(
@@ -115,7 +139,7 @@ def ribs(parent, suspended=False):
         s.box('Spine', 'ruby', sign * 5.141, 0, 0.129, 0.593, 0.621, 2.606, 0.034)
 
 
-def ceiling(parent):
+def ceiling(parent, *, transfer=False):
     s = Section(parent, 'Headliner')
     box = s.box
     box('Shadow return', 'seal', 0, 0, 2.509, 12.74, SPAN, 0.202, 0.005)
@@ -149,6 +173,20 @@ def ceiling(parent):
         box('Service route', 'alloy' if i else 'band', i * 0.287, 0, 2.213, 0.107, SPAN, 0.116, 0.021)
     for y in (-1.456, 1.456):
         box('Cross member', 'belt', 0, y, 2.133, 1.47, 0.122, 0.097, 0.011)
+    if transfer:
+        for sign in (-1, 1):
+            for x, r, mat in ((2.21, 0.081, 'belt'), (2.405, 0.056, 'alloy')):
+                path = [(x * sign, y, 2.084) for y in (-SPAN / 2, SPAN / 2)]
+                tube(s, 'Return main', mat, path, r, 16)
+                for a in (-1.32, 1.32):
+                    tube(s, 'Swage', 'rim', [(sign * x, a + j, 2.084) for j in (-0.043, 0.043)],
+                         r + 0.011, 16)
+            for y in (-1.417, 1.417):
+                box('Clamp', 'iron', sign * 2.302, y, 2.071, 0.473, 0.089, 0.23, 0.019)
+            box('Access well', 'iron', sign * 1.646, 0, 2.147, 0.447, 2.21, 0.084, 0.018)
+            for j in range(8):
+                box('Cap', 'ruby', sign * 1.646, (j - 3.5) * 0.259, 2.103,
+                    0.372, 0.239, 0.068, 0.011)
 
 
 def deck(parent):
@@ -186,7 +224,7 @@ def keys(p, x, z, n):
         box('Plunger', tint, x + (i - (n - 1) * 0.5) * 0.062, 0.058, z, 0.047, 0.038, 0.081, 0.008)
 
 
-def bank(parent, *, glazing=False, freight=False):
+def bank(parent, *, glazing=False, freight=False, dispatch=False, setback=0, failed=False, station=None, wall_only=False, rail=False):
     """A wardrobe-sized plug-in distribution cabinet, facing local +Y."""
     s = Section(parent, 'Wall plenum')
     b = s.box
@@ -215,11 +253,30 @@ def bank(parent, *, glazing=False, freight=False):
         b('Return', 'iron', 0, -5.859, 1.423, SPAN, 0.358, 0.129, 0.021)
         for i in range(3):
             x = (i - 1) * SPAN / 3
+            if failed and i == 0:
+                b('Recess', 'seal', x, -5.906, 0.957, 1.225, 0.088, 0.796, 0.021)
+                for j in range(6):
+                    dx = x + (j - 2.5) * 0.183
+                    b('Rectifier', 'belt', dx, -5.821, 0.932, 0.157, 0.125, 0.655, 0.017)
+                    b('Plug', 'alloy', dx, -5.737, 1.162, 0.11, 0.064, 0.133, 0.012)
+                    b('Trip', 'lamp' if j < 3 else 'iron', dx, -5.697, 1.166, 0.061, 0.03, 0.043, 0.004)
+                for j in range(3):
+                    tube(s, 'Jumper', ('oxide', 'iron', 'band')[j], [
+                        (x - 0.454 + j * 0.183, -5.746, 1.115),
+                        (x - 0.451 + j * 0.181, -5.523, 0.915),
+                        (x - 0.331 + j * 0.15, -5.474, 0.788 - j * 0.041),
+                        (x - 0.141 + j * 0.151, -5.512, 0.747 - j * 0.038),
+                        (x + 0.036 + j * 0.171, -5.615, 0.889),
+                        (x + 0.091 + j * 0.183, -5.743, 1.113)], 0.022)
+                continue
             b('Cover', 'locker', x, -5.928, 0.951, SPAN / 3 - 0.027, 0.119, 0.809, 0.026)
             b('Seam', 'belt', x, -5.862, 0.67, 0.877, 0.016, 0.038, 0.004)
             b('Cam', 'alloy', x, -5.846, 0.666, 0.225, 0.041, 0.092, 0.011)
             for dx in (-0.584, 0.584):
                 s.bolt(x + dx, -5.868, 1.217)
+    if station:
+        # Raise the light belt clear of the standing console.
+        s.frame @= Matrix.Translation((0, -0.21 if station == 'dispatch' else -0.064, 0.386))
     b('Box', 'seal', 0, -5.872, 0.221, SPAN, 0.398, 0.663, 0.018)
     b('Header', 'ruby', 0, -5.642, -0.074, SPAN, 0.234, 0.185, 0.011)
     for k in (-1, 1):
@@ -227,15 +284,35 @@ def bank(parent, *, glazing=False, freight=False):
         b('Lamp bed', 'alloy', x, -5.667, 0.232, SPAN / 2 - 0.033, 0.163, 0.483, 0.018)
         b('Gasket', 'seal', x, -5.575, 0.223, SPAN / 2 - 0.082, 0.092, 0.353, 0.013)
         for z in (0.152, 0.294):
-            b('Fluorescent', 'white', x, -5.505, z, SPAN / 2 - 0.142, 0.069, 0.115, 0.012)
-    b('Slab', 'belt', 0, -5.784, -0.68, SPAN, 0.597, 1.178, 0.024)
-    b('Toe', 'oxide', 0, -5.333, -1.099, SPAN, 0.696, 0.302, 0.026)
-    b('Kick', 'rim', 0, -4.962, -1.012, SPAN, 0.08, 0.068, 0.007)
+            mat = 'belt' if failed and (k < 0 or z > 0.2) else 'white'
+            b('Fluorescent', mat, x, -5.505, z, SPAN / 2 - 0.142, 0.069, 0.115, 0.012)
+    if station:
+        transfer_desk(parent, station)
+        return
+    b('Slab', 'belt', 0, -5.784 - setback, -0.68, SPAN, 0.597, 1.178, 0.024)
+    if wall_only:
+        return
+    b('Toe', 'oxide', 0, -5.333 - setback, -1.099, SPAN, 0.696, 0.302, 0.026)
+    b('Kick', 'rim', 0, -4.962 - setback, -1.012, SPAN, 0.08, 0.068, 0.007)
+    if dispatch:
+        distribution(parent)
+        return
+    if rail:
+        # A fixed load rail can continue into a frame or behind a live crate.
+        # Keep releases on the accessible faces of the cargo.
+        b('Liner', 'locker', 0, -5.366, -.534, SPAN, .297, .846, .018)
+        for z in (-.782, -.321):
+            b('Runner', 'iron', 0, -5.179, z, SPAN, .11, .132, .012)
+            b('Rub strip', 'wine', 0, -5.117, z, SPAN, .038, .072, .005)
+            for i in range(12):
+                x = (i - 5.5) * SPAN / 12
+                b('Tie slot', 'seal', x, -5.096, z, .157, .012, .035, .005)
+        return
     if freight:
         # Flush restraints leave space for the original containers and crew.
         for i in range(4):
             x = (i - 1.5) * SPAN / 4
-            p = Section(parent, 'Cargo restraint', (x, -5.298, -0.596), 29)
+            p = Section(parent, 'Cargo restraint', (x, -5.298 - setback, -0.596), 29)
             panel = p.box
             panel('Bay', 'oxide', 0, -0.121, 0, 0.95, 0.369, 0.974, 0.017)
             panel('Enamel', 'locker', 0, 0.043, 0.023, 0.883, 0.078, 0.818, 0.018)
@@ -248,18 +325,30 @@ def bank(parent, *, glazing=False, freight=False):
             for dx in (-0.15, 0, 0.15):
                 panel('Bumper', 'iron', dx, 0.091, -0.223, 0.098, 0.034, 0.188, 0.008)
         return
-    # A console face projects 40 cm further at deck level.
-    for i in (-1, 0, 1):
-        x = i * 0.982
-        p = Section(parent, 'Analogue distribution', (x, -5.327, -0.579), 27)
+    analogue(parent, failed=failed)
+
+
+def relay_plinth(parent):
+    """Only the toe rail stretches to the distance between two pressure frames."""
+    b = Section(parent, 'Relay foundation').box
+    b('Toe', 'oxide', 0, -5.333, -1.099, 1, 0.696, 0.302, 0.016)
+    b('Kick', 'rim', 0, -4.962, -1.012, 1, 0.08, 0.068, 0.006)
+
+
+def analogue(parent, *, count=3, failed=False, rake=27):
+    b = Section(parent, 'Console cheeks').box
+    for i in range(count):
+        x = (i - (count - 1) / 2) * 0.982
+        p = Section(parent, 'Analogue distribution', (x, -5.327, -0.579), rake)
         box = p.box
         box('Cabinet', 'frame', 0, -0.161, 0, 0.975, 0.285, 0.975, 0.019)
         box('Inset', 'seal', 0, -0.009, 0.017, 0.861, 0.063, 0.829, 0.014)
         box('Enamel', 'hull', 0, 0.029, 0.023, 0.807, 0.061, 0.767, 0.019)
-        if i:
+        if i != 1:
             box('Bezel', 'belt', 0, 0.066, 0.127, 0.666, 0.049, 0.453, 0.013)
             box('Return', 'seal', 0, 0.094, 0.127, 0.584, 0.037, 0.38, 0.009)
-            box('Load plot', 'meter', 0, 0.114, 0.127, 0.504, 0.008, 0.31, 0, artwork=True)
+            box('Load plot', 'iron' if failed else 'meter', 0, 0.114, 0.127,
+                0.504, 0.008, 0.31, 0, artwork=True)
         else:
             for k in range(6):
                 dx = (k - 2.5) * 0.113
@@ -279,10 +368,11 @@ def bank(parent, *, glazing=False, freight=False):
         p.frame @= Matrix.Translation((0, 0.052, 0))
         keys(p, 0, -0.236, 10)
     for k in (-1, 1):
-        b('Cheek', 'oxide', k * 1.597, -5.442, -0.605, 0.267, 0.648, 0.899, 0.021)
+        x = 0.566 + (count - 1) * 0.491
+        b('Cheek', 'oxide', k * x, -5.442, -0.605, 0.151, 0.648, 0.899, 0.021)
 
 
-def endwall(parent, *, thermal=False):
+def endwall(parent, *, thermal=False, terminal=False):
     """The opening is offset to the right, facing into the compartment."""
     s = Section(parent, 'Offset bulkhead')
     box = s.box
@@ -329,10 +419,11 @@ def endwall(parent, *, thermal=False):
         box('Pull', 'iron', x - i * 0.458, 0.38, 0.012, 0.078, 0.106, 0.328, 0.013)
         for j in range(4):
             box('Return', 'belt', x, 0.335, -0.553 - j * 0.078, 0.859, 0.026, 0.035, 0.006)
-    service_port(parent, (4.548, 0.174, 0.076))
+    if not terminal:
+        service_port(parent, (4.548, 0.174, 0.076))
 
 
-def table(parent):
+def table(parent, *, transfer=False):
     """Two broad radiused leaves around a fixed power and data pedestal."""
     s = Section(parent, 'Power drum')
     box = s.box
@@ -385,6 +476,9 @@ def table(parent):
                     0.063,
                     0.007,
                 )
+        if transfer:
+            load_station(f, sign)
+            continue
         # Physical attestation tabs on one leaf, absent at the other watch.
         if sign < 0:
             for j in range(3):
@@ -412,6 +506,8 @@ def table(parent):
     for z in (-0.264, 1.89):
         box('Tie', 'ruby', 0, 0, z, 1.074, 0.153, 0.114, 0.009)
     box('Task lamp', 'read', 0, 0, 1.813, 0.823, 0.132, 0.045, 0.012)
+    if transfer:
+        scanner(parent)
 
 
 def radiator(parent):
@@ -465,6 +561,25 @@ def radiator(parent):
         b('Radiator fin', 'rim', -2.953 + (j - 7) * 0.198, 0.657, -1.181, 0.042, 0.164, 0.13, 0.005)
 
 
+def comm_panel(parent, x, y, sign):
+    """Raked selector tray on the existing side rail. Keep the centre display clear."""
+    p = Section(parent, 'Channel selector')
+    p.frame = (Matrix.Translation((x, y, 0.754)) @ Matrix.Rotation(-sign * pi / 2, 4, 'Z')
+               @ Matrix.Rotation(1.057, 4, 'X'))
+    p.profile('Cast pan', 'iron', outline(1.019, 0.603, 0.078), -0.221, 0.006, 0.016)
+    p.rim('Gunwale', 'ruby', outline(1.048, 0.632, 0.085),
+          outline(0.944, 0.529, 0.054), -0.065, 0.033, 0.008)
+    p.profile('Switch plate', 'plate', outline(0.917, 0.502, 0.042), 0, 0.017)
+    p.box('Scope well', 'seal', -0.123, 0.025, 0.085, 0.598, 0.029, 0.279)
+    p.box('Signal', 'meter', -0.123, 0.042, 0.086, 0.559, 0.014, 0.241, 0.003, artwork=True)
+    for z in (-0.13, 0.115):
+        p.knob('Socket', 'seal', 0.311, 0.015, z, 0.102, 0.034)
+        p.knob('Dial', 'alloy', 0.311, 0.048, z, 0.073, 0.051, 16)
+        p.box('Pointer', 'bone', 0.311, 0.103, z + 0.027, 0.016, 0.014, 0.054, 0.002)
+    keys(p, -0.121, -0.152, 9)
+
+
+
 def relay(parent):
     """Two opposed plotting stations. Keep the native animated indicator at the north end."""
     s = Section(parent, 'Signal desk')
@@ -508,17 +623,210 @@ def relay(parent):
         box('Seal', 'seal', 0, -0.007, 0, 0.271, 0.015, 0.255, 0.005)
         if sign < 0:
             box('Scope', 'meter', 0, 0.006, 0, 0.247, 0.009, 0.224, 0.002, artwork=True)
+    for sign in (-1, 1):
+        for y in (1.711, -2.003):
+            comm_panel(parent, sign * 0.552, y, sign)
+        for y in (0.246, -1.18):
+            for dy in (-0.411, 0.411):
+                b('Stanchion', 'iron', sign * 0.92, y + dy, 0.623, 0.083, 0.103, 0.189, 0.018)
+            tube(s, 'Grab rail', 'alloy', [(sign * 0.92, y + dy, 0.713)
+                                          for dy in (-0.44, 0.44)], 0.032, 16)
     for y in (-2.919, 0.419):
         b('Feed', 'iron', 0, y, 2.112, 0.144, 0.141, 3.039, 0.014)
         b('Core', 'alloy', -0.069, y, 2.077, 0.051, 0.096, 2.892, 0.009)
         for z in (0.733, 1.823, 3.103):
             b('Collar', 'rim', 0, y, z, 0.185, 0.213, 0.115, 0.009)
-    b('Bridge', 'frame', 0, -1.252, 3.211, 0.39, 3.841, 0.229, 0.022)
-    for y in (-2.05, -0.41):
-        b('Task lamp', 'read', 0, y, 3.094, 0.177, 1.106, 0.046, 0.01)
+        b('Socket', 'iron', 0, y, 3.246, 0.549, 0.42, 0.439, 0.035)
+        b('Cap', 'pearl', 0, y, 3.089, 0.432, 0.374, 0.174, 0.022)
+        for sign in (-1, 1):
+            x = sign * 0.117
+            b('Cable', 'belt', x, y, 1.943, 0.046, 0.069, 2.221, 0.011)
+            for z in (0.886, 1.819, 2.926):
+                b('Stay', 'rim', x, y, z, 0.084, 0.112, 0.079, 0.007)
+    b('Bridge', 'frame', 0, -1.252, 3.211, 0.39, 3.334, 0.229, 0.022)
+    for y in (-1.969, -0.531):
+        b('Shade', 'locker', 0, y, 3.094, 0.564, 1.387, 0.128, 0.021)
+        b('Reflector', 'iron', 0, y, 3.029, 0.511, 1.345, 0.064, 0.012)
+        for sign in (-1, 1):
+            b('Task lamp', 'read', sign * 0.113, y, 2.989, 0.167, 1.216, 0.041, 0.009)
     b('Binnacle', 'ruby', 0, -1.196, 0.709, 0.321, 3.369, 0.157, 0.022)
     f.box('Chassis', 'iron', 0, 0.781, 1.14, 0.628, 0.098, 1.542, 0.016)
     f.box('Plot', 'plot', 0, 0.839, 1.14, 0.492, 0.019, 1.401, 0.004, artwork=True)
+
+
+def station_tread(step, rise):
+    """Match the rolled edge and raised work area of the native deck."""
+    h = DECK + rise
+    step.profile('Raised tread', 'iron', [(-4.015, DECK - 0.004), (-4.382, h),
+                 (-5.938, h), (-5.938, -1.298), (-4.015, -1.298)],
+                 -1.372, 1.372, 0.007, across=True)
+    step.box('Tread', 'grate', 0, -5.09, h, 2.668, 1.374, 0.009, 0.002)
+    for x in (-1.332, 1.332):
+        step.box('Edging', 'alloy', x, -5.108, h, 0.057, 1.408, 0.016, 0.004)
+    step.box('Nosing', 'rim', 0, -4.405, h + 0.002, 2.676, 0.04, 0.014, 0.003)
+
+
+def tripped_bank(parent):
+    # This tread runs to the last rib and starts earlier than the control
+    # panel centre. The soldier at this station rests at Z -1.105.
+    bank(parent, freight=True, failed=True, setback=0.422)
+    station_tread(Section(parent, 'Emergency tread', (-0.188, 0, 0)), 0.156)
+
+
+def transfer_desk(parent, station):
+    """Keep the shelf a forearm's reach beyond the stock standing position."""
+    dispatch = station == 'dispatch'
+    depth, rise = {'aft': (0.48, 0.181), 'dispatch': (0.827, 0.168), 'control': (-0.142, 0)}[station]
+    step = Section(parent, 'Station footing')
+    if rise:
+        station_tread(step, rise)
+    step.box('Backplate', 'belt', 0, -6.172, -0.501, SPAN, 0.116, 1.587, 0.01)
+    for sign in (-1, 1):
+        step.box('Service return', 'oxide', sign * 1.249, -5.622 - depth / 2,
+                 -0.53, 0.079, 1.03 - depth, 1.384, 0.013)
+    s = Section(parent, 'Transfer pedestal', (0, -depth, rise))
+    s.box('Toe', 'oxide', 0, -5.315, -1.123, 2.411, 0.529, 0.331, 0.017)
+    # The outer 0.6 m of each bay is reserved for structure. All controls
+    # sit within the central 2.2 m, including the outboard handles.
+    s.box('Plinth', 'iron', 0, -5.319, -0.759, 2.414, 0.528, 0.627, 0.036)
+    s.box('Base seam', 'alloy', 0, -5.04, -0.959, 2.332, 0.052, 0.039, 0.005)
+    for sign in (-1, 1):
+        x = sign * 0.562
+        s.profile('Service door', 'locker', outline(1.079, 0.365, 0.049, x, -0.721),
+                  -5.076, -5.035, 0.008)
+        for i in range(3):
+            s.box('Return vent', 'belt', x, -5.032, -0.784 + i * 0.061, 0.755, 0.014, 0.029, 0.004)
+        s.box('Return cheek', 'oxide', sign * 1.166, -5.336, -0.234, 0.126, 0.683, 0.598, 0.023)
+    p = Section(parent, 'Load station', (0, -5.241 - depth, -0.201 + rise), 19)
+    p.box('Case', 'frame', 0, -0.133, 0, 2.238, 0.382, 0.63, 0.028)
+    for sign in (-1, 1):
+        x = sign * 0.834
+        p.box('Breaker bank', 'seal', x, 0.062, 0, 0.46, 0.069, 0.506, 0.012)
+        for i in range(3):
+            dx = x + (i - 1) * 0.139
+            p.box('Recess', 'iron', dx, 0.101, 0, 0.121, 0.022, 0.421, 0.011)
+            p.box('Slot', 'seal', dx, 0.117, -0.048, 0.032, 0.016, 0.225, 0.004)
+            p.box('Switch', 'ruby' if i == 2 else 'alloy', dx, 0.155, 0.034 - i * 0.07,
+                  0.089, 0.082, 0.066, 0.009)
+            p.box('Pilot', 'lamp' if i else 'led', dx, 0.116, 0.146, 0.074, 0.016, 0.046, 0.004)
+    p.profile('Bezel', 'belt', outline(1.155, 0.54, 0.075), 0.041, 0.121, 0.01)
+    p.profile('Recess', 'seal', outline(1.079, 0.466, 0.059), 0.117, 0.139, 0.005)
+    p.box('Load plot', 'plot' if dispatch else 'meter', 0, 0.14, 0, 0.796, 0.009, 0.414, 0, artwork=True)
+    for sign in (-1, 1):
+        for i in range(4):
+            p.box('Select', 'read' if i == 1 else 'iron', sign * 0.469, 0.15, (i - 1.5) * 0.093,
+                  0.084, 0.031, 0.059, 0.005)
+    shelf = Section(parent, 'Key shelf', (0, -4.883 - depth, -0.408 + rise), 71)
+    shelf.box('Keyboard', 'iron', 0, -0.039, 0, 2.37, 0.097, 0.319, 0.024)
+    shelf.box('Wrist bar', 'rim', 0, 0.012, -0.133, 2.205, 0.044, 0.046, 0.01)
+    keys(shelf, 0, 0.02, 14)
+    for sign in (-1, 1):
+        for i in range(3):
+            shelf.knob('Dial', 'alloy', sign * (0.641 + i * 0.161), 0, 0.021, 0.049, 0.058, 16)
+
+
+
+def distribution(parent):
+    """Two feeder racks and one recessed load panel with a shared key shelf."""
+    for side in (-1, 1):
+        p = Section(parent, 'Breakers', (side * 1.173, -5.353, -0.591), 27)
+        p.box('Cabinet', 'frame', 0, -0.119, 0, 0.847, 0.344, 1.031, 0.024)
+        p.box('Gasket', 'seal', 0, 0.053, 0, 0.774, 0.083, 0.933, 0.014)
+        for i in range(3):
+            x = (i - 1) * 0.222
+            p.box('Module', 'belt', x, 0.098, 0.096, 0.203, 0.076, 0.624, 0.015)
+            p.box('Slot', 'seal', x, 0.14, 0.184, 0.161, 0.033, 0.351, 0.006)
+            for j in range(4):
+                mat = 'lamp' if side == -1 and i == 2 else 'cove' if j <= i else 'iron'
+                p.box('Bar', mat, x, 0.16, 0.065 + j * 0.077, 0.116, 0.019, 0.044, 0.005)
+            p.knob('Isolator', 'rim', x, 0.124, -0.106, 0.073, 0.073, 16)
+            p.box('Fin', 'ruby', x, 0.206, -0.106, 0.038, 0.045, 0.119, 0.004)
+        for i in range(4):
+            p.box('Grille', 'alloy', 0, 0.101, -0.381 + i * 0.039, 0.57, 0.043, 0.013, 0.003)
+    p = Section(parent, 'Dispatch', (0, -5.315, -0.557), 28)
+    p.box('Body', 'locker', 0, -0.127, 0, 1.47, 0.441, 1.01, 0.036)
+    p.profile('Rubber', 'iron', outline(1.331, 0.695, 0.112, 0, 0.104), 0.081, 0.144, 0.009)
+    p.profile('Recess', 'seal', outline(1.254, 0.621, 0.092, 0, 0.104), 0.14, 0.17, 0.006)
+    p.box('Dispatch plot', 'plot', 0, 0.171, 0.102, 0.923, 0.013, 0.558, 0.003, artwork=True)
+    for x in (-0.54, 0.54):
+        for i in range(5):
+            p.box('Select', 'read' if i == 2 else 'kick', x, 0.176, 0.102 + (i - 2) * 0.106,
+                  0.083, 0.058, 0.056, 0.005)
+    p.frame @= Matrix.Translation((0, 0.092, 0))
+    keys(p, 0, -0.364, 14)
+
+
+def load_station(f, sign):
+    """The starboard tray is packed. A loose check plate is still on the other leaf."""
+    for side in (-1, 1):
+        x = side * 0.864
+        f.box('Guard', 'alloy', x, 0.109, -0.127, 0.063, 0.054, 2.941, 0.009)
+        for i in range(8):
+            z = (i - 3.5) * 0.347
+            f.box('Guide', 'iron', x, 0.137, z, 0.047, 0.021, 0.228, 0.004)
+            f.box('Lock', 'rim', x, 0.139, z + 0.151, 0.029, 0.016, 0.064, 0.003)
+        for j in range(3):
+            f.box('Mark', 'ruby', side * (0.57 + j * 0.047), 0.091, -1.581,
+                  0.021, 0.01, 0.231, 0.002)
+    if sign < 0:
+        for j in range(3):
+            slot = Section(f.parts, 'Check plate')
+            slot.frame = f.frame @ Matrix.Translation((-0.384 + j * 0.193, 0.088, -1.55))
+            slot.frame @= Matrix.Rotation(-0.29 if j == 0 else 0.021, 4, 'Y')
+            slot.box('Reader', 'rim', 0, 0.017, 0, 0.139, 0.036, 0.321, 0.009)
+            slot.box('Insert', 'belt', 0, 0.036, 0, 0.11, 0.009, 0.277, 0.004)
+            slot.box('Tab', 'band' if j else 'ruby', 0, 0.043, -0.085, 0.102, 0.012, 0.073, 0.003)
+            for k in range(5):
+                slot.box('Contact', 'rim', 0, 0.045, k * 0.023, 0.077, 0.012, 0.011, 0.002)
+        # A coiled test lead, still connected to a hand-held reader.
+        f.box('Dock', 'iron', 0.486, 0.154, -0.763, 0.422, 0.065, 0.528, 0.016)
+        f.box('Scanner', 'locker', 0.486, 0.21, -0.763, 0.264, 0.112, 0.441, 0.023)
+        f.box('Meter', 'meter', 0.486, 0.269, -0.71, 0.181, 0.013, 0.148, 0.003, artwork=True)
+        for x in (0.421, 0.479, 0.537):
+            f.box('Button', 'ruby', x, 0.273, -0.861, 0.036, 0.029, 0.037, 0.004)
+        tube(f, 'Link', 'seal', [(0.48, 0.212, -0.94), (0.472, 0.21, -1.064),
+             (0.344, 0.185, -1.185), (0.234, 0.164, -1.164), (0.149, 0.143, -1.043),
+             (0.129, 0.143, -0.614), (0.15, 0.163, -0.411), (0.241, 0.184, -0.361),
+             (0.324, 0.172, -0.411), (0.351, 0.158, -0.546)], 0.014)
+    else:
+        f.box('Tray', 'iron', -0.463, 0.16, -0.633, 0.561, 0.077, 0.937, 0.017)
+        for i in range(3):
+            z = -0.897 + i * 0.264
+            f.box('Socket', 'seal', -0.463, 0.204, z, 0.492, 0.032, 0.225, 0.006)
+            if i == 1:
+                continue
+            tube(f, 'Cell', 'pearl', [(-0.661, 0.295, z), (-0.265, 0.295, z)], 0.082, 20)
+            for x in (-0.635, -0.292):
+                tube(f, 'Crimp', 'band', [(x - 0.024, 0.295, z), (x + 0.024, 0.295, z)], 0.09, 16)
+
+
+def scanner(parent):
+    s = Section(parent, 'Transfer bridge')
+    b = s.box
+    b('Cross strap', 'iron', 0, 0, 0.911, 1.241, 0.195, 0.193, 0.013)
+    for sign in (-1, 1):
+        for z in (0.149, 1.379):
+            b('Clutch', 'plate', 0.512 * sign, 0, z, 0.207, 0.25, 0.334, 0.026)
+            b('Keeper', 'ruby', 0.512 * sign, 0, z, 0.227, 0.259, 0.129, 0.013)
+        b('Boom', 'iron', 0, sign * 0.735, 1.725, 0.211, 1.506, 0.13, 0.023)
+        b('Trunnion', 'alloy', 0, sign * 0.123, 1.788, 0.318, 0.249, 0.297, 0.018)
+        b('Lamp', 'ruby', 0, sign * 1.374, 1.603, 1.30, 0.259, 0.179, 0.031)
+        b('Shade', 'seal', 0, sign * 1.374, 1.52, 1.233, 0.247, 0.068, 0.019)
+        b('Glass', 'read', 0, sign * 1.374, 1.484, 1.141, 0.152, 0.041, 0.008)
+        for x in (-0.411, 0.411):
+            b('Bar', 'alloy', x, sign * 1.374, 1.476, 0.041, 0.208, 0.039, 0.004)
+        p = Section(parent, 'Weighing head', (0, sign * 0.129, 0.74))
+        if sign == -1:
+            p.frame @= Matrix.Rotation(pi, 4, 'Z')
+        p.profile('Housing', 'hull', outline(0.847, 0.476, 0.08), -0.06, 0.072, 0.014)
+        p.profile('Gasket', 'seal', outline(0.775, 0.384, 0.073), 0.061, 0.116, 0.009)
+        p.box('Gauge', 'meter', -0.086, 0.119, 0, 0.493, 0.015, 0.279, 0.003, artwork=True)
+        for j in range(3):
+            p.box('Bar', ('iron', 'read', 'lamp')[j], 0.253, 0.128, 0.085 - j * 0.082,
+                  0.124, 0.031, 0.042, 0.003)
+
+
+FITTINGS = [('FreightDrum', drum), ('MetalCanister', canister), ('DeckLocker', locker)]
 
 
 ASSEMBLIES = [
@@ -526,11 +834,30 @@ ASSEMBLIES = [
     ('ThermalEnd', lambda parent: endwall(parent, thermal=True)),
     ('WatchArch', ribs),
     ('WatchCorbel', lambda parent: ribs(parent, True)),
+    ('RelayWall', lambda p: bank(p, wall_only=True)),
+    ('RelayPlinth', relay_plinth),
+    ('RelayConsole', analogue),
+    ('RelayPair', lambda p: analogue(p, count=2)),
+    ('RelayRaisedPair', lambda p: analogue(p, count=2, rake=13)),
+    ('RelayTread', lambda p: station_tread(Section(p, 'Relay tread'), 0.17)),
+    ('RelayMeter', lambda p: analogue(p, count=1)),
+    ('RelayDistribution', distribution),
     ('WatchBank', bank),
     ('WatchFloor', deck),
     ('WatchRoof', ceiling),
     ('WatchEnd', endwall),
     ('WatchTable', table),
+    ('TransferArch', lambda p: ribs(p, illuminated=True)),
+    ('TransferAft', lambda p: bank(p, station='aft')),
+    ('TransferControl', lambda p: bank(p, station='control')),
+    ('TransferDispatch', lambda p: bank(p, station='dispatch')),
+    ('TransferTable', lambda p: table(p, transfer=True)),
+    ('TransferRoof', lambda p: ceiling(p, transfer=True)),
+    ('Dispatch', lambda p: bank(p, dispatch=True)),
+    ('TrippedBank', tripped_bank),
+    ('TieDown', lambda p: bank(p, freight=True, setback=0.422)),
+    ('Cassette', cassette),
+    ('StrapBed', pallet),
 ]
 
 
@@ -539,8 +866,11 @@ if __name__ == '__main__':
     dest = Path(args[0]).resolve()
     dest.mkdir(exist_ok=True, parents=True)
     if len(args) == 1:
-        library(dest / 'Watch.blend', ASSEMBLIES)
+        library(dest / 'Watch.blend', ASSEMBLIES + FITTINGS)
     elif args[1:] != ['--export-only']:
         raise ValueError('Supply a new directory or --export-only with an open library')
     for name, _ in ASSEMBLIES:
         export(dest / (name + '.npz'), name, panel_spacing=0.12)
+    for name, _ in FITTINGS:
+        for group in bpy.data.collections[name].children:
+            export(dest / (group.name + '.npz'), group.name)

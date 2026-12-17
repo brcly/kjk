@@ -3064,15 +3064,16 @@ pub fn textures<'m>(
     resolver: &Resolver,
     models: impl IntoIterator<Item = &'m Placed>,
 ) -> (BTreeMap<String, TextureIr>, Vec<String>) {
-    textures_for_rooms(resolver, models, &BTreeSet::new())
+    textures_for_rooms(resolver, models, &BTreeSet::new(), Default::default())
 }
 
 fn textures_for_rooms<'m>(
     resolver: &Resolver,
     models: impl IntoIterator<Item = &'m Placed>,
     rooms: &BTreeSet<String>,
+    validated: room_art::pixels::Validated,
 ) -> (BTreeMap<String, TextureIr>, Vec<String>) {
-    let pixels = room_art::pixels::Pixels::default();
+    let room_art::pixels::Validated { images, pixels } = validated;
     let mut textures = BTreeMap::new();
     let mut missing = Vec::new();
     let load_many = |names: Vec<String>,
@@ -3090,7 +3091,10 @@ fn textures_for_rooms<'m>(
             todo.push(name);
         }
         let decoded = par_map(&todo, |name| {
-            texture(resolver, name).map(|tex| pixels.share(rooms, name, tex))
+            images
+                .get(name)
+                .cloned()
+                .or_else(|| texture(resolver, name).map(|tex| pixels.share(rooms, name, tex)))
         });
         for (name, tex) in todo.into_iter().zip(decoded) {
             match tex {
@@ -3194,6 +3198,7 @@ fn textures_for_rooms<'m>(
         companion_texture(resolver, file).map(|tex| pixels.share(rooms, key, tex))
     });
     // A unique chain can be adjusted in place by settle_rm_maps below.
+    drop(images);
     drop(pixels);
     for ((_, key), tex) in companions.into_iter().zip(decoded) {
         if let Some(tex) = tex {
@@ -3741,6 +3746,7 @@ pub fn module_scene_with(
         .unwrap_or(resolver);
     let live_art = art.is_some() && std::env::var_os("KJK_ROOM_ART_LIVE").is_some_and(|v| v == "1");
     let mut original_art = BTreeMap::new();
+    let mut validated = room_art::pixels::Validated::default();
     let room_results = par_map(&area.rooms, |room| {
         let built = parsed_or_left_out_arc(resolver, &room.model).map(|parsed| {
             let grass_tufts = if let Some(placing) = grass_placing
@@ -3757,7 +3763,13 @@ pub fn module_scene_with(
             let (loops, scripted) = room_clips(&ir);
             let fx_item = (!loops.is_empty() || !scripted.is_empty() || !fx.emitters.is_empty())
                 .then(|| (loops, scripted, Arc::new(fx.chunks(resolver)), Arc::new(fx)));
-            (ir, grass_tufts, fx_item)
+            let prepared = art
+                .as_ref()
+                .and_then(|library| library.manifest(module, &room.model))
+                .map(|manifest| {
+                    room_art::prepare(manifest, module, art_textures, &ir, &validated.pixels)
+                });
+            (ir, grass_tufts, fx_item, prepared)
         });
         let (floor_faces, floor_error) = match floor(resolver, &room.model, &walkable) {
             Ok(floor) => (floor, None),
@@ -3770,34 +3782,46 @@ pub fn module_scene_with(
     for (room, (built, floor_faces, floor_error)) in area.rooms.iter().zip(room_results) {
         let room_idx = rooms.len();
         let index = match built {
-            Some((mut ir, grass_tufts, fx_item)) => {
-                if let Some(manifest) = art
-                    .as_ref()
-                    .and_then(|library| library.manifest(module, &room.model))
-                {
-                    let original = live_art.then(|| Placed {
+            Some((mut ir, grass_tufts, fx_item, prepared)) => {
+                let finishes = art.as_ref().and_then(|a| a.finishes.get(&room.model));
+                let original =
+                    (live_art && (prepared.is_some() || finishes.is_some())).then(|| Placed {
                         is_static: true,
                         ..Placed::at(ir.clone(), room.position)
                     });
-                    match room_art::apply(
-                        manifest,
-                        module,
-                        art_textures,
-                        &mut ir,
-                        window_light.is_none(),
-                        (&mut room_assets, models.len()),
-                    ) {
+                let mut changed = false;
+                if let Some(result) = prepared {
+                    match result.and_then(|ready| {
+                        room_art::apply(
+                            ready,
+                            &mut ir,
+                            window_light.is_none(),
+                            &mut validated,
+                            (&mut room_assets, models.len(), room.position),
+                        )
+                    }) {
                         Ok((props, ports)) => {
                             window_light = window_light.or(ports);
-                            if let Some(original) = original {
-                                original_art.insert(models.len(), original);
-                            }
+                            changed = true;
                             furniture.push((room.position, props));
                         }
                         Err(error) => room_assets
                             .warnings
                             .push(format!("Keeping original room {}: {error}", room.model)),
                     }
+                }
+                // Share the original node transforms and FX, including flybys.
+                // Bind only after checking all the replacement images for this room.
+                if let Some(bindings) = finishes {
+                    match bindings.apply(&mut ir.meshes, art_textures, &mut room_assets) {
+                        Ok(bound) => changed |= bound,
+                        Err(reason) => room_assets
+                            .warnings
+                            .push(format!("Invalid finishes for {}: {reason}", room.model)),
+                    }
+                }
+                if changed && let Some(original) = original {
+                    original_art.insert(models.len(), original);
                 }
                 if let (Some((tufts, lightmap)), Some(drawn)) = (grass_tufts, grass.as_mut()) {
                     drawn.patches.push(GrassPatch {
@@ -4321,6 +4345,7 @@ pub fn module_scene_with(
         art_textures,
         models.iter().chain(original_art.values()),
         &room_assets.textures,
+        validated,
     );
     if let Some(default_env) = creatures.default_envmap.as_deref()
         && !textures.contains_key(default_env)

@@ -1,0 +1,66 @@
+title = "Endar Spire · Close inspection"
+
+[[section]]
+module = "end_m01aa"
+title = "Quarters"
+note = "Check both header corners and the threshold. Follow the grating past both window ribs and the deeper footlocker bay, then check the hatch side."
+[section.shots]
+head = [17.42, 20.71, 0.11, 0, 3, 76]
+left = [19.16, 22.27, 0.72, 51, 19, 75]
+right = [19.16, 19.09, 0.72, -51, 19, 75]
+locker = [18.72, 22.78, -0.15, 61, -25, 75]
+step = [18.59, 25.84, -0.38, -27, -26, 71]
+windows = [13.76, 17.5, 0.22, 128, -20, 77]
+low = [12.86, 20.85, -0.48, -122, -21, 78]
+aft = [13.54, 26.4, 0.05, -130, -25, 77]
+chest = [13.62, 22.06, 0.02, 180, -26, 78]
+collar = [20.22, 20.06, 0.19, 69, 5, 79]
+sill = [19.67, 20.54, -0.54, -30, -22, 78]
+
+[[section]]
+module = "end_m01aa"
+title = "Repair bay"
+note = "Follow the caged lamp across its carrier, then check behind the hanging grille."
+[section.shots]
+lamp = [26.97, 20.71, 0.12, 0, 12, 71]
+service = [28.52, 20.13, 0.09, 39, 14, 76]
+loom = [32.16, 23.62, 0.81, 126, 8, 74]
+jamb = [22.68, 21.39, -0.32, 133, -11, 78]
+edge = [21.73, 20.51, 0.12, 99, 1, 74]
+forward = [39.32, 20.42, -0.31, 33, -23, 75]
+return = [42.15, 20.24, 0.54, 137, 12, 70]
+
+[[section]]
+module = "end_m01aa"
+title = "Command module"
+note = "Check the damaged shutters, chart desk supports and gallery seals at an angle."
+[section.shots]
+junction = [46.56, 47.81, 0.07, 90, 0, 71]
+station = [45.53, 52.32, 0.3, -62, 2, 80]
+transfer = [43.83, 64.21, 0.08, 90, -3, 78]
+jam = [29.18, 70.83, 0.09, -90, 0, 67]
+reverse = [14.51, 98.24, 0.04, 90, 1, 72]
+spur = [18.61, 118.91, 1.39, -90, 0, 68]
+climb = [29.18, 103.57, 1.36, 90, 3, 78]
+chart = [31.04, 142.61, 1.58, 7, 13, 76]
+posts = [36.42, 142.98, 1.78, 180, 16, 83]
+cross = [36.48, 145.12, 1.76, 90, 18, 76]
+angled = [39.56, 126.15, 1.41, -13, -1, 73]
+relay = [44.81, 120.14, 1.5, 0, -1, 74]
+gallery = [42.24, 108.06, 0.97, 53, -23, 77]
+failed = [42.26, 101.89, 1.37, -90, 1, 72]
+
+[[section]]
+module = "end_m01ab"
+title = "Starboard"
+note = "Compare the intact and jammed hatches and the other side of the transfer."
+[section.shots]
+start = [49.07, 119.65, 1.58, 140, -6, 78]
+turn = [62.26, 99.87, 1.54, -90, 14, 75]
+dead = [62.21, 85.24, 1.41, -90, 0, 67]
+cargo = [77.06, 84.89, 1.49, -92, -2, 74]
+stores = [76.96, 79.29, 1.42, 87, 1, 80]
+bench = [79.61, 67.86, 1.54, -90, -2, 76]
+benchback = [79.55, 63.22, 1.41, 86, -7, 78]
+maintenance = [82.17, 51.67, 1.51, -89, 0, 76]
+pods = [82.34, 46.09, 1.52, 91, 2, 75]

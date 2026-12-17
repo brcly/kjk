@@ -19,9 +19,12 @@ Pass additional room directories to `pack` to mix fixed and streamed rooms. Stag
 
 - Each eligible surface is split by triangle centres along the longest axis into groups of at most 60,000 triangles. The reducer locks borders and targets 8 mm of error. Tune with `--group-triangles` and `--error-mm`. Keep the original surface if any group saves less than 15%. Small, unlightmapped and emitting surfaces and separate furniture replacements stay fixed.
 - The base keeps the complete room, including the cut boundaries and baked UVs. The near mesh restores the optimized vertices, normals and both sets of UVs. It uses the same material and takes the place of the base on that draw. Collision, scripted objects and game state stay independent.
+- Splitting by position scatters triangles that shared vertices. For the near draw, `stream.py` uses the optimizer’s first-use vertex numbers to group nearby reads again. Only whole triangles move. Winding, attributes, material boundaries, group membership and the base reduction stay intact. Regenerate the streamed room and repack it to get the new detail keys. Existing packs still load.
 - Distance is measured from the camera to the nearest point of each group's box in metres. Within the room visibility set, queue from 7 m and prefer closer groups. Switch to fine detail at 5 m, return to base beyond 6 m. Keep the fine handle for 1.5 seconds outside 9 m or out of view to tolerate reversals and preview toggles.
 - Up to three reads run in the background. Publish at most two new meshes per frame and allow two frames before selecting them. Each little-endian KJD1 file contains vertex and index counts, ten floats per vertex and u32 indices. Its BLAKE3 digest is its filename. Packing checks the digest. Runtime checks the digest, lengths, bounds, normals and indices. A missing or invalid file leaves that group on its base until the next scene load.
 - Identical static room images can share a GPU handle when encoding, dimensions and every mip match. Resource names, material settings and light bindings remain local. This saves duplicate uploads within a module. Textures and base geometry still load at module entry. Disk files and CPU texture records can still be duplicated.
+- At upload, the streamed base and fine draws omit uniform white vertex colours. Validated groups with at most 65,536 vertices use 16-bit GPU indices. KJD1 files still store 32-bit indices. Positions, normals, both UV sets and triangle order stay the same.
+- Hardware rays use the complete base surface and its matching per-triangle samples. A fine draw can have different triangle numbers. Keeping rays on the base prevents a camera move from rebuilding all the room acceleration structures. Tiny features visible only in the fine mesh may differ in a ray hit. Check that the base preserves silhouettes and light seals.
 
 ## Check a new space
 
@@ -31,10 +34,11 @@ Inspect `facts.room_detail` in console dumps from both `module` and `play`. Chec
 - `near` and `near_triangles` describe selected fine groups in the current room selection. They exclude fixed geometry, base draws and final GPU occlusion decisions. `shared_images` counts eligible aliases. `failed` counts rejected groups.
 - Verify that camera cuts preserve seals, trim, upholstery edges and contact shadows. Try an absent and a damaged file in a copy. The affected pieces should stay complete, log once each and let other detail load.
 - Benchmark identical staged textures and camera paths with live comparison disabled. Record process memory, GPU allocations, pass times, frame pacing and the cost of loading a new area separately. For visual review, use original off first and the remaster on from the same viewpoint.
+- Repeat a moving [walk](SHIP.md#checked-walking-runs) with `KJK_RAYS=on` on supported hardware. Check `traced` in the report. After warm-up, walking through detail thresholds in a static room should show zero `room_rebuilds`. Test changes to the actual scene separately. A new room set can legitimately need a new build.
 
 Use `--span 11` to split dense groups on long runs even below the triangle target. Small pieces can exceed the spatial target. Compare near triangles, base cost and draw count together before adopting it.
 
-See the [multi-room measurements](SHIP.md#local-validation) for the larger command-module build.
+See the [whole-ship performance review](PERFORMANCE.md) for paced walks, ray tracing and startup checks, and [multi-room measurements](SHIP.md#local-validation) for earlier builds.
 
 ## Endar Spire validation
 

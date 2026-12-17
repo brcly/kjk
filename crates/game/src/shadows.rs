@@ -894,17 +894,6 @@ fn sight_of(light: &GpuLight, chest: Vec3, line: impl Fn(Vec3) -> Line) -> Line 
     met
 }
 
-/// A room surface, for the rays that find where blaster bolts and blades
-/// meet the rooms.
-#[derive(Clone, Copy, Debug)]
-pub struct Surface {
-    pub corners: [Vec3; 3],
-}
-
-/// Each room's surfaces in Bevy world space, by room (`LoadedScene::rooms`).
-#[derive(Resource, Default)]
-pub struct RoomSurfaces(pub Vec<Vec<Surface>>);
-
 /// Which shadow tiles Shadows at High draws: the characters' and the
 /// placeables' (`KJK_SHADOW_TILES` unset), the characters' alone
 /// (`characters`), or none (`off`), so a bench can compare them in one
@@ -1161,8 +1150,7 @@ impl Plugin for ShadowsPlugin {
                 &AREA_BOXES,
                 crate::shader_data::buffer_of(&BoxList::default()),
             );
-        app.init_resource::<RoomSurfaces>()
-            .init_resource::<ShadowSettings>()
+        app.init_resource::<ShadowSettings>()
             .init_resource::<Casters>()
             .init_resource::<Boxes>()
             .init_resource::<TilePlan>()
@@ -2376,32 +2364,6 @@ fn lights_about(lights: &[GpuLight], centre: Vec3, radius: f32, bits: u32) -> se
 
 #[cfg(feature = "probes")]
 pub mod probes;
-
-/// A room model's surfaces in Bevy world space, at rest. `frame` places it
-/// in the game's space, and `to_bevy` turns that into Bevy's.
-pub fn surfaces(placed: &crate::viewer::Placed, to_bevy: Quat, frame: Mat4) -> Vec<Surface> {
-    let world = Mat4::from_quat(to_bevy) * frame;
-    placed
-        .ir
-        .meshes
-        .iter()
-        .filter(|mesh| mesh.skin.is_none())
-        .flat_map(|mesh| {
-            let node = world * crate::scene::to_mat4(&placed.ir.nodes[mesh.node].world);
-            let at = move |index: u32| {
-                mesh.positions
-                    .get(index as usize)
-                    .map(|p| node.transform_point3(Vec3::from_array(*p)))
-            };
-            mesh.indices
-                .as_chunks::<3>()
-                .0
-                .iter()
-                .filter_map(move |&[a, b, c]| Some([at(a)?, at(b)?, at(c)?]))
-        })
-        .map(|corners| Surface { corners })
-        .collect()
-}
 
 /// Where along `direction` from `origin` the ray meets `triangle`
 /// (Möller–Trumbore), on either face.

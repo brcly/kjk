@@ -17,6 +17,7 @@ class Job:
         fill,
         *,
         style='republic',
+        light_profile=None,
         beacon=None,
     ):
         module_data = json.loads(survey.read_bytes())['facts']['room_survey']
@@ -37,6 +38,8 @@ class Job:
             probe=probe,
             fill=fill,
         )
+        if light_profile is not None:
+            self.config['light_profile'] = light_profile
         self.cuts = {}
         for name in cuts:
             matches = [m for m in model['meshes'] if m['node'] == name]
@@ -51,6 +54,8 @@ class Job:
         self.beacon = beacon
         self.clearance = {}
         self.parts = []
+        self.fixtures = []
+        self.reflections = {}
 
     def put(self, asset, x, y, yaw=0, scale=1, z=0, *, radius=0, grade=0):
         part = dict(file=asset + '.npz', offset=[round(x, 5), round(y, 5), z], yaw=yaw)
@@ -69,6 +74,9 @@ class Job:
 
         with path.open('x') as out:
             table(out, self.config)
+            if self.reflections:
+                print('\n[reflections]', file=out)
+                table(out, self.reflections)
             if self.beacon:
                 print('\n[beacon]', file=out)
                 table(out, self.beacon)
@@ -77,6 +85,9 @@ class Job:
                 table(out, self.clearance)
             print('\n[cuts]', file=out)
             table(out, self.cuts)
+            for item in self.fixtures:
+                print('\n[[fixtures]]', file=out)
+                table(out, item)
             for part in self.parts:
                 print('\n[[parts]]', file=out)
                 table(out, part)

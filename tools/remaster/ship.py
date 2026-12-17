@@ -25,9 +25,14 @@ COMMAND = {
 }
 RECIPES = {'end_m01aa': COMMAND, 'end_m01ab': escape.RECIPES}
 LIBRARIES = {
-    'passage': {'02a', '03a', '10', '05a', '09', '06b', '06a', '08b', '08c', '09a', '12a'},
-    'junction': {'03a', '05a', '06a', '08a', '09a'},
-    'watch': {'04a', '08a', '10a', '11a'},
+    'passage': {'02a', '03a', '04a', '10', '05a', '09', '06b', '06a', '07a', '08a',
+                '08b', '08c', '09a', '10a', '11a', '12a'},
+    'evacuation': {'08b', '08c', '09a'},
+    'doorway': {'02a', '03a', '04a', '05a', '09', '06a', '08a', '08b', '08c', '09a', '10a', '11a'},
+    'junction': {'03a', '05a', '06a', '06b', '08a', '09', '09a', '10'},
+    'watch': {'04a', '05a', '08a', '10a', '11a'},
+    'crossing': {'05a', '09'},
+    'command': {'06a'},
     'escape': {'10a', '11a', '12a'},
     'bridge': {'07a'},
 }
@@ -181,6 +186,8 @@ def build(args):
     mode = '--bundle' if args.bundle else '--compact'
     options = ['--lz4'] if args.lz4 else []
     run('rooms', 'pack', *ready, mode, *options, '--out', root / 'preview')
+    if args.bundle:
+        run('orbit', root / 'preview')
 
 
 def main():

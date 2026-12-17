@@ -1,0 +1,98 @@
+# KJK · Endar Spire · end_m01aa · environment inspection
+# Seconds, X Y Z (metres), yaw, pitch, vertical FOV in degrees, optional cut
+
+# 01a · Crew quarters · Personal effects, service lockers and the view from the bunks
+0.0000 15.4 26.15 -0.17 -90 2 68
+2.0000 15.66 24.35 -0.04 -97 1 68
+4.0000 16.16 22.76 0.09 -114 -4 68
+5.9990 16.32 21.62 0.14 -133 -5 68
+
+# 02a · Repair passage · The broken skin reveals a working bay behind the hull panels
+6.0000 23.75 20.76 0.12 4 0 72 cut
+8.0000 25.39 20.82 0.15 12 -2 72
+10.0000 27.57 21.28 0.21 27 -5 72
+11.9990 29.12 21.16 0.2 51 -6 72
+
+# 03a · Junction · The damaged spur and the open route past it
+12.0000 47.79 30.05 0.22 66 -2 72 cut
+13.6667 48.12 32.1 0.19 51 -4 72
+15.3333 48.26 34.19 0.12 29 -3 72
+16.9990 48.56 35.68 0.14 10 -1 72
+
+# 04a · Transfer station · Strapped loads, dispatch reader and clear working aisles
+17.0000 48.04 51.62 0.16 104 -2 71 cut
+19.0000 47.78 53.19 0.19 111 -6 71
+21.0000 47.66 54.96 0.24 125 -10 71
+22.9990 47.64 56.52 0.27 141 -11 71
+
+# 10 · East bend · Ribs, floor tracks and overhead services follow the same turn
+23.0000 43.91 72.48 0.13 108 -2 72 cut
+24.6667 43.45 75.21 0.14 123 -2 72
+26.3333 41.9 77.79 0.17 143 -2 72
+27.9990 39.55 79.86 0.18 161 -3 72
+
+# 05a · Main crossing · The four approaches meet under the circular service hub
+28.0000 36.42 81.52 0.21 177 -2 73 cut
+29.6667 34.52 81.9 0.12 172 -8 73
+31.3333 32.23 82.1 0.08 157 -12 73
+32.9990 30.71 82.21 0.19 131 -7 73
+
+# 09 · Viewport gallery · The dark window liners return between the curved pressure frames
+33.0000 14.6 88.85 0.22 144 6 72 cut
+35.0000 14.78 91.12 0.27 157 9 72
+37.0000 14.77 93.8 0.28 176 11 72
+38.9990 14.53 96.2 0.27 195 10 72
+
+# 06b · Bridge incline · The deck passes from working lights into the outage
+39.0000 29.18 82.54 0.1 90 -16 70 cut
+41.0000 29.13 84.56 -0.05 90 -17 70
+43.0000 29.04 87.05 0.01 90 -12 70
+44.9990 29.03 89.38 0.23 90 -3 70
+
+# 06a · Upper passage · A clear fighting lane leads to the failed hatch
+45.0000 28.22 114.34 1.45 100 0 73 cut
+46.6667 27.94 116.55 1.47 116 -1 73
+48.3333 27.42 118.66 1.51 145 -1 73
+49.9990 26.9 120.52 1.55 170 0 73
+
+# 07a · Command bridge · Aft charts and the path between command and flight stations
+50.0000 29.34 136.78 1.54 84 0 75 cut
+52.0000 29.19 138.29 1.54 70 0 75
+54.0000 29.11 139.94 1.58 55 -1 75
+55.9990 29.3 141.17 1.61 40 -3 75
+
+# 07a · Port stations · A set of controls and a clear knee recess for every seat
+56.0000 31.38 148.43 1.68 158 -13 78 cut
+57.6667 30.37 148.88 1.72 165 -18 78
+59.3333 29.48 149.36 1.6 174 -20 78
+60.9990 29.23 149.8 1.29 178 -15 78
+
+# 07a · Lower stations · Steps between the displays with a handhold at the edge
+61.0000 35.27 157.64 1.61 179 -63 81 cut
+63.0000 35.01 157.68 1.1 180 -52 81
+65.0000 34.86 157.71 0.42 180 -33 81
+66.9990 34.69 157.73 -0.345 180 -5 81
+
+# 07a · Flight deck · The forward controls stay below the line of sight to orbit
+67.0000 33.82 161.57 1.74 91 -13 72 cut
+69.0000 34.18 161.88 1.72 90 -16 72
+71.0000 34.73 162.2 1.58 91 -18 72
+72.9990 35.21 162.64 1.32 90 -6 72
+
+# 08c · Forward link · A short pressure compartment marks the way off the bridge
+73.0000 39.56 134.04 1.57 -90 0 71 cut
+74.3333 39.41 132.54 1.54 -89 -2 71
+75.6667 39.44 130.47 1.5 -88 -6 71
+76.9990 39.56 128.62 1.48 -90 -5 71
+
+# 08a · Relay room · The reused signal sits above a freestanding console
+77.0000 39.57 124.12 1.58 -80 0 74 cut
+78.6667 39.69 122.7 1.55 -79 -4 74
+80.3333 39.43 121.39 1.49 -72 -8 74
+81.9990 38.93 120.39 1.46 -61 -12 74
+
+# 08b · Aft link · The same light bands and recessed threshold close the loop
+82.0000 42.26 108.32 1.54 -90 -1 72 cut
+83.3333 42.29 106.93 1.49 -92 -3 72
+84.6667 42.24 105.32 1.37 -94 -7 72
+86.0000 42.11 104.2 1.2 -100 -4 72

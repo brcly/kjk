@@ -6,6 +6,37 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 
+def orbit(d):
+    """Wide amber course plot. Compensate for the 2:1 glass on the repeater."""
+    rust, gold, bright = (96, 47, 13), (241, 145, 42), (255, 232, 166)
+    d.rectangle((0, 0, 1023, 1023), fill=(27, 13, 6))
+    for i in range(1, 16):
+        d.line((64 * i, 48, 64 * i, 976), (48, 25, 9), 2)
+        if i % 2 == 0:
+            d.line((32, 64 * i, 992, 64 * i), (48, 25, 9), 3)
+    for r in (124, 183, 190, 247, 342, 458, 590):
+        d.ellipse((192 - r, 535 - 2 * r, 192 + r, 535 + 2 * r), outline=gold if r == 183 else rust, width=5)
+    for i in range(-26, 27):
+        a = i * pi / 56
+        r = 216 if i % 4 == 0 else 206
+        d.line((192 + 197 * cos(a), 535 + 394 * sin(a), 192 + r * cos(a), 535 + 2 * r * sin(a)), gold, 4)
+    d.arc((87, 325, 297, 745), 207, 502, fill=bright, width=8)
+    for j in range(3):
+        points = [(170 + i * 8, 844 - j * 54 - 6 * i - 0.027 * i * i) for i in range(100)]
+        d.line(points, bright if j == 1 else rust, 5)
+        x, y = points[34 + 20 * j]
+        d.polygon([(x - 18, y - 12), (x + 27, y - 31), (x - 4, y + 35), (x - 4, y + 4)], gold)
+    for i in range(4):
+        x = 827 + i * 36
+        for j in range(10):
+            y = 891 - 34 * j
+            color = (244, 61, 18) if i == 1 else gold
+            d.rectangle((x, y, x + 23, y + 18), fill=color if j < (8, 3, 6, 9)[i] else rust)
+    for i in range(24):
+        x = 36 + i * 40
+        d.rectangle((x, 42, x + 27, 65), fill=bright if i in (6, 7, 16) else gold)
+
+
 def screen(name):
     """Instrument UVs occupy one panel. All marks are functional scales or traces."""
     canvas = Image.new('RGB', (1024, 1024), (7, 15, 21))
@@ -16,7 +47,9 @@ def screen(name):
         d.line((80, y, 944, y), (17, 35, 45), 2)
     for x in range(128, 931, 64):
         d.line((x, 84, x, 919), (17, 35, 45), 2)
-    if name == 'rs_plot':
+    if name == 'rs_orbit':
+        orbit(d)
+    elif name == 'rs_plot':
         for r in (78, 144, 210, 305, 325):
             d.ellipse((512 - r, 473 - r, 512 + r, 473 + r), outline=blue, width=3)
         for i in range(96):
