@@ -1,0 +1,32 @@
+title = "Endar Spire · Escape deck fittings"
+[[section]]
+module = "end_m01ab"
+title = "Stores and power room"
+note = "Check cargo catches, terminal clearance and service fixtures."
+[section.shots]
+locker = [76.35,72.81,1.27,180,-19,78]
+cargo = [79.76,76.5,1.43,0,-18,81]
+panel = [81.19,68.50,1.5,-38,-9,78]
+conductor = [78.92,53.42,1.23,180,-18,77]
+table = [76.89,79.62,1.5,-82,-3,76]
+repair = [79.68,63.98,1.52,-84,0,78]
+[[section]]
+module = "end_m01ab"
+title = "Lifeboats"
+note = "Sight the entry and aft returns, then follow the port liner."
+[section.shots]
+return = [82.16,45.91,1.55,25,-9,78]
+aft = [82.26,33.87,1.55,-21,-8,78]
+port = [81.55,39.97,1.39,139,-16,91]
+navigation = [81.27,44.78,1.47,180,-9,82]
+wall = [81.29,35.77,1.48,158,-24,93]
+console = [81.06,43.56,1.44,139,-12,72]
+under = [81.58,43.43,0.88,142,-14,79]
+[[section]]
+module = "end_m01ab"
+title = "Service clearances"
+note = "Sight along the crate stack and check the corner terminal from above and below."
+[section.shots]
+latch = [76.24,71.57,1.04,141,-11,77]
+station = [81.44,66.6,1.42,-6,-10,69]
+foot = [81.89,67.23,0.59,-30,6,77]

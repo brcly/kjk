@@ -1,0 +1,45 @@
+title = "Endar Spire · Bridge approach"
+
+[[section]]
+module = "end_m01aa"
+title = "Ramp hatch"
+note = "Inspect the seal from both directions and follow the surviving lights."
+[section.shots]
+ramp = [29.18, 101.97, 1.29, 90, 0, 77]
+entry = [29.18, 107.22, 1.46, 90, 1, 78]
+reverse = [29.23, 112.86, 1.52, -90, 0, 74]
+low = [30.25, 110.74, 0.75, 95, 5, 80]
+run = [29.19, 113.82, 1.46, 85, 1, 80]
+
+[[section]]
+module = "end_m01aa"
+title = "Duel"
+note = "Keep the blade silhouettes clear and the blast visible from across the junction."
+[section.shots]
+action = [31.32, 115.81, 1.52, 123, -1, 61]
+high = [29.23, 117.32, 1.44, 102, 18, 82]
+relay = [30.96, 118.83, 1.47, 25, 2, 79]
+fire = [27.89, 118.88, 1.26, 130, -3, 71]
+west = [19.35, 120.82, 1.48, 0, 0, 77]
+
+[[section]]
+module = "end_m01aa"
+title = "Sealed passage"
+note = "Check the jammed door and the damaged elbow from the service aisle."
+[section.shots]
+branch = [27.51, 120.24, 1.48, 178, 0, 78]
+side = [18.6, 122.04, 1.4, -90, 0, 75]
+throat = [17.44, 119.85, 1.44, -71, 1, 78]
+end = [24.2, 120.69, 1.5, 180, 0, 80]
+corner = [20.34, 119.61, 1.46, 31, -1, 78]
+
+[[section]]
+module = "end_m01aa"
+title = "Bridge threshold"
+note = "Check the rise from shadow into the bridge lights and the reverse view."
+[section.shots]
+rib = [28.25, 126.17, 1.35, 137, 4, 73]
+exit = [29.18, 125.36, 1.43, 90, 1, 78]
+door = [29.18, 131.38, 1.45, 90, 2, 77]
+gate = [27.57, 132.42, 1.4, 65, 0, 72]
+back = [29.1, 134, 1.5, -90, 0, 77]

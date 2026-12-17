@@ -1,0 +1,115 @@
+title = "Endar Spire · Command bridge"
+
+[[section]]
+module = "end_m01aa"
+title = "Chart room"
+note = "Check the hatch seal and the clearance around both amber projections."
+[section.shots]
+entry = [29.18, 136.91, 1.52, 90, 0, 78]
+sill = [29.21, 138.88, 1.4, -89, 0, 79]
+chart = [30.46, 141.54, 1.51, 187, 3, 80]
+rear = [29.25, 139.88, 1.43, 48, 0, 78]
+rack = [31.01, 140.14, 1.49, 36, 1, 72]
+
+[[section]]
+module = "end_m01aa"
+title = "Across the deck"
+note = "Follow both lanes from the chart gallery to the main frame. Check the overhead intakes and the light slots in the curved supports."
+[section.shots]
+aisle = [28.91, 144.2, 1.55, 64, 4, 80]
+ports = [34.38, 146.73, 1.54, 90, 2, 78]
+port = [33.06, 149.84, 1.59, 179, 3, 82]
+damage = [30.56, 147.82, 1.47, 127, 18, 73]
+right = [36.47, 148.16, 1.46, 33, 0, 80]
+
+[[section]]
+module = "end_m01aa"
+title = "Watch stations"
+note = "Check the open screens, desk fittings and post collars at eye height."
+[section.shots]
+wing = [30.6, 149.18, 1.42, 164, -8, 77]
+mast = [32.97, 152.13, 1.64, 58, 12, 74]
+focus = [34.41, 150.96, 1.68, 90, 14, 66]
+flank = [36.62, 157.84, 1.61, 17, -7, 71]
+strut = [35.33, 151.86, 1.64, 32, 6, 74]
+
+[[section]]
+module = "end_m01aa"
+title = "Lower helm"
+note = "Check the pole bases and the rim of the recessed deck from both levels."
+[section.shots]
+helm = [34.38, 151.4, 1.56, 90, 1, 80]
+well = [35.23, 155.62, 1.56, 109, -26, 76]
+pit = [35.56, 156.76, 1.56, 136, -26, 78]
+low = [34.68, 158.69, 0.37, -104, 2, 76]
+screen = [32.83, 156.54, 1.4, 165, -5, 73]
+
+[[section]]
+module = "end_m01aa"
+title = "Forward glass"
+note = "Keep the planet, moving ships and instrument faces visible from the foredeck."
+[section.shots]
+glass = [34.42, 159.62, 1.64, 90, 7, 78]
+forewide = [34.29, 160.89, 1.46, 84, 2, 86]
+glare = [35.22, 162.56, 1.61, 92, -6, 73]
+out = [34.34, 163.21, 1.89, 90, 4, 74]
+reverse = [34.44, 162.16, 1.53, -90, -4, 82]
+
+[[section]]
+module = "end_m01aa"
+title = "Return"
+note = "Check the reverse view, chart room floor and escape hatch."
+[section.shots]
+back = [33.19, 150, 1.42, -90, 3, 79]
+aft = [33.19, 148.21, 1.53, -90, 2, 78]
+exit = [39.5, 142.08, 1.48, -90, 1, 75]
+returning = [39.51, 136.85, 1.49, 90, 0, 78]
+
+[[section]]
+module = "end_m01aa"
+title = "Crew stations and main frame"
+note = "Check the light strips between the keys, access to the low course plot and clearance beside both pilot seats."
+[section.shots]
+through = [33.12, 150.36, 1.78, 96, 5, 78]
+step = [34.38, 152.04, 1.29, 90, 0, 75]
+portkeys = [32.94, 154.98, 1.42, -7, -24, 72]
+lamp = [31.59, 148.33, 1.58, 161, 12, 81]
+watch = [30.7, 151.25, 1.44, 220, -5, 71]
+side = [32.68, 157.81, 1.44, 141, 3, 80]
+beam = [36.2, 156.51, 1.4, 36, 23, 80]
+hat = [34.27, 157.65, 1.46, 89, 9, 70]
+pilot = [34.33, 162.19, 1.56, 58, -13, 79]
+
+[[section]]
+module = "end_m01aa"
+title = "Arch and deck lamps"
+note = "Check that the curved glass sits inside its retaining lips. Look for gaps at grazing angles and shadows across a continuous lens."
+[section.shots]
+leg = [31.58, 153.16, 1.42, 143, 12, 63]
+legside = [31, 152.95, 1.35, 130, 21, 55]
+toe = [32.36, 152.26, 0.68, 126, -15, 57]
+foot = [32.76, 153.02, 0.71, 161, -17, 59]
+nose = [33.61, 152.29, 0.61, 46, -11, 58]
+
+[[section]]
+module = "end_m01aa"
+title = "Overhead light fittings"
+note = "The bright area should end at each socket. Check the roof channels and both sizes of window light."
+[section.shots]
+bus = [33.03, 152.28, 2.1, 76, 29, 66]
+upper = [31.18, 149.64, 1.81, 164, 30, 68]
+bank = [32.58, 155.7, 1.79, 129, 27, 63]
+corner = [36.52, 161.6, 1.48, 74, 27, 67]
+lights = [34.52, 153.42, 1.49, 113, 51, 78]
+
+[[section]]
+module = "end_m01aa"
+title = "Light on moving surfaces"
+note = "Compare the approach and bridge sides of the entrance, the exit, the low reflection along the aisle and the crew at the forward station."
+[section.shots]
+arch = [29.35, 137.68, 1.56, -43, 17, 66]
+lip = [29.65, 137.91, 1.86, -85, 25, 71]
+hatch = [39.69, 139.37, 1.5, -91, 1, 79]
+approach = [29.18, 132.31, 1.48, 90, 1, 78]
+steel = [33.13, 150.46, 0.64, 75, -7, 73]
+seated = [33.96, 159.93, 1.51, 46, 1, 74]

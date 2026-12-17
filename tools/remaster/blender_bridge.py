@@ -1,16 +1,17 @@
 """Bridge kit. The recessed helm, lateral plots and forward glass are existing landmarks."""
 
 import sys
-from math import atan
 from pathlib import Path
 
-from mathutils import Matrix
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from blender_bridge_shell import ASSEMBLIES as SHELL
+from blender_diffuser import fit_lens
 from blender_export import export
+from blender_flight import ASSEMBLIES as FLIGHT
 from blender_headwall import Section
 from blender_passage import outline
 from blender_republic import library
+from blender_watch_bay import ASSEMBLIES as BAYS
 
 
 def floor(parent):
@@ -36,7 +37,7 @@ def floor(parent):
                     plate('rim', x - 0.104, x + 0.104, y + size - 0.151, y + size - 0.088, 0.009)
                     plate('seal', x - 0.077, x + 0.077, y + size - 0.136, y + size - 0.105, 0.012)
 
-    # Match the two offset doors. Leave the transverse stock step intact.
+    # The transverse landing between these doors is part of the new hull.
     for sign in (-1, 1):
         for i in range(7):
             x0, x1 = sorted([sign * i * 1.456, sign * (i + 1) * 1.456])
@@ -50,7 +51,7 @@ def floor(parent):
                 if j in (0, 5, 6):
                     plate('read', xx - 0.023, xx + 0.023, y - 0.423, y + 0.423, 0.015)
     # The upper and lower deck planes never span the open control well.
-    # The native control coaming is narrower than the compartment below.
+    # The control coaming is narrower than the compartment below.
     # Close the shoulders up to its lip and match the clipped aft corners.
     lane(-0.946, 0.946, -0.43, 9.394, 8, 'plate', True)
     lane(-0.946, 0.946, 12.607, 17.932, 5, 'plate', True)
@@ -69,7 +70,16 @@ def floor(parent):
         )
         x = sign * 0.551
         plate('alloy', x - 0.023, x + 0.023, 9.56, 12.616, 0.009, 0.003)
-        for y in (9.84, 11.0, 12.17):
+        # The centre of the port ledge is the landing for the well ladder.
+        # Continue its tread pattern up to the deck, between the two vents.
+        if sign < 0:
+            plate('iron', -0.91, -0.596, 11.023, 11.351, 0.007, 0.005)
+            for i in range(6):
+                u = -0.647 - i * 0.042
+                plate('seal', u - 0.011, u + 0.011, 11.052, 11.322, 0.011, 0.002)
+            for y in (10.975, 11.399):
+                plate('bone', -0.846, -0.597, y - 0.017, y + 0.017, 0.007, 0.003)
+        for y in ((9.84, 12.17) if sign < 0 else (9.84, 11.0, 12.17)):
             x = sign * 0.741
             plate('iron', x - 0.114, x + 0.114, y - 0.109, y + 0.109, 0.006, 0.004)
             for j in range(-2, 3):
@@ -99,64 +109,197 @@ def floor(parent):
                         0.002,
                     )
 
+    # The older red islands at the consoles are inset anti-slip mats.
+    # Leave the polished traffic lanes, grilles and the entire well exposed.
+    for side in (-1, 1):
+        for x, y, w, d in (
+            (3.486, 3.054, 1.762, 2.683),
+            (3.369, 5.224, 1.546, 1.395),
+            (1.504, 7.453, 0.774, 2.295),
+            (1.493, 10.956, 0.777, 3.813),
+            (1.489, 14.456, 0.79, 1.346),
+        ):
+            for label, mat, inset, base, top in (
+                ('Sill', 'iron', 0, 0.002, 0.014),
+                ('Tread', 'matting', 0.042, 0.012, 0.018),
+            ):
+                a, h = w / 2 - inset, d / 2 - inset
+                points = [
+                    (a - 0.136, h),
+                    (a, h - 0.136),
+                    (a, -h + 0.136),
+                    (a - 0.136, -h),
+                    (-a + 0.136, -h),
+                    (-a, -h + 0.136),
+                    (-a, h - 0.136),
+                    (-a + 0.136, h),
+                ]
+                trim.profile(label, mat, [(side * x + u, v - y) for u, v in points], base, top, 0.002)
+
 
 def vault(parent):
-    """Taper overhead service runs to follow the three banks of windows."""
-    s = Section(parent, 'Bridge services')
+    """The transverse frame separates the watch gallery from the conning well."""
+    s = Section(parent, 'Deckhead')
     b = s.box
-    # A continuous black backing closes shadows around the existing display mounts.
-    for i in range(12):
-        y = -0.46 + (i + 0.5) * 1.539
-        half = 7.49 - 0.206 * y
-        b('Crown', 'iron', 0, y, 3.692, 2 * half, 1.539, 0.247, 0.011)
-        b('Panel', 'frame', 0, y, 3.467, 2.247, 1.522, 0.311, 0.024)
-        b('Shield', 'arch', 0, y, 3.313, 1.918, 1.469, 0.102, 0.017)
-        b('Cartridge', 'belt', 0, y, 3.243, 1.146, 1.132, 0.113, 0.016)
-        for sign in (-1, 1):
-            b('Inset', 'alloy', sign * 0.431, y, 3.177, 0.121, 1.056, 0.062, 0.009)
-            b('Conduit', 'rim', sign * 0.802, y, 3.267, 0.057, 1.319, 0.072, 0.011)
-            b('Spar', 'belt', sign * 1.255, y, 3.417, 0.428, 1.54, 0.397, 0.017)
-            b('Cove', 'seal', sign * 1.269, y, 3.215, 0.341, 1.441, 0.098, 0.009)
-            b('Tube', 'slat', sign * 1.269, y, 3.158, 0.182, 1.265, 0.049, 0.011)
-            for j in (-1, 0, 1):
-                b('Clip', 'rim', sign * 1.269, y + j * 0.497, 3.121, 0.276, 0.029, 0.071, 0.003)
-            w = half - 1.58
-            b('Headliner', 'pearl', sign * (1.51 + w * 0.5), y, 3.443, w, 1.528, 0.261, 0.014)
-            b('Vent frame', 'iron', sign * 1.853, y, 3.305, 0.615, 1.414, 0.134, 0.011)
-            for j in range(10):
-                b('Fin', 'grate', sign * 1.852, y + 0.132 * (j - 4.5), 3.226, 0.479, 0.071, 0.044, 0.006)
-            b('Access', 'locker', sign * 2.819, y, 3.271, 1.12, 1.412, 0.106, 0.017)
-            for dy in (-0.465, 0.465):
-                b('Lift', 'alloy', sign * 2.838, y + dy, 3.216, 0.455, 0.071, 0.034, 0.006)
-        for j in range(5):
-            b('Slot', 'seal', 0, y + 0.144 * (j - 2), 3.181, 0.598, 0.041, 0.026, 0.004)
-    for sign in (-1, 1):
-        angle = sign * atan(0.206)
-        for y in (2.9, 12.874):
-            length = 6.914 if y < 5 else 9.764
-            h = Section(parent, 'View rail', (sign * (6.702 - 0.206 * y), y, 3.021))
-            h.frame @= Matrix.Rotation(angle, 4, 'Z')
-            h.box('Channel', 'belt', 0, 0, 0.159, 0.621, length, 0.419, 0.022)
-            h.box('Paint', 'ruby', -sign * 0.327, 0, 0.117, 0.119, length, 0.191, 0.007)
-            h.box('Edge', 'rim', -sign * 0.399, 0, 0.019, 0.082, length, 0.041, 0.006)
-            for j in range(5):
-                h.box(
-                    'Glare strip',
-                    'cove',
-                    0,
-                    (j - 2) * length / 5,
-                    -0.056,
-                    0.067,
-                    length / 5 - 0.119,
-                    0.052,
-                    0.011,
+    # Break the fore-and-aft stringers at the deep red frame. The aft end
+    # carries the projection gallery. The narrower forward run feeds the helm.
+    for aft, fore, stations, helm in ((-0.71, 6.62, 4, False), (8.26, 18.17, 6, True)):
+        length = fore - aft
+        mid = (fore + aft) / 2
+        pitch = length / stations
+        b('Duct roof', 'iron', 0, mid, 3.818, 3.963, length, 0.267, 0.013)
+        b('Centre keel', 'belt', 0, mid, 3.586, 1.051, length, 0.325, 0.013)
+        for side in (-1, 1):
+            x = side * 0.905
+            b('Air return', 'seal', x, mid, 3.653, 0.893, length, 0.258, 0.018)
+            for dx in (0.519, 1.302):
+                b('Spar', 'alloy', side * dx, mid, 3.512, 0.094, length, 0.422, 0.012)
+                b('Welt', 'rim', side * dx, mid, 3.298, 0.063, length, 0.052, 0.008)
+            # Slotted return in the shadow of the lower stringer.
+            for k in range(4):
+                b('Duct vane', 'iron', side * (0.619 + 0.188 * k), mid, 3.519, 0.073, length, 0.112, 0.014)
+            b('Keel bead', 'rim', side * 0.336, mid, 3.362, 0.047, length, 0.156, 0.007)
+            b('Beam web', 'oxide', side * 1.591, mid, 3.427, 0.508, length, 0.628, 0.028)
+            b('I beam', 'frame', side * 1.592, mid, 3.143, 0.637, length, 0.172, 0.021)
+            b('Inboard shoe', 'alloy', side * 1.32, mid, 3.067, 0.092, length, 0.087, 0.01)
+            b('Outboard shoe', 'rim', side * 1.862, mid, 3.064, 0.073, length, 0.064, 0.008)
+            b('Red skin', 'ruby', side * 1.586, mid, 3.065, 0.426, length, 0.069, 0.009)
+        for i in range(stations):
+            y = aft + (i + 0.5) * pitch
+            # One clipped panel per central service opening. The amber pair
+            # belongs to the sunk helm and is visible along its two sightlines.
+            b('Spine plate', 'hull', 0, y, 3.41, 0.586, pitch - 0.034, 0.15, 0.015)
+            if helm and i == 1:
+                for side in (-1, 1):
+                    x = side * 0.187
+                    b('Conning lamp', 'iron', x, y, 3.288, 0.367, 0.854, 0.169, 0.023)
+                    b('Reflector', 'band', x, y, 3.215, 0.313, 0.786, 0.093, 0.011)
+                    for j in (-1, 0, 1):
+                        b('Amber lens', 'lamp', x, y + j * 0.223, 3.166, 0.239, 0.183, 0.041, 0.006)
+            else:
+                b('Rebate', 'kick', 0, y, 3.33, 0.362, pitch - 0.413, 0.047, 0.014)
+            for side in (-1, 1):
+                x = side * 0.904
+                # Each full cassette can be withdrawn between the transverse ties.
+                b('Louvre backing', 'belt', x, y, 3.488, 0.709, pitch - 0.169, 0.055, 0.007)
+                for j in range(12):
+                    b(
+                        'Louvre',
+                        'alloy',
+                        x,
+                        y + (j - 5.5) * (pitch - 0.234) / 12,
+                        3.447,
+                        0.689,
+                        0.043,
+                        0.075,
+                        0.005,
+                    )
+                for j in (-1, 1):
+                    b('End plate', 'kick', x, y + j * (pitch / 2 - 0.054), 3.419, 0.708, 0.081, 0.235, 0.009)
+                b('Clip', 'plate', side * 1.592, y - pitch / 2 + 0.057, 3.089, 0.663, 0.101, 0.17, 0.012)
+                # Protected downlights along the inside of each girder. Leave
+                # a long unlit interval between the two crew positions.
+                for j in (-1, 1):
+                    at = y + j * 0.203 * pitch
+                    b('Light trap', 'seal', side * 1.582, at, 3.024, 0.288, pitch * 0.394, 0.057, 0.012)
+                    lens = b(
+                        'Inset lens', 'lens', side * 1.582, at, 2.994, 0.161, pitch * 0.357, 0.032, 0.006
+                    )
+                    fit_lens(lens, 1, 0)
+                # The shell tapers along its length. Each frame ends in the
+                # canopy above the glass instead of poking through the window.
+                far = 7.23 - 0.207 * y
+                end = far - (1.53 if helm else 1.139)
+                start = 1.792
+                edge = max(end - 0.461, start + 0.219)
+                path = [
+                    (start, 3.517),
+                    (edge, 3.517),
+                    (edge + 0.157, 3.493),
+                    (edge + 0.306, 3.425),
+                    (edge + 0.449, 3.302),
+                    (edge + 0.554, 3.145),
+                    (far + 0.261, 3.145),
+                    (far + 0.261, 3.897),
+                    (start, 3.897),
+                ]
+                s.profile(
+                    'Pressed liner',
+                    'hull',
+                    [(side * u, z) for u, z in path],
+                    y - pitch / 2 + 0.007,
+                    y + pitch / 2 - 0.007,
+                    0.014,
                 )
-    for y in (1.069, 5.674, 9.213, 13.36, 16.48):
-        width = 2 * (6.686 - y * 0.206)
-        b('Brace', 'iron', 0, y, 3.128, width, 0.218, 0.209, 0.021)
-        b('Flange', 'rim', 0, y, 3.018, width - 0.075, 0.194, 0.038, 0.006)
-        for x in (-1.95, 1.95):
-            b('Lock', 'frame', x, y, 3.064, 0.383, 0.286, 0.179, 0.015)
+                span = edge - start
+                if span > 0.705:
+                    pos = side * (start + span * 0.52)
+                    b('Panel joint', 'belt', pos, y, 3.52, span * 0.79, pitch - 0.314, 0.055, 0.017)
+                    b(
+                        'Insulated skin',
+                        'locker',
+                        pos,
+                        y,
+                        3.491,
+                        span * 0.79 - 0.058,
+                        pitch - 0.37,
+                        0.064,
+                        0.016,
+                    )
+                    # Narrow paired intakes above each outboard station.
+                    for j in (-1, 1):
+                        b(
+                            'Slot',
+                            'iron',
+                            pos,
+                            y + j * 0.108,
+                            3.457,
+                            min(0.705, span * 0.558),
+                            0.09,
+                            0.043,
+                            0.012,
+                        )
+                        b(
+                            'Inlet',
+                            'seal',
+                            pos,
+                            y + j * 0.108,
+                            3.437,
+                            min(0.629, span * 0.469),
+                            0.051,
+                            0.016,
+                            0.004,
+                        )
+                if i:
+                    # Radial knees tie the sloping outside coaming to the
+                    # straight girders. The full bulkhead takes the end loads.
+                    join = end + 0.175
+                    shape = [
+                        (1.745, 3.204),
+                        (1.99, 3.208),
+                        (2.237, 3.332),
+                        (join - 0.377, 3.332),
+                        (join - 0.217, 3.269),
+                        (join + 0.084, 2.991),
+                        (join + 0.344, 2.991),
+                        (join + 0.344, 3.703),
+                        (1.745, 3.703),
+                    ]
+                    if join > 2.705:
+                        for label, mat, w, drop in (
+                            ('Knee', 'iron', 0.213, 0),
+                            ('Flange', 'kick', 0.152, 0.03),
+                        ):
+                            s.profile(
+                                label,
+                                mat,
+                                [(side * u, z - drop) for u, z in shape],
+                                y - pitch / 2 - w / 2,
+                                y - pitch / 2 + w / 2,
+                                0.013,
+                            )
+    # Continuous high skin over the joint. The pressure rib closes below.
+    b('Frame backing', 'iron', 0, 7.451, 3.726, 12.22, 1.907, 0.434, 0.024)
 
 
 def charts(parent):
@@ -218,11 +361,16 @@ def seat(parent, *, helm=False):
     back = Section(parent, 'Crew shell', (0, -0.215, z), 5)
     back.profile('Back', 'frame', outline(0.519, 0.739, 0.102, 0, 0.331), -0.069, 0.012, 0.016)
     back.profile('Frame', 'rim', outline(0.468, 0.644, 0.082, 0, 0.346), -0.083, -0.061, 0.006)
-    back.profile('Return', 'locker', outline(0.439, 0.619, 0.073, 0, 0.346), -0.099, -0.078, 0.008)
+    back.profile('Return', 'kick', outline(0.439, 0.619, 0.073, 0, 0.346), -0.099, -0.078, 0.008)
+    back.profile('Inset', 'iron', outline(0.316, 0.373, 0.057, 0, 0.283), -0.108, -0.091, 0.006)
+    back.profile('Casing', 'ruby', outline(0.288, 0.338, 0.044, 0, 0.283), -0.123, -0.1, 0.007)
+    for j in range(4):
+        back.box('Slot', 'frame', 0, -0.126, 0.211 + 0.037 * j, 0.158, 0.011, 0.019, 0.004)
+    back.box('Badge', 'rim', 0, -0.131, 0.386, 0.104, 0.019, 0.032, 0.003)
     back.box('Harness slot', 'seal', 0, -0.099, 0.558, 0.267, 0.025, 0.047, 0.009)
     back.box('Release', 'ruby', 0, -0.115, 0.558, 0.163, 0.016, 0.024, 0.003)
     for i in (-1, 1):
-        back.box('Rib', 'alloy', i * 0.125, -0.104, 0.235, 0.023, 0.024, 0.301, 0.006)
+        back.box('Rib', 'alloy', i * 0.174, -0.104, 0.275, 0.018, 0.024, 0.321, 0.006)
         back.box('Wing', 'oxide', i * 0.209, 0.025, 0.36, 0.074, 0.106, 0.514, 0.028)
     for j in range(3):
         back.box('Upholstery', 'claret', 0, 0.044, 0.168 + j * 0.152, 0.359, 0.125, 0.15, 0.031)
@@ -232,6 +380,9 @@ def seat(parent, *, helm=False):
 def scope(parent, width, height, rake):
     """Seat an open two-piece surround around the native luminous screen."""
     s = Section(parent, 'Bridge repeater', rake=rake)
+    s.profile('Receiver', 'frame', outline(width + 0.076, height + 0.075, 0.056), 0.012, 0.172, 0.009)
+    s.box('Trunk', 'belt', 0, 0.098, -height / 2, width * 0.862, 0.154, 0.159, 0.019)
+    s.box('Hood', 'iron', 0, 0.089, height / 2 + 0.023, width + 0.034, 0.151, 0.048, 0.008)
     s.rim(
         'Recess liner',
         'seal',
@@ -316,7 +467,37 @@ def controls(parent, rake, width, depth):
     dial.box('Witness mark', 'locker', -0.276, 0.072, 0.162, 0.007, 0.004, 0.024, 0.001)
 
 
+def chart_terminal(parent, signal):
+    """Compact angled repeater above the keys, below the shared projection."""
+    controls(parent, 23.94, 0.778, 0.657)
+    # A tapered foot sits on the same rake as the keyboard. The sightline
+    # between operators stays clear above the low hood.
+    foot = Section(parent, 'Chart terminal')
+    foot.profile('Wedge', 'iron', [(0.038, -0.019), (0.32, 0.106),
+                 (0.32, 0.203), (0.133, 0.203), (0.038, 0.083)],
+                 -0.338, 0.338, 0.009, across=True)
+    face = Section(parent, 'Chart repeater', (0, 0.122, 0.209), -23)
+    b = face.box
+    b('Case', 'frame', 0, 0.041, 0, 0.716, 0.112, 0.351, 0.023)
+    b('Rim', 'alloy', 0, -0.014, 0, 0.686, 0.024, 0.326, 0.011)
+    b('Bezel', 'seal', 0, -0.029, 0, 0.661, 0.018, 0.306, 0.008)
+    b('Glass', signal, -0.044, -0.04, 0, 0.527, 0.009, 0.263, 0.002, artwork=True)
+    b('Hood', 'iron', 0, -0.025, 0.171, 0.679, 0.114, 0.023, 0.005)
+    for i in range(4):
+        b('Range', 'read' if i == 1 else 'belt', 0.273, -0.05, 0.113 - 0.041 * i,
+          0.067, 0.038, 0.022, 0.003)
+    face.knob('Dial', 'rim', 0.273, -0.075, -0.081, 0.041, 0.043, 16)
+    face.knob('Grip', 'iron', 0.273, -0.082, -0.081, 0.032, 0.011, 16)
+    b('Index', 'locker', 0.273, -0.085, -0.064, 0.005, 0.008, 0.019, 0.001)
+
+
 ASSEMBLIES = [
+    *SHELL,
+    *BAYS,
+    *FLIGHT,
+    ('ChartCourse', lambda parent: chart_terminal(parent, 'orbit')),
+    ('ChartLoad', lambda parent: chart_terminal(parent, 'meter')),
+    ('ChartKeys', lambda parent: controls(parent, 23.94, 1.026, 0.657)),
     ('FlightKeys', lambda parent: controls(parent, 20.43, 1.002, 0.563)),
     ('ForeKeys', lambda parent: controls(parent, 18.55, 0.763, 0.628)),
     ('FlightScope', lambda parent: scope(parent, 0.628, 0.407, -18.75)),

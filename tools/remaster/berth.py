@@ -4,6 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
+from fixtures import HATCH, LOCKER
 from kit import Kit, add_meshes, export, style, surface, unit
 from quarters import fit_cabin, cabin_light, displays, chairs, chair_prop, practical_spill
 from hull import AFT, CX, FORE, HEIGHT, PORT_BAYS, RADIUS, build_hull, hull_light
@@ -496,12 +497,6 @@ def add_lining(kit, path, palette):
 
 def add_structure(kit, folder, palette):
     """Keep the original walk planes and the full door sweep clear."""
-    palette.update(rs_tread=((92,103,117), .42,.49,0),
-                   rs_tread2=((90,101,115), .44,.49,0),
-                   rs_tread3=((96,107,119), .40,.49,0),
-                   rs_step=((99,109,120), .39,.49,0),
-                   rs_aisle=((96,107,120), .37,.49,0),
-                   rs_crossing=((100,110,123), .37,.49,0))
     for floor in (True, False):
         part = Kit()
         if floor:
@@ -535,7 +530,7 @@ def add_openings(kit, folder, palette):
         part = Kit()
         if hatch:
             path = folder/'Collar.npz'
-            bounds = ([4.05,-4.68,-1.42], [5.37,1.62,1.99])
+            bounds = ([4.05,-4.79,-1.42], [5.37,1.74,1.99])
             required = {'rs_seal','rs_lens','rs_hull','rs_frame','rs_lamp'}
         else:
             path = folder/'Windows.npz'
@@ -583,29 +578,8 @@ def add_story(kit, folder, palette):
 
 
 def mechanisms(folder, palette):
-    """Each collection uses metres in model space at rest. KJK supplies the pivots."""
-    hatch = {'object01': 44, 'object02': 12, 'object03': 16, 'object04': 32,
-             'mesh01': 38, 'mesh02': 42}
-    locker = {'box18': 52, 'mesh03': 28}
-    for template, model, anchor, nodes, bounds in [
-        ('sw_door_test001', 'dor_lhr01', [5.414, -1.525, -1.32], hatch,
-         ([-2.77, -.122, -.048], [2.77, .122, 2.853])),
-        ('footlker001', 'plc_footlker', [-4.906, -.365, -1.1], locker,
-         ([-.321, -.601, -.001], [.301, .601, .404])),
-    ]:
-        parts = {}
-        for name, triangles in nodes.items():
-            kit = Kit()
-            required = 'rs_ruby' if name.startswith('object') else 'rs_iron'
-            add_meshes(kit, folder/(name+'.npz'), (0, 0, 0), bounds, {required}, palette)
-            surfaces = []
-            for part in kit.collect():
-                entry = surface(part)
-                if glow := palette[part[0]][3]:
-                    entry['glow'] = [glow]*3
-                surfaces.append(entry)
-            parts[name] = dict(triangles=triangles, surfaces=surfaces)
-        yield dict(template=template, anchors=[anchor], rig=dict(model=model, parts=parts))
+    yield HATCH.bind(folder, palette, 'sw_door_test001', [5.414, -1.525, -1.32])
+    yield LOCKER.bind(folder, palette, 'footlker001', [-4.906, -.365, -1.1])
 
 
 
@@ -678,19 +652,19 @@ def build(out, baker, bedding=None, headwall=None, stations=None, worktop=None, 
               custom_openings=openings is not None)
     base_light = bulkhead_light if headwall is not None else illumination
     if polish:
-        # Broad, cool enamel fields leave the rib paint and local task
-        # lights legible even at the opening camera distance.
+        # The cabin shares ship paint, including both faces of the first
+        # hatch. Retain its own clear coat and local task lighting.
         palette.update(rs_cove=((154,198,218),.3,0,.83),
                        rs_issue=((78,91,101),.87,0,0),
                        rs_pillow=((89,127,199),.9,0,0),
-                       rs_pad=((83,46,40),.65,0,0),
-                       rs_rail=((138,50,44),.38,.14,0),
-                       rs_pearl=((164,174,178),.45,.19,0),
-                       rs_iron=((67,73,79),.445,.64,0),
+                       rs_pad=((93,48,60),.65,0,0),
+                       rs_rail=(palette['rs_ruby'][0],.38,.14,0),
+                       rs_pearl=(palette['rs_pearl'][0],.45,.19,0),
+                       rs_iron=(palette['rs_iron'][0],.445,.64,0),
                        rs_rim=((156,151,135),.36,.76,0),
-                       rs_alloy=((111,120,124),.435,.55,0),
-                       rs_frame=((94,39,38),.435,.16,0),
-                       rs_lens=((216,237,248),.3,0,1.38),
+                       rs_alloy=(palette['rs_alloy'][0],.435,.55,0),
+                       rs_frame=(palette['rs_frame'][0],.435,.16,0),
+                       rs_lens=(palette['rs_lens'][0],.3,0,1.38),
                        rs_read=((255,182,104),.3,0,1.02))
 
     def light(p, n, ao):

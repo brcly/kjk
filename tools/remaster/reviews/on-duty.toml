@@ -1,0 +1,173 @@
+title = "Endar Spire · On duty"
+
+[[section]]
+module = "end_m01aa"
+title = "Crew quarters"
+note = "Follow the route from the bunk to the locker, watch and exit."
+[section.shots]
+wake = [17.58, 16.73, -0.025, 149, -11, 60]
+fit_head = [17.42, 20.71, 0.11, 0, 3, 76]
+fit_low = [12.86, 20.85, -0.48, -122, -21, 78]
+fit_chest = [13.62, 22.06, 0.02, 180, -26, 78]
+fit_collar = [20.22, 20.06, 0.19, 69, 5, 79]
+watch = [15.36, 18.29, 0.23, 89, 1, 57]
+orbit_cabin = [18.52, 20.9, 0.1, 180, 12, 74]
+
+[[section]]
+module = "end_m01aa"
+title = "Repairs under way"
+note = "Look behind the service covers and follow the lines into the damaged bay."
+[section.shots]
+duty_droid = [27.58, 21.64, 0.22, 33, -4, 76]
+duty_repair = [31.02, 21.38, 0.12, 90, -5, 76]
+duty_opposite = [30.92, 19.04, 0.22, -90, -8, 77]
+first_corridor_reverse = [36.6, 20.72, 0.23, 180, -4, 78]
+junction_repair = [46.86, 16.65, 0.04, -44, -24, 72]
+junction_panel = [45.28, 35.88, 0.18, 181, -3, 65]
+junction_shoe = [54.99, 35.97, -0.08, -90, -19, 73]
+junction_barrier = [55.67, 36.04, 0.12, 0, -3, 78]
+
+[[section]]
+module = "end_m01aa"
+title = "Transfer and port gallery"
+note = "Check the transfer desk from both aisles, the opening between the cases, and the port sill at both ends."
+[section.shots]
+duty_desk = [48.51, 53.28, 0.27, 0, -16, 82]
+duty_rib = [48.46, 64.61, 0.19, -54, 1, 80]
+transfer_cargo = [43.5, 55.95, 0.18, 152, -20, 78]
+transfer_lid = [43, 55.95, -0.21, -171, -19, 67]
+transfer_back = [45.8, 55.21, 0.12, -82, 0, 78]
+crossing_port_bank = [14.9, 93.2, 0.31, 180, 13, 97]
+crossing_port_end = [13.6, 98.8, 0.25, 158, 12, 83]
+crossing_port_sill = [11.45, 88.3, 0.33, 106, 11, 83]
+crossing_port_return = [11.51, 99, 0.44, -105, 10, 82]
+crossing_hub = [32.08, 82.24, 0.15, -168, -25, 78]
+
+[[section]]
+module = "end_m01aa"
+title = "Crossing to incline"
+note = "Check the deck finish and reflected light at the foot of the slope, close to the floor and in both directions."
+[section.shots]
+flat = [29.18, 83.72, 0.16, 90, -24, 82]
+back = [29.18, 89.68, 0.36, -90, -26, 82]
+profile = [29.2, 86.74, 1.15, 0, -89, 74]
+wall = [27.46, 87.24, 0.4, -6, -7, 84]
+across = [29.4, 86.72, 0.17, 181, -5, 81]
+grazing = [29.18, 85.7, -0.91, 90, -6, 86]
+entry = [29.18, 83.45, 0.2, 90, -4, 79]
+
+[[section]]
+module = "end_m01aa"
+title = "Upper deck"
+note = "Check the failed route and the view of the bridge door on the far side of the duel."
+[section.shots]
+command_action = [31.32, 115.81, 1.52, 123, -1, 61]
+command_fire = [27.89, 118.88, 1.26, 130, -3, 71]
+command_corner = [20.34, 119.61, 1.46, 31, -1, 78]
+command_throat = [17.44, 119.85, 1.44, -71, 1, 78]
+command_door = [29.18, 131.38, 1.45, 90, 2, 77]
+command_back = [29.1, 134, 1.5, -90, 0, 77]
+
+[[section]]
+module = "end_m01aa"
+title = "Chart desk and wings"
+note = "Check every seated position. Identify each operator’s signal and switches, and the way out."
+[section.shots]
+cockpit_seated = [35.27, 141.166, 1.3, 180, -14, 79]
+cockpit_forward = [32.77, 144.6, 1.3, 0, -14, 79]
+charttwo = [32.86, 142.21, 1.24, 0, -15, 84]
+chartfour = [35.17, 143.55, 1.24, 180, -15, 84]
+portwing = [31.64, 148.8, 1.61, 168, -15, 84]
+rightwing = [37.04, 148.8, 1.61, 12, -15, 84]
+wingone = [29.09, 147.66, 1.22, 168, -13, 88]
+wingtwo = [29.39, 149.66, 1.22, 168, -13, 88]
+wingthree = [29.89, 152.14, 1.22, 168, -13, 88]
+wingfour = [38.85, 152.14, 1.22, 12, -13, 88]
+wingover = [30.21, 149.8, 2.99, 165, -66, 103]
+
+[[section]]
+module = "end_m01aa"
+title = "The forward watch"
+note = "Check the helm, the recessed seats, the adjoining repeaters and the sightline to the planet."
+[section.shots]
+repeat1 = [31.48, 156.35, 1.22, 168, -16, 79]
+repeat2 = [31.82, 158.04, 1.22, 168, -16, 79]
+repeat3 = [32.16, 159.73, 1.22, 168, -16, 79]
+repeat4 = [37.26, 156.35, 1.22, 12, -16, 79]
+repeat5 = [36.92, 158.04, 1.22, 12, -16, 79]
+repeat6 = [36.59, 159.73, 1.22, 12, -16, 79]
+helmleft = [33.54, 162.64, 1.23, 90, -8, 78]
+helmright = [35.21, 162.64, 1.23, 90, -8, 78]
+wellfore = [34.373, 158.66, 0.26, 90, -12, 82]
+wellback = [34.373, 156.85, 0.26, -90, -12, 82]
+well_landing = [35.0, 157.73, 1.06, 180, -53, 79]
+well_steps = [34.69, 157.73, -0.345, 180, -5, 85]
+well_side = [33.96, 157.73, -0.35, 0, 2, 80]
+well_aft = [34.373, 156.85, 0.22, -90, -36, 88]
+well_bow = [34.373, 158.64, 0.22, 90, -36, 88]
+cockpit_under = [34.1, 162.72, 0.83, 171, 3, 79]
+cockpit_glass = [32.57, 162.51, 1.93, 127, -51, 70]
+orbit_outlook = [34.42, 162.1, 1.64, 96, 4, 77]
+
+[[section]]
+module = "end_m01aa"
+title = "Beneath the consoles"
+note = "Look across each desk at the underside, seat support, floor and boot space."
+[section.shots]
+wing_low = [30.15, 148.92, 0.44, 154, 3, 82]
+wing_foot = [30.19, 150.11, 0.31, 163, 4, 88]
+chart_low = [36.05, 142.3, 0.41, 180, 1, 73]
+helm_low = [34.37, 162.04, 0.46, 57, 2, 81]
+
+[[section]]
+module = "end_m01aa"
+title = "Relay station"
+note = "Follow the connection to the starboard transfer hatch. Check both sides of the freestanding console."
+[section.shots]
+fittings_west = [37.52, 118.16, 1.4, 180, -13, 85]
+fittings_slot = [37.51, 115.04, 1.21, 180, -16, 74]
+fittings_east = [44.27, 117.63, 1.47, 0, -14, 83]
+fittings_relay = [39.14, 114.18, 1.52, 103, -6, 89]
+fittings_throat = [43.28, 122.65, 1.46, 38, -7, 77]
+dispatch = [41.91, 118, 1.53, 177, -18, 74]
+
+[[section]]
+module = "end_m01ab"
+title = "Pressure and stores"
+note = "Check the reserve cradles, controls, operator standing room, loading platform and terminal."
+[section.shots]
+refit_boot = [63.01, 111.46, 0.7, 36, -24, 74]
+refit_cross = [60.6, 96.05, 1.57, 3, -3, 84]
+refit_lane = [74.04, 74.22, 1.47, -99, -24, 81]
+refit_console = [75.58, 77.43, 1.32, 180, -10, 79]
+orbit_bearer = [75.79, 76.65, 1.19, -40, -8, 78]
+orbit_weighing = [77.08, 76.6, 1.63, -67, -19, 74]
+orbit_locker = [76.35, 72.81, 1.27, 180, -19, 78]
+orbit_panel = [81.19, 68.5, 1.5, -38, -9, 78]
+
+[[section]]
+module = "end_m01ab"
+title = "Crew seating"
+note = "Check the two facing walls, foot space, headroom and exit leading to the pods."
+[section.shots]
+refit_bank = [78.01, 57.14, 1.36, 6, -14, 91]
+refit_seat = [83.39, 59.6, 1.16, -139, -14, 78]
+refit_end = [83.56, 52.82, 1.52, 115, -9, 77]
+portseated = [80.14, 57.27, 1.21, 180, -3, 92]
+starseated = [81.82, 57.27, 1.21, 0, -3, 92]
+overbank = [80.92, 57.22, 3.03, -90, -89, 104]
+orbit_power = [78.92, 53.42, 1.23, 180, -18, 77]
+
+[[section]]
+module = "end_m01ab"
+title = "Evacuation"
+note = "Check the descent, iris, operating station, and fittings at the gallery ends, including the view from inside a sleeve."
+[section.shots]
+orbit_ramp = [82.61, 41.15, 1.47, 0, -12, 75]
+orbit_sleeve = [84.71, 37.68, 1.11, 0, -15, 77]
+orbit_pod_aft = [82.26, 33.87, 1.55, -21, -8, 78]
+orbit_forward = [82.16, 45.91, 1.55, 25, -9, 78]
+orbit_pod_reverse = [86.14, 41.15, 1.14, 176, -5, 95]
+orbit_control = [81.06, 43.56, 1.44, 139, -12, 72]
+refit_rear = [82.76, 32.2, 1.42, -36, -7, 77]
+refit_reserve = [84.03, 47.61, 1.36, 2, -3, 77]

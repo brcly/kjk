@@ -14,6 +14,14 @@ pub(crate) fn eligible(names: &BTreeSet<String>, name: &str, tex: &TextureIr) ->
         && names.contains(name.split_once(".kjk_").map_or(name, |(base, _)| base))
 }
 
+/// Images already decoded to validate room replacements. Scoped to this
+/// load and this resolver. Keep material facts by name, sharing only pixels.
+#[derive(Default)]
+pub(in crate::viewer) struct Validated {
+    pub images: BTreeMap<String, TextureIr>,
+    pub pixels: Pixels,
+}
+
 #[derive(Default)]
 pub(in crate::viewer) struct Pixels(Mutex<BTreeMap<Key, Chain>>);
 

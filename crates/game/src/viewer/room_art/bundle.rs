@@ -9,6 +9,8 @@ use fmt_odyssey::ResType;
 use serde::Deserialize;
 use vfs::resolver::{Layer, Location, Rank, Resolver};
 
+use super::finishes::Finishes;
+
 #[derive(Deserialize)]
 struct Index {
     version: u32,
@@ -19,11 +21,14 @@ struct Index {
 struct Area {
     rooms: BTreeMap<String, String>,
     textures: BTreeMap<String, String>,
+    #[serde(default)]
+    finishes: BTreeMap<String, Finishes>,
 }
 
 pub(in crate::viewer) struct Library {
     root: PathBuf,
     rooms: Option<BTreeMap<String, blake3::Hash>>,
+    pub(in crate::viewer) finishes: BTreeMap<String, Finishes>,
     pub(in crate::viewer) textures: Option<Resolver>,
 }
 
@@ -54,6 +59,7 @@ impl Library {
             return Ok(Some(Self {
                 root,
                 rooms: None,
+                finishes: BTreeMap::new(),
                 textures: None,
             }));
         }
@@ -72,10 +78,26 @@ impl Library {
             }
             rooms.insert(model, digest(&key)?);
         }
+        // Material-only variants can follow an animated mesh. Keep them private
+        // to this pack, with no access to arbitrary names in the game resolver.
+        for (room, bindings) in &area.finishes {
+            if !resource(room)
+                || bindings.names().any(|(from, to)| {
+                    !resource(from)
+                        || !resource(to)
+                        || !["tga", "tpc"]
+                            .iter()
+                            .any(|ext| area.textures.contains_key(&format!("{to}.{ext}")))
+                })
+            {
+                return Err(format!("invalid material bindings in {room}"));
+            }
+        }
         let textures = mount(&root, resolver, area.textures)?;
         Ok(Some(Self {
             root: root.join("rooms"),
             rooms: Some(rooms),
+            finishes: area.finishes,
             textures: Some(textures),
         }))
     }

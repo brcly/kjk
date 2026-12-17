@@ -53,6 +53,8 @@ use kjk_game::scene::{room_detail, room_switch, window_light};
 use kjk_game::surface::Surface;
 use kjk_game::viewer::{LoadedScene, Placed};
 
+pub(crate) mod room_rays;
+
 /// How far from 1 a skinned vertex's weights may add up and still count as
 /// whole. A vertex whose weights do not add up is drawn pulled towards the
 /// world's origin, outside any box its model's size can give it.
@@ -699,6 +701,13 @@ struct StaticMergeKey {
     cell_xy: (i32, i32),
 }
 
+/// Streamed parts keep their own draw and the same vertex layout at both distances.
+enum MeshBatch<'a> {
+    Separate,
+    Streamed { model: usize, part: usize },
+    Merge(StaticMerge<'a>),
+}
+
 /// What `Spawner::mesh` needs to put a static part into its model's merge
 /// buckets instead of drawing it alone.
 struct StaticMerge<'a> {
@@ -1221,7 +1230,7 @@ pub(crate) struct Spawner<'t> {
     /// The cut-out textures' images with rescaled mips (`Cutouts`).
     cutouts: Cutouts<'t>,
     /// Decoded `<= 64 px` diffuse mips cached per spawn for building `RayTriSurface`.
-    small_tex: BTreeMap<&'t str, Option<SmallTex>>,
+    small_tex: BTreeMap<&'t str, Option<Arc<SmallTex>>>,
     /// The stored lightmaps that baked ones replace in `irs`
     /// (`LoadedScene::stored_lightmaps`). Empty but for an area's scene.
     stored: &'t BTreeMap<String, TextureIr>,
@@ -1908,21 +1917,30 @@ impl<'t> Spawner<'t> {
                 .filter(|_| is_room && light.is_none())
                 .and_then(|shared| shared.room_art.detail.get(&index))
                 .and_then(|parts| parts.get(&part_index));
-            let merge = (detail.is_none() && (room_merge || prop_merge)).then(|| StaticMerge {
-                part_index,
-                lit,
-                dynamic: &dyn_nodes,
-                rest: &rest_xforms,
-                room: room_merge,
-                buckets: &mut pending_merges,
-            });
+            let batch = if detail.is_some() {
+                MeshBatch::Streamed {
+                    model: index,
+                    part: part_index,
+                }
+            } else if room_merge || prop_merge {
+                MeshBatch::Merge(StaticMerge {
+                    part_index,
+                    lit,
+                    dynamic: &dyn_nodes,
+                    rest: &rest_xforms,
+                    room: room_merge,
+                    buckets: &mut pending_merges,
+                })
+            } else {
+                MeshBatch::Separate
+            };
             for (entity, mesh, material, skinned) in self.mesh(
                 commands,
                 stores,
                 (placed, part, is_room),
                 (model_root, &nodes, &rest_xforms),
                 light,
-                merge,
+                batch,
             ) {
                 // `mesh` forgets `lit_part` when the mesh keeps its own look.
                 if let (Some((_, room)), true) = (self.lit_part, self.keep_lit) {
@@ -2068,7 +2086,7 @@ impl<'t> Spawner<'t> {
                     (original, part, is_room),
                     (model_root, &nodes, &rest_xforms),
                     None,
-                    None,
+                    MeshBatch::Separate,
                 ) {
                     commands
                         .entity(entity)
@@ -2147,7 +2165,7 @@ impl<'t> Spawner<'t> {
         (placed, part, is_room): (&Placed, &asset_odyssey::model::MeshIr, bool),
         (model_root, nodes, rest_xforms): (Entity, &[Entity], &[Mat4]),
         light: Option<Vec<[f32; 3]>>,
-        merge: Option<StaticMerge>,
+        batch: MeshBatch,
     ) -> Vec<(Entity, AssetId<Mesh>, Handle<OdysseyMaterial>, bool)> {
         let tally = &mut self.tally;
         let textures = &self.textures;
@@ -2674,7 +2692,11 @@ impl<'t> Spawner<'t> {
             skin.vertex_joints.len() == part.positions.len()
                 && skin.vertex_weights.len() == part.positions.len()
         });
-        if let Some(merge) = merge
+        let streamed = match &batch {
+            MeshBatch::Streamed { model, part } => Some((*model, *part)),
+            _ => None,
+        };
+        if let MeshBatch::Merge(merge) = batch
             && !merge.dynamic.get(part.node).copied().unwrap_or(true)
             && skinned.is_none()
             && part.dangly.is_none()
@@ -2723,7 +2745,9 @@ impl<'t> Spawner<'t> {
                 let small = texture.and_then(|name| {
                     self.small_tex
                         .entry(name)
-                        .or_insert_with(|| self.irs.get(name).and_then(SmallTex::from_ir))
+                        .or_insert_with(|| {
+                            self.irs.get(name).and_then(SmallTex::from_ir).map(Arc::new)
+                        })
                         .as_ref()
                 });
                 let xform = merge.rest.get(part.node).copied().unwrap_or(Mat4::IDENTITY);
@@ -2732,7 +2756,7 @@ impl<'t> Spawner<'t> {
                     &part.uv1,
                     &part.indices,
                     xform,
-                    small,
+                    small.map(|small| &**small),
                     lighting.self_illum,
                     part.diffuse,
                     switched > 0.0,
@@ -2785,6 +2809,9 @@ impl<'t> Spawner<'t> {
             if pieces.len() > 1 {
                 let (parent_entity, local_xform) =
                     node_parent(model_root, nodes, rest_xforms, part.node);
+                // The live preview switches visibility per draw. Split glass and
+                // additive FX must follow their layer just like whole surfaces.
+                let mut draws = Vec::new();
                 for piece in &pieces {
                     let mut mesh = odyssey_mesh(part, usage, lightmap.is_some(), Some(piece));
                     if let Some(light) = &light {
@@ -2801,7 +2828,8 @@ impl<'t> Spawner<'t> {
                             .collect();
                         mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colours);
                     }
-                    let mesh = stores.meshes.add(mesh);
+                    let handle = stores.meshes.add(mesh);
+                    let id = handle.id();
                     if let (Some(_), Some((part, room)), true) =
                         (&light, self.lit_part, self.keep_lit)
                     {
@@ -2812,7 +2840,7 @@ impl<'t> Spawner<'t> {
                             .filter(|&corner| seen.insert(corner))
                             .collect();
                         self.light_meshes.meshes.push(VertexLitMesh {
-                            mesh: mesh.id(),
+                            mesh: id,
                             model: self.light_model,
                             parts: vec![LitRange {
                                 part,
@@ -2823,18 +2851,25 @@ impl<'t> Spawner<'t> {
                         });
                     }
                     let child = commands
-                        .spawn((Mesh3d(mesh), MeshMaterial3d(material.clone()), local_xform))
+                        .spawn((
+                            Mesh3d(handle),
+                            MeshMaterial3d(material.clone()),
+                            local_xform,
+                        ))
                         .id();
                     if let Some(room) = self.room {
                         commands.entity(child).insert(room_tag(room));
                     }
                     commands.entity(parent_entity).add_child(child);
+                    if self.original_art.is_some() {
+                        draws.push((child, id, material.clone(), false));
+                    }
                 }
                 tally.drawn += 1;
                 tally.vertex_lit += usize::from(light.is_some());
                 tally.split[0] += 1;
                 tally.split[1] += pieces.len();
-                return Vec::new();
+                return draws;
             }
         }
         // A full-body disguise/creature whose torso and head/mask share one
@@ -2849,7 +2884,11 @@ impl<'t> Spawner<'t> {
         let split_head = (!is_room && placed.hook.is_none() && skinned.is_some())
             .then(|| kjk_game::first_person::split_mixed_head_mesh(&placed.ir, part))
             .flatten();
-        let mut base_mesh = odyssey_mesh(part, usage, lightmap.is_some(), None);
+        let mut base_mesh = if streamed.is_some() && lightmap.is_some() {
+            room_detail::base_mesh(part, usage)
+        } else {
+            odyssey_mesh(part, usage, lightmap.is_some(), None)
+        };
         if let Some(light) = &light {
             let colours: Vec<[f32; 4]> = light.iter().map(|[r, g, b]| [*r, *g, *b, 1.0]).collect();
             base_mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colours);
@@ -2955,23 +2994,35 @@ impl<'t> Spawner<'t> {
                     let small = texture.and_then(|name| {
                         self.small_tex
                             .entry(name)
-                            .or_insert_with(|| self.irs.get(name).and_then(SmallTex::from_ir))
+                            .or_insert_with(|| {
+                                self.irs.get(name).and_then(SmallTex::from_ir).map(Arc::new)
+                            })
                             .as_ref()
                     });
-                    let tris = build_ray_tris(
-                        &part.positions,
-                        &part.uv1,
-                        &part.indices,
-                        Mat4::IDENTITY,
-                        small,
-                        lighting.self_illum,
-                        part.diffuse,
-                        switched > 0.0,
-                    );
-                    if !tris.is_empty() {
-                        commands
-                            .entity(child)
-                            .insert(crate::ray_structures::RayTriSurface(Arc::new(tris)));
+                    if let Some((model, index)) = streamed {
+                        commands.entity(child).insert(room_rays::RaySurface::new(
+                            spawned.0,
+                            (self.ray_slot, model, index),
+                            small.cloned(),
+                            lighting.self_illum,
+                            switched > 0.0,
+                        ));
+                    } else {
+                        let tris = build_ray_tris(
+                            &part.positions,
+                            &part.uv1,
+                            &part.indices,
+                            Mat4::IDENTITY,
+                            small.map(|small| &**small),
+                            lighting.self_illum,
+                            part.diffuse,
+                            switched > 0.0,
+                        );
+                        if !tris.is_empty() {
+                            commands
+                                .entity(child)
+                                .insert(crate::ray_structures::RayTriSurface(Arc::new(tris)));
+                        }
                     }
                 }
             } else if let Some(owner) = self.owner {
@@ -3498,7 +3549,7 @@ pub(crate) struct StreamingSpawnState<'w> {
 /// Mounting Cell B hidden (`ResidentHidden` + `DormantCell`) leaves 100% of
 /// Cell A's globals (`Culling`, `RoomQueries`, `PrimaryStreamSlot`,
 /// `PrimaryRaySlot`, `light_mode`, `GRID`, `FittedVolumeLights`, `LiveBlades`,
-/// `SceneLights`, `RoomSurfaces`, `WarmupModule`, `WATER_SDF`, `ClearColor`,
+/// `SceneLights`, `WarmupModule`, `WATER_SDF`, `ClearColor`,
 /// `AreaFogColor`, `AREA_FAR`) untouched!
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn spawn_cells(
@@ -3795,7 +3846,6 @@ pub(crate) fn build_cell(
     let mut lights = Vec::new();
     let mut light_rooms = Vec::new();
     let mut flagged = 0usize;
-    let mut surfaces = vec![Vec::new(); loaded.rooms.len()];
     let mut dynamic_types: BTreeMap<String, usize> = BTreeMap::new();
     for (index, placed) in loaded.models.iter().enumerate() {
         let frame = placement(placed);
@@ -3803,12 +3853,6 @@ pub(crate) fn build_cell(
             .rooms
             .iter()
             .position(|room| room.model == Some(index));
-        if let Some(room) = room
-            && loaded.lit
-            && (!loaded.rooms[room].floor.is_empty() || loaded.rooms[room].floor_error.is_some())
-        {
-            surfaces[room] = kjk_game::shadows::surfaces(placed, game_to_bevy(), frame);
-        }
         let carried_body = (loaded.own_fx.iter())
             .any(|own| own.model == index && matches!(own.plays, kjk_game::viewer::Plays::Body));
         for light in placed.ir.lights.iter().filter(|light| {
@@ -4210,7 +4254,6 @@ pub(crate) fn build_cell(
         culling,
         lights,
         light_rooms,
-        room_surfaces: surfaces.into(),
         static_handles: Vec::new(),
         textures: tex_map,
         area_maps_bytes: area_map_bytes,
@@ -4844,7 +4887,6 @@ pub(crate) fn activate_area(
             rooms: area.light_rooms.clone(),
             active: None,
         });
-        commands.insert_resource(kjk_game::shadows::RoomSurfaces(area.room_surfaces.clone()));
 
         if let Some(facts) = state.facts.as_deref_mut() {
             let room_warnings = &loaded.images.room_art.warnings;

@@ -4,10 +4,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use asset_odyssey::model::{MeshIr, ModelIr, NodeIr, invert_rigid, matrix};
+use asset_odyssey::texture::TextureIr;
 use serde::Deserialize;
 use vfs::resolver::Resolver;
 
 mod bundle;
+mod finishes;
 mod packed;
 pub(crate) mod pixels;
 pub(crate) use packed::unpack;
@@ -142,7 +144,19 @@ struct Section {
     #[serde(default)]
     window_light: Option<WindowLight>,
     #[serde(default)]
+    bounce: Vec<Bounce>,
+    #[serde(default)]
     furniture: Vec<Furniture>,
+}
+
+/// Diffuse return from a nearby fitting, sampled by moving models only.
+/// Positions are local to the room until its entire section is accepted.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Bounce {
+    pub at: [f32; 3],
+    pub radius: f32,
+    pub rgb: [f32; 3],
 }
 
 /// The middle of three paired ports along Y, in module coordinates.
@@ -274,6 +288,7 @@ impl Rig {
 /// Model and mesh indices are local to one loaded scene.
 #[derive(Default)]
 pub struct Assets {
+    pub(crate) bounce: Vec<Bounce>,
     pub detail: BTreeMap<usize, BTreeMap<usize, Detail>>,
     pub textures: BTreeSet<String>,
     /// The headless viewer can load before logging starts. Report failures
@@ -358,16 +373,24 @@ impl Surface {
     }
 }
 
-pub(super) fn apply(
+/// Independent work for one room, prepared on its existing loader thread.
+/// The scene still assigns model indices and commits the edits in area order.
+pub(super) struct Prepared {
+    path: PathBuf,
+    section: Section,
+    edits: Vec<(usize, Vec<u32>)>,
+    images: BTreeMap<String, TextureIr>,
+}
+
+pub(super) fn prepare(
     manifest: bundle::Manifest,
     module: &str,
     resolver: &Resolver,
-    model: &mut ModelIr,
-    window_available: bool,
-    (assets, index): (&mut Assets, usize),
-) -> Result<(Vec<Furniture>, Option<WindowLight>), String> {
+    model: &ModelIr,
+    pixels: &pixels::Pixels,
+) -> Result<Prepared, String> {
     let path = manifest.path;
-    let section: Section = {
+    let mut section: Section = {
         let data = std::fs::read(&path).map_err(|e| e.to_string())?;
         if path.extension().is_some_and(|ext| ext == "kjroom") {
             let data = unpack(data, 256 * 1024 * 1024)?;
@@ -376,14 +399,17 @@ pub(super) fn apply(
             serde_json::from_slice(&data).map_err(|e| e.to_string())?
         }
     };
-    if !window_available && section.window_light.is_some() {
-        return Err("only one exterior window rig is supported per module".into());
-    }
     if section.version != 1
         || section.module != module
         || section.room != model.name
         || section.surfaces.is_empty()
         || section.cuts.is_empty()
+        || section.bounce.len() > 64
+        || section.bounce.iter().any(|b| {
+            !(0.05..=12.0).contains(&b.radius)
+                || !b.rgb.iter().all(|v| (0.0..=1.0).contains(v))
+                || !(0..3).all(|i| (section.low[i]..=section.high[i]).contains(&b.at[i]))
+        })
         || section.window_light.as_ref().is_some_and(|w| {
             !(1.0..=30.0).contains(&w.pitch) || !w.center.iter().all(|v| v.abs() < 10_000.0)
         })
@@ -391,7 +417,7 @@ pub(super) fn apply(
     {
         return Err("incompatible room art manifest".into());
     }
-    let mut pending = section.cuts;
+    let mut pending = std::mem::take(&mut section.cuts);
     let mut edits = Vec::new();
     for (index, mesh) in model.meshes.iter().enumerate() {
         let node = &model.nodes[mesh.node];
@@ -444,15 +470,46 @@ pub(super) fn apply(
         if !part.valid() {
             return Err(format!("invalid surface {}", part.texture));
         }
-        for name in std::iter::once(&part.texture).chain(&part.lightmap) {
-            if checked.insert(name) && super::texture(resolver, name).is_none() {
-                return Err(format!("missing room texture {name}"));
-            }
-        }
+        checked.insert(part.texture.clone());
+        checked.extend(part.lightmap.iter().cloned());
     }
+    let mut images = BTreeMap::new();
+    for name in &checked {
+        let tex =
+            super::texture(resolver, name).ok_or_else(|| format!("missing room texture {name}"))?;
+        images.insert(name.clone(), pixels.share(&checked, name, tex));
+    }
+    Ok(Prepared {
+        path,
+        section,
+        edits,
+        images,
+    })
+}
 
+pub(super) fn apply(
+    prepared: Prepared,
+    model: &mut ModelIr,
+    window_available: bool,
+    validated: &mut pixels::Validated,
+    (assets, index, origin): (&mut Assets, usize, [f32; 3]),
+) -> Result<(Vec<Furniture>, Option<WindowLight>), String> {
+    let Prepared {
+        path,
+        section,
+        edits,
+        images,
+    } = prepared;
+    if !window_available && section.window_light.is_some() {
+        return Err("only one exterior window rig is supported per module".into());
+    }
     // Commit only after every cut and replacement has been validated.
-    assets.textures.extend(checked.into_iter().cloned());
+    for mut b in section.bounce {
+        b.at = std::array::from_fn(|i| b.at[i] + origin[i]);
+        assets.bounce.push(b);
+    }
+    assets.textures.extend(images.keys().cloned());
+    validated.images.extend(images);
     for (i, kept) in edits {
         model.meshes[i].indices = kept;
     }
@@ -482,7 +539,7 @@ pub(super) fn apply(
         }
         model.meshes.push(surface.mesh(node));
     }
-    bevy::log::info!("Loaded room art for {module}/{}", model.name);
+    bevy::log::info!("Loaded room art for {}/{}", section.module, model.name);
     Ok((section.furniture, section.window_light))
 }
 

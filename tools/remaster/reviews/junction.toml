@@ -1,0 +1,50 @@
+title = "Endar Spire · The junction"
+
+[[section]]
+module = "end_m01aa"
+title = "The second hatch"
+note = "Check the illuminated return and the buckled panels across the aisle."
+[section.shots]
+entry = [42.46, 20.71, 0.13, 0, 0, 78]
+side = [46.5, 20.71, 0.16, 180, 0, 75]
+manifold = [45.9, 21.85, 0.12, 0, -6, 71]
+
+[[section]]
+module = "end_m01aa"
+title = "South run"
+note = "Follow the change from overhead light to emergency power. Check the fallen beam through the smoke."
+[section.shots]
+south = [46.57, 19.33, 0.14, -90, 0, 76]
+repair = [46.86, 16.65, 0.04, -44, -24, 72]
+end = [46.61, 11.4, 0.12, -90, -6, 84]
+along = [46.57, 15.33, 0.18, 90, 0, 73]
+
+[[section]]
+module = "end_m01aa"
+title = "Damage control"
+note = "Check visibility at the turn and the repeater panel on the opposite wall."
+[section.shots]
+advance = [46.6, 25.34, 0.18, 90, 0, 76]
+crossing = [46.58, 31.77, 0.14, 60, 0, 80]
+west = [48.54, 36.1, 0.17, 180, -5, 79]
+panel = [45.28, 35.88, 0.18, 181, -3, 65]
+lookin = [46.56, 31.15, 0.17, -91, -3, 76]
+
+[[section]]
+module = "end_m01aa"
+title = "East branch"
+note = "Check both conductors against the deck and the closed shutter through the smoke."
+[section.shots]
+turn = [46.6, 35.87, 0.18, 0, 0, 76]
+feed = [54.68, 35.91, -0.09, 89, -22, 72]
+shoe = [54.99, 35.97, -0.08, -90, -19, 73]
+barrier = [55.67, 36.04, 0.12, 0, -3, 78]
+
+[[section]]
+module = "end_m01aa"
+title = "Forward hatch"
+note = "Compare the light guides, colour of the hatch and return view through the intersection."
+[section.shots]
+back = [46.56, 42.01, 0.17, -90, 0, 75]
+exit = [46.59, 46.14, 0.15, 90, 1, 73]
+jamb = [47.42, 48.05, 0.12, 105, 1, 78]

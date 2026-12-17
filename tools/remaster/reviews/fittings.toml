@@ -1,0 +1,36 @@
+title = "Endar Spire · Crew stations"
+[[section]]
+module = "end_m01aa"
+title = "Relay room"
+note = "Check the sightlines from both sides of each frame and access to the wall controls."
+[section.shots]
+west = [37.52, 118.16, 1.40, 180, -13, 85]
+west_oblique = [37.23, 120.53, 1.33, -131, -13, 78]
+west_aft = [37.49, 114.86, 1.44, 135, -10, 79]
+west_end = [37.83, 122.98, 1.46, 178, -13, 86]
+slot = [37.51, 115.04, 1.21, 180, -16, 74]
+east = [44.27, 117.63, 1.47, 0, -14, 83]
+east_aft = [44.39, 114.27, 1.27, 32, -8, 77]
+throat = [43.28, 122.65, 1.46, 38, -7, 77]
+relay = [39.14, 114.18, 1.52, 103, -6, 89]
+[[section]]
+module = "end_m01aa"
+title = "Aft bridge"
+note = "Compare the original deck layout, both hatch approaches and the view across the chart table."
+[section.shots]
+aft = [31.78, 143.31, 1.64, -53, -4, 85]
+pier = [30.36, 138.12, 1.65, -5, 2, 85]
+side = [38.75, 139.59, 1.68, -136, -8, 82]
+reverse = [29.3, 136.59, 1.58, 42, -5, 91]
+hatch = [37.64, 142.62, 1.58, -91, -2, 83]
+island = [36.97, 141.93, 1.59, -154, -6, 85]
+[[section]]
+module = "end_m01aa"
+title = "Forward bridge"
+note = "Inspect the join between the angled and forward stations, seated and from above."
+[section.shots]
+bow = [34.42, 160.84, 2.32, 91, -17, 92]
+port = [33.01, 161.74, 1.66, 132, -20, 81]
+starboard = [35.61, 161.82, 1.62, 44, -16, 78]
+glass = [34.53, 162.48, 2.17, 156, -26, 82]
+helm = [34.36, 159.61, 1.48, 90, 1, 81]

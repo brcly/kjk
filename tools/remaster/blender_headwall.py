@@ -2,6 +2,7 @@
 from math import cos, pi, sin, radians
 from pathlib import Path
 import sys
+import tomllib
 
 import bmesh
 import bpy
@@ -10,12 +11,12 @@ from mathutils import Matrix, Vector
 
 # Material names are the bindings to the KJK finish library. Swatches are for
 # the solid viewport. The two end bays share tooling but can be edited separately.
-SWATCHES = {
-    'hull': 'c1c0b2', 'ruby': '823631', 'oxide': '502724', 'pearl': 'b6bfc1',
-    'seal': '20242a', 'iron': '444c56', 'rim': 'a39988', 'alloy': '737e86',
-    'slat': 'dbfaff', 'read': 'ffd897', 'led': '68e3c7', 'lamp': 'ed952e',
-    'grate': '44454b', 'vitals': '16404a', 'locker': 'c9c6b6', 'escut': '9da6ae',
-}
+with (Path(__file__).with_name('styles') / 'republic.toml').open('rb') as source:
+    SWATCHES = {
+        name.removeprefix('rs_'): bytes(rgb).hex()
+        for name, (rgb, *_) in tomllib.load(source)['materials'].items() if any(rgb)
+    }
+SWATCHES.update(vitals='16404a', escut='9da6ae')
 
 
 class Section:

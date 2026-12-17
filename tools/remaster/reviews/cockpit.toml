@@ -1,0 +1,29 @@
+title = "Endar Spire · Flight controls"
+[[section]]
+module = "end_m01aa"
+title = "Forward window and pilot desks"
+note = "Check both sill joints, the grilles, the forward lamps and the ends of the side rails."
+[section.shots]
+left = [33.78, 162.10, 1.91, 146, -20, 79]
+right = [35.03, 162.10, 1.91, 34, -20, 79]
+helm = [34.41, 160.57, 2.32, 90, -17, 91]
+port = [33.01, 161.74, 1.66, 132, -20, 81]
+starboard = [35.61, 161.82, 1.62, 44, -16, 78]
+under = [34.10, 162.72, 0.83, 171, 3, 79]
+rail = [32.95, 159.51, 1.45, 114, -9, 74]
+glass = [32.57, 162.51, 1.93, 127, -51, 70]
+controls = [36.11, 162.48, 1.88, 57, -49, 73]
+[[section]]
+module = "end_m01aa"
+title = "Chart operators"
+note = "Compare the approach, work surface and seated view on each side of the partition."
+[section.shots]
+aisle = [37.52, 140.54, 1.56, 165, -6, 78]
+aft = [36.83, 139.68, 1.86, 139, -15, 78]
+seated = [35.27, 141.166, 1.30, 180, -14, 79]
+next = [35.27, 143.553, 1.30, 180, -14, 79]
+opposite = [32.77, 142.21, 1.30, 0, -14, 79]
+forward = [32.77, 144.60, 1.30, 0, -14, 79]
+console = [31.36, 143.54, 1.91, -7, -16, 83]
+overhead = [36.07, 141.21, 2.46, 173, -44, 76]
+hatch = [38.09, 137.54, 1.55, 127, -5, 81]

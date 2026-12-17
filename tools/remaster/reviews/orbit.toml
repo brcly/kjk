@@ -1,0 +1,39 @@
+title = "Endar Spire · Orbital action and escape deck"
+[[section]]
+module = "end_m01aa"
+title = "Taris and the battle outside"
+note = "Check the horizon, tracked fighters, bridge reflections and the two smaller ports."
+[section.shots]
+outlook = [34.42,162.1,1.64,96,4,77]
+pilot = [33.49,161.84,1.42,94,5,68]
+bow = [34.38,160.2,1.94,90,-9,84]
+limb = [34.12,163.19,1.79,100,0,66]
+cabin = [18.52,20.9,0.1,180,12,74]
+passage = [13.72,89.1,0.22,-157,11,80]
+[[section]]
+module = "end_m01ab"
+title = "Freight and crew seating"
+note = "Inspect the weighing table supports and service terminals, then check the seats, overhead drops and access to the conduit from both aisles."
+[section.shots]
+stores = [76.89,79.62,1.5,-82,-3,76]
+bearer = [75.79,76.65,1.19,-40,-8,78]
+weighing = [77.08,76.6,1.63,-67,-19,74]
+locker = [76.35,72.81,1.27,180,-19,78]
+cargo = [79.76,76.5,1.43,0,-18,81]
+panel = [81.19,68.50,1.5,-38,-9,78]
+service = [79.68,63.98,1.52,-84,0,78]
+scope = [79.27,55.81,1.76,24,-13,72]
+power = [78.92,53.42,1.23,180,-18,77]
+[[section]]
+module = "end_m01ab"
+title = "Boarding lanes"
+note = "Follow the empty launch tubes to the one remaining pressurised coupling."
+[section.shots]
+entry = [82.27,47.63,1.52,-86,1,78]
+ramp = [82.61,41.15,1.47,0,-12,75]
+shutter = [85.09,41.15,1.35,0,-17,78]
+sleeve = [84.71,37.68,1.11,0,-15,77]
+pod_aft = [82.26,33.87,1.55,-21,-8,78]
+forward = [82.16,45.91,1.55,25,-9,78]
+pod_reverse = [86.14,41.15,1.14,176,-5,95]
+control = [81.06,43.56,1.44,139,-12,72]

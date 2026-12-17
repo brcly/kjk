@@ -8,7 +8,7 @@ import bpy
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_headwall import Section, SWATCHES
 from blender_lining import Bay
-from hull import AFT, CX, FORE, FRAMES, PORT_BAYS
+from hull import AFT, CABINET_HALF, CX, FORE, FRAMES, PORT_BAYS
 
 LEFT, RIGHT = -3.335, 2.866
 START, STOP = -5.304, 6.541
@@ -197,9 +197,31 @@ def deck(parent):
                     a, b = max(c-.96,lo+.084), min(c+.96,hi-.084)
                     strip.box('Step light','cove',outside-.021*side,(a+b)/2,-1.19,
                               .012,b-a,.027,.005)
-            count = round((hi-lo)/1.7)
-            for j in range(count):
-                grille(parent,outside+side*.495,lo+(j+.5)*(hi-lo)/count,.886,(hi-lo)/count-.018,-1.105)
+            # Fit removable grates between rib sockets. Only the flat
+            # footlocker bay can carry a deep grate under the cabinet.
+            spans = []
+            start = lo
+            for rib in FRAMES:
+                if lo < rib < hi:
+                    spans.append((start,rib-.455))
+                    start = rib+.455
+                    strip.box('Foot landing','alloy',outside+side*.425,rib,-1.132,.799,.905,.063,.009)
+            spans.append((start,hi))
+            if side < 0:
+                for edge_y in (PORT_BAYS[1]-CABINET_HALF, PORT_BAYS[1]+CABINET_HALF):
+                    spans = [piece for a,b in spans for piece in
+                             ([(a,edge_y),(edge_y,b)] if a < edge_y < b else [(a,b)])]
+            for a,b in spans:
+                flat = side < 0 and abs((a+b)/2-PORT_BAYS[1]) < CABINET_HALF
+                width = .79 if flat else .403
+                center = outside + side * (.052 + width/2)
+                rear = .052 + width
+                strip.box('Toe board','iron',outside+side*(rear+.848)/2,(a+b)/2,
+                          -1.135,.848-rear,b-a,.058,.006)
+                count = max(1, round((b-a)/1.7))
+                step = (b-a)/count
+                for j in range(count):
+                    grille(parent,center,a+(j+.5)*step,width,step-.018,-1.105)
     base.box('Threshold bed','seal',4.421,-1.522,-1.35,1.12,6.08,.067,.008)
     for i in range(6):
         grille(parent,4.429,-1.522+(i-2.5)*.991,1.094,.976,-1.275)
@@ -207,7 +229,7 @@ def deck(parent):
 
 def arch(parent, y, side, short):
     part = Bay(parent, 'Port frame' if side<0 else 'Starboard frame', side)
-    end = 4.427 if short else 7.84
+    end = 4.427 if short else 7.436
     def band(name, mat, a, b, width, face, back, edge=.008, offset=0, cut=0):
         u = y+offset
         return part.plate(name,mat,a,b,u-width/2,u+width/2,face,back,edge,cut)
@@ -260,12 +282,14 @@ def arch(parent, y, side, short):
             band('Expansion slot','iron',s,s+.069,.116,.184,.151,.009,sign*.222,.018)
         for s in (5.55,6.12,6.69):
             part.stud(s,y+sign*.264,.166,.023)
-    band('Foot','iron',7.296,7.86,.814,.199,.027,.016,cut=.06)
-    band('Kick guard','alloy',7.349,7.772,.723,.218,.181,.012,cut=.057)
-    band('Boot insert','frame',7.396,7.718,.652,.239,.203,.011,cut=.046)
+    part.box('Socket','iron',CX+side*4.675,y,-1.052,.517,.86,.135,.016)
+    start, stop = 7.182, 7.404
+    band('Foot','iron',start,stop,.814,.199,.027,.016,cut=.04)
+    band('Kick guard','alloy',start+.025,stop-.029,.723,.218,.181,.012,cut=.028)
+    band('Boot insert','frame',start+.045,stop-.049,.652,.239,.203,.011,cut=.021)
     for i in range(3):
-        a = 7.442+i*.091
-        band('Foot rib','iron',a,a+.038,.444,.254,.225,.007)
+        a = start+.061+i*(stop-start-.14)/2
+        band('Foot rib','iron',a,a+.021,.444,.254,.225,.004)
 
 
 def arches(parent):
@@ -287,11 +311,7 @@ def build(path):
     scene = bpy.context.scene
     scene.name = 'Crew quarters'
     scene.unit_settings.system = 'METRIC'
-    shades = dict(SWATCHES, tread='5c6775', tread2='5a6573', tread3='606b77',
-                  step='636d78', crossing='646e7b', aisle='606b78',
-                  deck='6b7781', frame='5d2a29',
-                  cove='9dd7eb', lens='cbe4f0', arch='763331')
-    for mat,color in shades.items():
+    for mat, color in SWATCHES.items():
         surface = bpy.data.materials.new('rs_'+mat)
         surface.diffuse_color = (*[(v/255)**2.2 for v in bytes.fromhex(color)],1.)
     for name,generate in [('Deck',deck),('Arches',arches)]:

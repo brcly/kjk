@@ -187,7 +187,7 @@ def finish(name, color, rough, metal, save, cabin_finish=False):
         dim = 1024
     if name in ('rs_kick', 'rs_band', 'rs_canvas', 'rs_web', 'rs_rail', 'rs_pillow'):
         dim = 1024
-    if name in ('rs_walk', 'rs_border'):
+    if name in ('rs_walk', 'rs_border', 'rs_spall', 'rs_hatch', 'rs_wine', 'rs_matting'):
         dim = 1024
     if name in ('rs_issue', 'rs_pad'):
         dim = 1536
@@ -210,6 +210,19 @@ def finish(name, color, rough, metal, save, cabin_finish=False):
     if tread:
         tone, height, gloss, cavity, coat, bare = deck_surface(
             name, rng, s, t, fine, flake, coarse, rough)
+    elif name == 'rs_matting':
+        # Pressed rubber, one metre repeat. Boot traffic smooths the raised
+        # pads while dust stays in the channels between them.
+        x = (s*24 + .5*(np.floor(t*24) % 2)) % 1 - .5
+        y = (t*24) % 1 - .5
+        radius = np.hypot(x, y)
+        pad = saturate((.414-radius)*11)
+        polish = pad*saturate(.46+.27*coarse+.12*flake)
+        seam = band(radius-.413, .026, .073)
+        height += .33*pad-.081*seam-.071*polish
+        gloss += .059*(1-pad)-.185*polish
+        cavity -= .19*seam
+        tone += 5*pad-11*seam+3*polish
     elif name in ('rs_linen', 'rs_duvet', 'rs_band', 'rs_canvas', 'rs_web', 'rs_issue', 'rs_pillow'):
         tone, height, gloss, cavity = woven(name, rng, s, t, fine, flake, coarse, rough)
     elif name == 'rs_pad':
@@ -251,7 +264,8 @@ def finish(name, color, rough, metal, save, cabin_finish=False):
         gloss += .43*pit
     else:
         enamel = name in ('rs_hull', 'rs_pearl', 'rs_bone', 'rs_frame', 'rs_ruby',
-                          'rs_oxide', 'rs_locker', 'rs_arch', 'rs_kick', 'rs_belt', 'rs_rail', 'rs_enamel')
+                          'rs_oxide', 'rs_locker', 'rs_arch', 'rs_kick', 'rs_belt', 'rs_rail', 'rs_enamel',
+                          'rs_spall', 'rs_hatch', 'rs_wine')
         hair = scratches(rng, dim, 360 if floor else 86)
         grain = brushed(rng, dim, 9, dim//2)*metal
         polish = brushed(rng, dim, 17, 91)
@@ -453,6 +467,51 @@ def finish(name, color, rough, metal, save, cabin_finish=False):
     albedo = np.array(color, dtype=np.float32) + tone[..., None]
     substrate = [157, 161, 162] if tread else [201, 199, 188]
     albedo += bare[..., None]*(substrate-albedo)
+    if name in ('rs_hatch', 'rs_wine'):
+        # Recessed stampings, dirt in the rolled reveal, a rubbed bright
+        # edge at the centre lock. These masks travel with the moving metal.
+        x, z = (s-.5)*5.7, abs(t-.5)*3
+        radius = np.hypot(np.maximum(abs(x)-1.045, 0), z)
+        shoulder = saturate((radius-.86)/.57)
+        recess = saturate((radius-1.22)/.21)
+        arc = np.minimum(abs(x+1.166-.205*z*z), abs(x+.31-.386*z*z))
+        web = band(z-.25, .013, .046)*saturate((abs(x)-.42)*4)
+        well = saturate((.18-arc)/.17)
+        lip = band(arc-.084, .01, .016)
+        wear = lip*saturate(.43+.31*flake+.28*fine)
+        edge = .25*shoulder+.12*recess+.13*web+.17*well
+        albedo *= 1-edge[..., None]
+        albedo += wear[..., None]*([157, 155, 147]-albedo)*.46
+        height -= .12*web+.15*wear
+        gloss += .064*recess-.13*wear
+        cavity *= 1-.42*edge
+        bare = np.maximum(bare, .59*wear)
+        coat *= 1-.55*wear
+    if name == 'rs_spall':
+        # The UV runs from the clamped heel to the free edge. Stamp the
+        # enamel before applying the heat stain and the exposed fracture.
+        x, y = np.abs(s-.5), np.abs(t-.5)
+        border = np.maximum(np.maximum(x-.397, y-.40), (x+y-.72)*.707)
+        fold = band(border, .003, .006)
+        fastener = np.hypot(x-.431, (y-.344)*1.4)
+        recess = band(fastener-.016, .002, .003) + band(fastener, .006, .003)
+        height -= 1.6*fold + 2.1*recess
+        cavity -= .35*fold + .47*recess
+        albedo -= (52*fold+80*recess)[..., None]
+        lane = t-.831+.22*np.maximum(x-.32, 0)
+        paint = (band(lane, .024)+band(lane+.047, .007))*saturate(1.48+.42*flake-.8*hair)
+        albedo += paint[..., None]*([138, 63, 78]-albedo)
+        plume = np.hypot((s-.72+.36*(1-t))*1.43, (1-t)*1.08)
+        heat = saturate(1.39-2.45*plume+.083*coarse+.032*flake)
+        ash = saturate(heat*1.73-.64+.09*flake+.06*fine)
+        chip = saturate((t-.968)*54+.44*flake+.18*fine)*saturate(1.25-.62*ash)
+        albedo *= 1-heat[..., None]*[.39, .54, .63]
+        albedo += ash[..., None]*([37, 32, 31]-albedo)
+        albedo += chip[..., None]*(substrate-albedo)
+        height += .081*ash*flake-.37*chip
+        gloss += .28*ash
+        coat *= (1-heat)*(1-chip)
+        bare = np.maximum(chip, bare*(1-ash))
     save(name, albedo)
     u, v = (np.roll(height, 1, axis=i)-np.roll(height, -1, axis=i) for i in (1, 0))
     norm = np.sqrt(1+u*u+v*v)

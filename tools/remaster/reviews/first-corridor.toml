@@ -1,0 +1,51 @@
+title = "Endar Spire · Hull breach"
+
+[[section]]
+module = "end_m01aa"
+title = "Pressure hatches"
+note = "Compare the paint and guide lights at both hatches. Check each threshold from both sides."
+[section.shots]
+forward = [36.65, 20.713, 0.03, 0, 1, 69]
+threshold = [38.61, 19.13, 0.13, 31, 1, 76]
+returning = [44.52, 20.94, 0.12, 183, 0, 78]
+aft = [25.2, 20.713, 0.03, 180, 1, 73]
+quarters = [16.32, 20.83, 0.08, -1, 1, 63]
+reveal = [23.54, 22.19, 0.12, 216, 0, 72]
+
+[[section]]
+module = "end_m01aa"
+title = "Power conductor"
+note = "Check the blue display, the gap behind the left leg and contact with the deck beside the repair droid."
+[section.shots]
+service = [31.34, 20.92, 0.06, 68, -19, 76]
+conduit = [32.34, 21.91, -0.57, 90, -13, 62]
+joint = [31.36, 22.18, -0.85, 47, -2, 67]
+mount = [32.74, 22.49, 0.14, 125, -50, 66]
+
+[[section]]
+module = "end_m01aa"
+title = "From crew quarters"
+note = "Check the pressure frames and the steam escaping beside the repair station."
+[section.shots]
+entry = [23.1, 20.72, 0.12, 0, 1, 78]
+approach = [26.6, 20.82, 0.12, 19, -6, 76]
+steam = [31, 20.71, 0.24, 90, -10, 86]
+
+[[section]]
+module = "end_m01aa"
+title = "Failed cooling bay"
+note = "Follow the enamel around the bend and check the open cells, pipe joints and grille pivot."
+[section.shots]
+angle = [28, 20.9, 0.18, -58, -9, 78]
+edge = [28.5, 19.5, -0.65, -27, -8, 68]
+pipes = [31.15, 19.25, -0.23, -90, -3, 79]
+high = [30.35, 19.3, 0.17, -73, 27, 65]
+
+[[section]]
+module = "end_m01aa"
+title = "Return sightlines"
+note = "Check droid access, the underside of the split liner and the clear hatch approach."
+[section.shots]
+reverse = [36.6, 20.72, 0.23, 180, -4, 78]
+deck = [33.5, 21.2, -0.92, 140, 4, 73]
+door = [37, 20.71, 0.2, 0, 1, 77]

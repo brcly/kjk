@@ -17,6 +17,21 @@ Start with a matched **original (remaster off)** view of the exact room. Establi
 - Ground light in visible fixtures, separate general illumination from local task light, preserve readable faces and thresholds. Check that a dark grade still works in motion. Assign wear by cause, such as polished latches, a replaced panel or tracked paths. A maintained vessel, a luxury suite and a sewer each age differently.
 - Convey oppression through access, maintenance priorities, privacy, power and resource allocation. Show what ordinary life is worth protecting. Check the image with franchise emblems, characters and floating UI mentally removed.
 
+## Design the working room first
+
+- Mentally restore the room to an ordinary shift. Trace one worker from the entrance to their task and back out while someone else passes. Identify where they stand or sit, what they see, which hand reaches the controls and where tools or freight go. Give every addition a job or a story the player can read.
+- Lay out structure, workstations and storage together. Trace each span to a bearing surface. Reserve the operator’s feet, head, sightline, reach and an approach from the aisle. Include room to open lids and withdraw service panels. Use explicit clearance volumes for contested space and check live props separately. Move or omit a station that cannot be used.
+- Build damage from the intact assembly. Show where each piece fitted, what failed and what still holds it. Test whether the cover could close over the pipes, clamps and lights behind it. Keep the neighbouring curvature, panel divisions, finish and hardware. Make any lost access legible as a consequence of the event.
+- Before sign-off, inspect from the operator’s eye level, the opposite aisle and along the wall. Check a second placement of shared parts. A clear player route alone cannot establish that the crew could use the room.
+- For repeated openings, measure the edges of the original glass, lights and screens independently of the deck spacing. Protect each clear opening with a named volume in the room job. Test that a known bad placement fails. Save matched inspection cameras at both ends, across the full run and along the sill to catch gaps and buried fasteners. Check the first and last bay where straight runs meet bends or hatches.
+
+## Check every transition
+
+- For every changed element, trace its edges into the surrounding environment, including untouched assets and adjacent rooms. Decide where each surface continues, changes material or ends. Give visible breaks a physical cause such as a panel joint, threshold, gasket, repair or change in terrain.
+- Build continuous runs from shared profiles and spacing. Carry heights, curves, trim, panel seams and repeating patterns through bends, mirrored sections and junctions. A perforated drain should keep its hole spacing and rail alignment around a corner. Match texture scale and direction, shading normals, colour, roughness, wear and lighting across continuous surfaces.
+- Before sign-off, load both sides together and walk the transition in both directions. Check close up and at a grazing angle, from overhead for floors and from below for overhead work. Look for gaps, clipping, abrupt texture changes, broken reflections and seams that appear with distance. Compare matched original (remaster off) and remaster on views.
+- When a shared part fails, fix the source and verify every affected placement type, including damaged variants. Save a camera at the failing join and add a repeatable alignment check where the fit can be measured.
+
 ## Carry the benchmark between rooms
 
 Read [production practice](references/production.md) before planning art or giving a fidelity verdict. Consult the checkout's `tools/remaster/PRODUCTION.md` for current commands and `tools/remaster/REVIEW.md` for the measured cabin baseline. Give the new space a short brief with three original landmarks, owner, occupation, recent event, protected interactions and the part of the story you are inferring.

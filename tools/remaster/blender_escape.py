@@ -1,152 +1,158 @@
-"""Repair station, isolation doors and window bays for a Republic service deck."""
+"""Crew seating, freight controls and lifeboat fittings for a Republic service deck."""
 
 import sys
+from math import pi
 from pathlib import Path
 
 from mathutils import Matrix
+import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_export import export
 from blender_headwall import Section
-from blender_passage import outline, tube
+from blender_escape_fittings import feeder, terminal, terminal_base
+from blender_lifeboats import backstop, dispatch, divider, end_liner, end_web, socket
+from blender_passage import outline, pocket, pressure_seal
 from blender_republic import library
-from blender_watch import bank
+from blender_watch import bank, endwall, table
 
 
-def repair(parent):
-    """Backlit maintenance island with individually removable diffuser plates."""
-    s = Section(parent, 'Power bank')
-    b = s.box
-    top = Section(parent, 'Plan', (0, 0, 0), 90)
-
-    def layer(name, slot, w, h, z, t, r=0.696):
-        top.profile(name, slot, outline(w, h, min(r, w * 0.5 - 0.01)), z, z + t, 0.01)
-
-    layer('Sole', 'iron', 2.092, 7.717, 0.002, 0.117)
-    layer('Return', 'frame', 2.014, 7.654, 0.105, 0.303)
-    layer('Cover', 'ruby', 2.039, 7.691, 0.197, 0.14)
-    layer('Bumper', 'alloy', 2.114, 7.732, 0.387, 0.075)
-    layer('Liner', 'belt', 1.566, 7.18, 0.455, 0.529)
-
-    def ring(name, slot, steps):
-        vertices = []
-        for w, h, z in steps:
-            vertices.extend((x, y, z) for x, y in outline(w, h, 0.689))
-        n = len(vertices) // len(steps)
-        faces = [tuple(range(n)), tuple(range(len(vertices) - n, len(vertices)))]
-        for k in range(len(steps) - 1):
-            for i in range(n):
-                a = k * n + i
-                c = k * n + (i + 1) % n
-                faces.append((a, c, c + n, a + n))
-        s.solid(name, slot, vertices, faces, 0.005)
-
-    ring('Diffuser', 'white', [(2.084, 7.69, 0.455), (1.675, 7.282, 0.924)])
-    for i in range(5):
-        z = 0.491 + i * 0.096
-        w = 2.12 - (z - 0.456) * 0.862
-        ring('Insulator', 'kick', [(w, w + 5.603, z), (w - 0.011, w + 5.592, z + 0.012)])
-    layer('Rim', 'iron', 1.848, 7.453, 0.902, 0.099)
-    layer('Plate', 'arch', 1.821, 7.431, 0.996, 0.065)
-    layer('Access', 'locker', 1.744, 7.346, 1.058, 0.039)
+def freight_table(parent):
+    """A load-rated sorting table with a pair of deck-bolted weigh cells."""
+    table(parent, transfer=True)
+    s = Section(parent, 'Weigh cells', (0, 0, -1.267))
     for sign in (-1, 1):
-        for j in range(5):
-            y = (j - 2) * 1.315
-            rail = Section(parent, 'Band', (sign * 0.941, y, 0.685))
-            rail.frame @= Matrix.Rotation(-sign * 0.409, 4, 'Y')
-            rail.box('Shield', 'iron', 0, 0, 0, 0.098, 0.115, 0.491, 0.01)
-            rail.box('Stay', 'rim', sign * 0.052, 0, 0, 0.035, 0.058, 0.421, 0.006)
-            for z in (-0.163, 0.163):
-                rail.box('Latch', 'oxide', sign * 0.069, 0, z, 0.02, 0.069, 0.051, 0.004)
-            b('Vent', 'seal', sign * 1.014, y, 0.258, 0.046, 0.559, 0.073, 0.009)
-            for k in range(6):
-                b(
-                    'Louvre',
-                    'alloy',
-                    sign * 1.039,
-                    y + (k - 2.5) * 0.079,
-                    0.259,
-                    0.013,
-                    0.035,
-                    0.063,
-                    0.003,
-                )
+        y = 2.91 * sign
+        b = s.box
+        b('Foot', 'iron', 0, y, 0.055, 1.38, 0.73, 0.106, 0.022)
+        b('Cushion', 'belt', 0, y, 0.137, 1.19, 0.612, 0.083, 0.015)
+        b('Column', 'ruby', 0, y, 0.338, 1.102, 0.535, 0.357, 0.04)
+        b('Bearer', 'frame', 0, y, 0.561, 1.548, 0.787, 0.118, 0.021)
+        for side in (-1, 1):
+            b('Cheek', 'hatch', side * 0.549, y, 0.336, 0.076, 0.461, 0.258, 0.018)
+            b('Status', 'belt', side * 0.59, y, 0.35, 0.015, 0.298, 0.113, 0.005)
+            b('Scale', 'read', side * 0.6, y, 0.35, 0.009, 0.205, 0.029, 0.002)
+            b('Cap', 'iron', side * 0.446, y, 0.335, 0.069, 0.553, 0.349)
+            b('Runner', 'alloy', side * 0.713, sign * 2.25, 0.595, 0.138, 3.197, 0.051)
+        b('Load recess', 'seal', 0, y + sign * 0.269, 0.328, 0.642, 0.028, 0.224, 0.008)
         for j in range(4):
-            y = (j - 1.5) * 1.232
-            b('Tray', 'alloy', sign * 0.512, y, 1.103, 0.576, 1.207, 0.028, 0.006)
-            b('Bay', 'belt', sign * 0.512, y, 1.126, 0.491, 1.099, 0.037, 0.007)
-            b('Insert', 'kick', sign * 0.512, y, 1.146, 0.409, 0.962, 0.031, 0.009)
-            for offset in (-0.377, 0.377):
-                b('Grip', 'iron', sign * 0.512, y + offset, 1.162, 0.281, 0.068, 0.038, 0.006)
-        y = sign * 3.028
-        b('Screen bed', 'seal', 0, y, 1.129, 1.046, 0.588, 0.097, 0.031)
-        top.box('Diagnostics', 'meter', 0, 1.183, -y, 0.753, 0.012, 0.472, 0.001, artwork=True)
-        for k in range(4):
-            b(
-                'Key',
-                'lamp' if k == 2 else 'bone',
-                sign * 0.446,
-                y + 0.106 * (k - 1.5),
-                1.189,
-                0.079,
-                0.069,
-                0.038,
-                0.006,
-            )
-    # A cell being tested on one of the leaf trays. The cable returns to
-    # the live bus. Keep the rider clear of the two removable lid latches.
-    b('Bus bar', 'frame', 0, 0, 1.175, 0.332, 5.42, 0.153, 0.028)
-    for x, y in [(-0.512, 1.848), (0.512, -0.616)]:
-        cell = Section(parent, 'Bench test', (x, y, 1.158))
-        c = cell.box
-        c('Cradle', 'belt', 0, 0, 0.038, 0.35, 0.61, 0.074, 0.012)
-        c('Insulator', 'iron', 0, 0, 0.097, 0.316, 0.497, 0.152, 0.034)
-        c('Casing', 'hull', 0, 0, 0.133, 0.33, 0.424, 0.136, 0.028)
-        c('Stripe', 'oxide', 0, 0.103, 0.143, 0.335, 0.047, 0.134, 0.009)
-        for sign in (-1, 1):
-            c('Guard', 'rim', 0, sign * 0.219, 0.109, 0.349, 0.041, 0.172, 0.012)
-            c('Socket', 'seal', sign * 0.082, -0.249, 0.122, 0.11, 0.063, 0.062, 0.011)
-            c('Contact', 'alloy', sign * 0.082, -0.284, 0.12, 0.073, 0.019, 0.048, 0.005)
-            for j in range(6):
-                c(
-                    'Fin',
-                    'kick',
-                    sign * 0.168,
-                    (j - 2.5) * 0.033 - 0.057,
-                    0.134,
-                    0.027,
-                    0.019,
-                    0.089,
-                    0.004,
-                )
-        for i in range(5):
-            c(
-                'Test light',
-                'lamp' if i == 1 and x > 0 else 'belt',
-                0,
-                (i - 2) * 0.034 - 0.056,
-                0.202,
-                0.099,
-                0.021,
-                0.014,
-                0.002,
-            )
-    b('Jack', 'alloy', 0.128, -1.067, 1.266, 0.087, 0.093, 0.079, 0.009)
-    tube(
-        s,
-        'Lead',
-        'belt',
-        [
-            (0.128, -1.067, 1.288),
-            (0.146, -1.063, 1.36),
-            (0.199, -1.062, 1.402),
-            (0.295, -1.053, 1.41),
-            (0.405, -1.043, 1.352),
-            (0.431, -1.022, 1.294),
-            (0.431, -0.898, 1.279),
-        ],
-        0.013,
-    )
+            b('Slat', 'rim', 0, y + sign * 0.288, 0.254 + j * 0.049, 0.579, 0.025, 0.016, 0.003)
+
+
+def load_station(parent, *, outboard):
+    """An inventory repeater flanked by the two load isolators, below the light rail."""
+    bay = Section(parent, 'Cargo handling')
+    bay.box('Backplate', 'iron', 0, -5.136, 0.743, 3.588, 0.253, 0.8, 0.019)
+    for i in (-1, 0, 1):
+        # Rake the control surface up towards a standing crew member. The
+        # wall runners terminate behind the cheek of each equipment rack.
+        x = i * 1.182
+        bay.profile('Console', 'frame', [(-5.177, 0.33), (-4.834, 0.33),
+                    (-4.834, 0.438), (-5.051, 1.121), (-5.184, 1.121)],
+                    x - 0.584, x + 0.584, 0.019, across=True)
+        s = Section(parent, 'Distribution', (x, -4.937, 0.763), 17.6)
+        b = s.box
+        b('Rim', 'rim', 0, 0.012, 0, 1.129, 0.041, 0.697, 0.014)
+        b('Hood', 'wine', 0, 0.041, 0, 1.097, 0.04, 0.663, 0.015)
+        if i:
+            # Leave the outer shoulders free of controls beside the frame.
+            dx = -i * 0.082
+            b('Face', 'locker', dx, 0.064, 0, 0.519, 0.042, 0.609, 0.011)
+            b('Relay', 'seal', dx, 0.086, 0.128, 0.43, 0.031, 0.238, 0.009)
+            for j in range(3):
+                z = 0.059 + j * 0.068
+                b('Meter', 'rim', dx, 0.107, z, 0.37, 0.021, 0.041, 0.005)
+                b('Indicator', ('belt', 'lamp', 'led')[j if i > 0 else 2 - j],
+                  dx + 0.137, 0.121, z, 0.062, 0.013, 0.026, 0.002)
+                u = dx + (j - 1) * 0.14
+                b('Track', 'iron', u, 0.085, -0.14, 0.093, 0.024, 0.218, 0.006)
+                b('Slot', 'seal', u, 0.099, -0.14, 0.039, 0.012, 0.179, 0.002)
+                b('Switch', 'ruby' if j == 1 else 'alloy', u, 0.121,
+                  -0.161 if outboard and j == 1 else -0.084, 0.108, 0.057, 0.057, 0.007)
+            for sign in (-1, 1):
+                s.bolt(i * 0.479, 0.062, sign * 0.258)
+        else:
+            b('Face', 'locker', 0, 0.064, 0, 0.958, 0.047, 0.608, 0.014)
+            b('Bezel', 'seal', 0, 0.096, 0.067, 0.863, 0.057, 0.389, 0.015)
+            b('Tally', 'plot' if outboard else 'meter', -0.062, 0.13, 0.068,
+              0.637, 0.018, 0.312, 0.004, artwork=True)
+            for j in range(3):
+                b('Select', ('lamp', 'iron', 'kick')[j], 0.346, 0.14, 0.166 - j * 0.098,
+                  0.101, 0.04, 0.058, 0.006)
+            b('Keyboard', 'iron', 0, 0.092, -0.203, 0.861, 0.031, 0.107, 0.007)
+            for j in range(9):
+                b('Key', 'led' if j == 2 else 'kick', (j - 4) * 0.088, 0.119,
+                  -0.203, 0.066, 0.037, 0.046, 0.004)
+
+
+
+def jump_seat(parent, side, y):
+    """An outward-facing seat cantilevered from the centre frame."""
+    seat = Section(parent, 'Crew seat', (0, y, 0))
+    seat.frame @= Matrix.Rotation(-side * pi / 2, 4, 'Z')
+    b = seat.box
+    for sign in (-1, 1):
+        x = sign * 0.203
+        seat.profile('Knee brace', 'iron', [(0.53, 0.102), (0.657, 0.102),
+                     (1.23, 0.303), (1.23, 0.355), (0.53, 0.355)],
+                     x - 0.038, x + 0.038, 0.012, across=True)
+        b('Lug', 'rim', x, 0.65, 0.215, 0.124, 0.092, 0.237, 0.016)
+    # Broad rolled nose, narrowing to the heel of the backrest.
+    pan = Section(parent, 'Seat pan')
+    pan.frame = seat.frame @ Matrix.Rotation(pi / 2, 4, 'X')
+    pan.profile('Shell', 'locker', [
+        (-0.29, -0.61), (-0.354, -1.413), (-0.269, -1.544), (0.269, -1.544),
+        (0.354, -1.413), (0.29, -0.61)], 0.342, 0.443, 0.028)
+    b('Edge strip', 'rim', 0, 1.543, 0.385, 0.413, 0.009, 0.032)
+    b('Cushion', 'wine', 0, 1.127, 0.458, 0.573, 0.699, 0.061, 0.024)
+    b('Seat pad', 'claret', 0, 1.128, 0.482, 0.539, 0.665, 0.047, 0.019)
+    back = Section(parent, 'Seat back')
+    back.frame = seat.frame @ Matrix.Translation((0, 0.74, 0.44)) @ Matrix.Rotation(0.179, 4, 'X')
+    back.profile('Shell', 'locker', [(-0.338, -0.055), (-0.29, 0.555), (-0.217, 0.625),
+                 (0.217, 0.625), (0.29, 0.555), (0.338, -0.055)], -0.167, 0.035, 0.022)
+    back.box('Welt', 'wine', 0, 0.045, 0.311, 0.515, 0.067, 0.53, 0.026)
+    for z, h in ((0.157, 0.201), (0.413, 0.29)):
+        back.box('Pad', 'claret', 0, 0.08, z, 0.488, 0.081, h, 0.033)
+    back.box('Head roll', 'wine', 0, 0.119, 0.468, 0.384, 0.041, 0.12, 0.019)
+
+
+def crew_bank(parent):
+    """Keep the ten outward-facing places, luminous dividers and overhead feeds."""
+    b = Section(parent, 'Crew bank').box
+    b('Deck channel', 'iron', 0, 0, 0.061, 1.316, 5.1, 0.122, 0.024)
+    b('Seat bearer', 'belt', 0, 0, 0.518, 1.239, 5.025, 0.849, 0.038)
+    b('Cap', 'rim', 0, 0, 0.959, 1.201, 5.04, 0.105, 0.023)
+    pitch = 0.935
+    for i in range(-2, 3):
+        y = i * pitch
+        b('Crown', 'hatch', 0, y, 1.011, 1.153, pitch - 0.014, 0.082, 0.02)
+        for side in (-1, 1):
+            jump_seat(parent, side, y)
+    for i in (-1.5, -0.5, 0.5, 1.5):
+        y = i * pitch
+        for side in (-1, 1):
+            b('Lamp body', 'iron', side * 0.653, y, 0.566, 0.209, 0.249, 0.838, 0.026)
+            for j in (-1, 0, 1):
+                b('Flute', 'lens', side * 0.76, y + 0.065 * j, 0.582, 0.033, 0.053, 0.713, 0.012)
+            b('Strap', 'alloy', side * 0.765, y, 0.42, 0.047, 0.227, 0.028, 0.006)
+    for side in (-1, 1):
+        cap = Section(parent, 'Rounded end', (0, side * 3.081, 0), 90)
+        for name, slot, w, h, z, top in (
+            ('Foot', 'iron', 2.033, 1.519, 0.002, 0.101),
+            ('Apron', 'oxide', 1.986, 1.505, 0.095, 0.381),
+            ('Band', 'rim', 2.016, 1.511, 0.372, 0.425),
+            ('Lens', 'slat', 1.927, 1.46, 0.419, 0.903),
+            ('Hood', 'wine', 1.96, 1.498, 0.896, 1.005),
+            ('Cover', 'locker', 1.878, 1.47, 0.998, 1.051),
+        ):
+            cap.profile(name, slot, outline(w, h, 0.439), z, top, 0.014)
+        for i in range(1, 4):
+            z = 0.42 + i * 0.12
+            cap.profile('Guard', 'rim', outline(1.94, 1.471, 0.439), z, z + 0.017, 0.004)
+    b('Feed spine', 'frame', 0, 0, 1.094, 0.423, 5.245, 0.122, 0.026)
+    b('Bus cover', 'ruby', 0, 0, 1.173, 0.352, 5.182, 0.082, 0.019)
+    for y in (-2.25, 2.25):
+        b('Footing', 'alloy', 0, y, 1.227, 0.277, 0.276, 0.064, 0.009)
     for y in (-2.25, 2.25):
         b('Drop', 'belt', 0, y, 2.373, 0.125, 0.139, 2.303, 0.018)
         b('Sleeve', 'rim', 0, y, 1.597, 0.161, 0.189, 0.489, 0.024)
@@ -210,14 +216,16 @@ def pod_liner(parent):
             b('Wear strip', 'grate', -1.689, y + (j - 3) * 0.137, -0.016, 0.562, 0.059, 0.037, 0.004)
     b('Pod sill', 'iron', 1.24, 0, -0.042, 0.106, length, 0.079)
     b('Sightline', 'rim', 1.239, 0, -0.012, 0.038, length, 0.028, 0.003)
+    b('Apron', 'border', 1.461, 0, -0.046, 0.336, length, 0.09, 0.003)
+    b('Breakover', 'alloy', 1.606, 0, -0.01, 0.046, length, 0.022, 0.003)
 
 
 def pod_ramp(parent):
     """Drop from the lip at 1.63 to the stock sliding door at 4.55."""
     b = Section(parent, 'Ramp').box
-    b('Bed', 'seal', 1.46, 0, -0.074, 2.934, 3.47, 0.114, 0.004)
+    b('Bed', 'seal', 1.46, 0, -0.074, 2.934, 3.466, 0.114, 0.004)
     for sign in (-1, 1):
-        b('Skirt', 'border', 1.46, sign * 1.28, -0.034, 2.927, 0.907, 0.065)
+        b('Skirt', 'border', 1.46, sign * 1.28, -0.034, 2.927, 0.904, 0.065)
         b('Slide', 'iron', 1.46, sign * 0.848, -0.012, 2.923, 0.101, 0.032, 0.004)
         b('Trim', 'rim', 1.46, sign * 0.812, -0.003, 2.916, 0.017, 0.022, 0.002)
         for j in range(3):
@@ -241,18 +249,39 @@ def pod_ramp(parent):
 
 def pod_end(parent):
     b = Section(parent, 'Terminal landing').box
-    b('Landing', 'border', 1.455, 0, -0.043, 2.91, 2.032, 0.082)
+    b('Landing', 'border', 1.455, 0, -0.043, 2.91, 2.924, 0.082)
+    for side in (-1, 1):
+        b('Return', 'iron', 1.455 + side * 1.415, 0, -0.265, 0.08, 2.924, 0.39)
     for j in range(3):
         b('Insert', 'kick', 1.455, (j - 1) * 0.587, -0.007, 2.841, 0.566, 0.014, 0.004)
 
 
 ASSEMBLIES = [
-    ('ServiceBench', repair),
-    ('WatchGlass', lambda p: bank(p, glazing=True, freight=True)),
-    ('FreightBank', lambda p: bank(p, freight=True)),
+    ('FreightTable', freight_table),
+    ('LoadPort', lambda p: load_station(p, outboard=False)),
+    ('LoadStarboard', lambda p: load_station(p, outboard=True)),
+    ('CrewBank', crew_bank),
+    ('WatchGlass', lambda p: bank(p, glazing=True, rail=True)),
+    ('FreightBank', lambda p: bank(p, rail=True)),
     ('PodLiner', pod_liner),
+    ('PodPort', lambda p: pocket(p, centre_rib=True)),
+    ('PodStationAft', lambda p: pocket(p, centre_rib=True, feed_bay=0)),
+    ('PodStationFore', lambda p: pocket(p, centre_rib=True, feed_bay=3)),
+    ('PodFeeder', feeder),
+    ('PodForeReturn', lambda p: end_liner(p, forward=True)),
+    ('TerminalBase', terminal_base),
+    ('TerminalEnd', lambda p: endwall(p, terminal=True)),
     ('PodRamp', pod_ramp),
+    ('PodCoupling', socket),
+    ('PodDocked', lambda p: socket(p, docked=True)),
+    ('PodWeb', divider),
+    ('PodAftReturn', lambda p: end_liner(p, forward=False)),
+    ('PodBack', backstop),
+    ('PodButtress', end_web),
+    ('PodDesk', dispatch),
+    ('PodRelease', lambda p: dispatch(p, occupied=True)),
     ('PodEnd', pod_end),
+    ('PodSeal', lambda p: pressure_seal(p, short_stops=True)),
 ]
 
 
@@ -261,8 +290,10 @@ if __name__ == '__main__':
     dest = Path(args[0]).resolve()
     dest.mkdir(exist_ok=True, parents=True)
     if len(args) == 1:
-        library(dest / 'Escape.blend', ASSEMBLIES)
+        library(dest / 'Escape.blend', ASSEMBLIES + [('EscapeTerminal', terminal)])
     elif args[1:] != ['--export-only']:
         raise ValueError('Supply a new directory or --export-only with an open library')
     for name, _ in ASSEMBLIES:
         export(dest / (name + '.npz'), name, panel_spacing=0.125)
+    for group in bpy.data.collections['EscapeTerminal'].children:
+        export(dest / (group.name + '.npz'), group.name)

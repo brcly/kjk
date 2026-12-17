@@ -55,7 +55,7 @@ def jamb(parent, side):
         rows = [[vertex(dx,dr,start+(end-start)*i/n) for dx,dr in
                  [(x,r-w/2),(x,r+w/2),(x+depth,r+w/2),(x+depth,r-w/2)]]
                 for i in range(n+1)]
-        sweep(part,name,mat,rows,edge,lens=mat=='lens')
+        sweep(part,name,mat,rows,edge,lens=mat in ('lens', 'guide'))
 
     # Transition from the straight wall to the capsule opening. The back
     # seats on the original door track, behind the visible rolled rim.
@@ -69,6 +69,12 @@ def jamb(parent, side):
     arc('Inner gasket','seal',4.879,.161,1.468,.078,-1.156,1.194,.012)
     arc('Backing','iron',4.838,.168,1.568,.206,-1.016,1.048,.023)
     arc('Rolled edge','rim',4.812,.085,1.458,.051,-1.164,1.192,.011)
+    # Continue the corridor guide on the cabin-side rolled edge, inside
+    # the original alternating lamp and cooling cassettes.
+    for a in (-.75, -.25, .25, .75):
+        arc('Guide lens','guide',4.755,.073,1.464,.082,a-.243,a+.243,.006)
+    for a in (-1., -.5, 0., .5, 1.):
+        arc('Keeper','alloy',4.749,.081,1.464,.097,a-.009,a+.009,.003)
     arc('Red outer flange','frame',4.79,.109,1.657,.085,-.919,.967,.015)
     for j in range(-3,4):
         t = j*.298
@@ -110,6 +116,15 @@ def collar(parent):
     service_port(parent, (4.802, CY+2.95, .083), pi/2)
     head = Section(parent,'Lintel and top return')
     box = head.box
+    # Return the flat header onto the rolled hull at both ends. Carry
+    # the flange past the wall seam even above the last lamp cassette.
+    for side in (-1, 1):
+        y = CY + side*3.094
+        head.profile('Header return', 'iron',
+                     [(4.071,1.739),(4.444,1.519),(4.846,1.078),(5.151,.724),
+                      (5.226,.724),(5.226,1.864),(4.071,1.864)],
+                     y-.153, y+.153, .012)
+        box('Rebate','frame',4.938,y,.159,.537,.249,2.473,.015)
     # Stop at x=5.28, clear of the upward-rotating shutter at full travel.
     box('Lintel','iron',5.0345,CY,1.619,.491,6.246,.273,.045)
     for mat,x,z,w,d,h in [('iron',4.607,1.811,1.014,6.279,.161),
@@ -136,6 +151,8 @@ def collar(parent):
         for j in range(2):
             box('Guard stay','iron',4.469,CY+side*(.124+.17*j),1.61,.024,.019,.185,.006)
     sill = Section(parent,'Threshold')
+    sill.box('Guide bed','alloy',5.126,CY,-1.32,.308,6.215,.087,.008)
+    box('Header liner','alloy',5.125,CY,1.52,.309,3.192,.096,.006)
     sill.box('Track bed','iron',4.94,CY,-1.343,.142,6.247,.091,.014)
     for side in (-1,1):
         # The forward rib lands on the header between 0.88 and 1.67 m
@@ -248,8 +265,7 @@ def build(path):
     scene = bpy.context.scene
     scene.name = 'Crew quarters'
     scene.unit_settings.system = 'METRIC'
-    shades = dict(SWATCHES, frame='5d2a29', lens='cbe4f0', alarm='ff4017')
-    for mat,color in shades.items():
+    for mat, color in SWATCHES.items():
         surface = bpy.data.materials.new('rs_'+mat)
         surface.diffuse_color = (*[(v/255)**2.2 for v in bytes.fromhex(color)],1.)
     for name,generate in [('Collar',collar),('Windows',windows)]:

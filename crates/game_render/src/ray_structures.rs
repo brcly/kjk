@@ -74,6 +74,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
+use crate::spawn::room_rays::RaySurface;
 use bevy::mesh::skinning::SkinnedMesh;
 use bevy::pbr::MeshMaterial3d;
 use bevy::platform::collections::{HashMap, HashSet};
@@ -95,6 +96,7 @@ use bevy::render::renderer::{
 use bevy::render::settings::{Backends, WgpuFeatures};
 use bevy::render::storage::GpuShaderBuffer;
 use bevy::render::{Extract, ExtractSchedule, MainWorld, RenderApp};
+use kjk_game::scene::room_switch::{Layer, Preview};
 
 use crate::material::OdysseyMaterial;
 use crate::shadow_tiles::{ModelMeshes, RayPlaced, Ready};
@@ -492,6 +494,7 @@ struct RoomDraw {
     mesh: AssetId<Mesh>,
     placed: Mat4,
     room: u8,
+    layer: Option<Layer>,
     tris: Option<Arc<Vec<RayTriLocal>>>,
 }
 
@@ -500,6 +503,7 @@ impl PartialEq for RoomDraw {
         self.mesh == other.mesh
             && self.placed == other.placed
             && self.room == other.room
+            && self.layer == other.layer
             && match (&self.tris, &other.tris) {
                 (Some(a), Some(b)) => Arc::ptr_eq(a, b),
                 (None, None) => true,
@@ -596,6 +600,8 @@ static CHARACTER_BUILDS: AtomicU64 = AtomicU64::new(0);
 static ROOM_STRUCTURES: AtomicU64 = AtomicU64::new(0);
 static ROOM_GEOMETRIES: AtomicU64 = AtomicU64::new(0);
 static ROOM_TRIANGLES: AtomicU64 = AtomicU64::new(0);
+/// Subset referenced by this frame's top-level structure.
+static ROOM_TRACED_TRIANGLES: AtomicU64 = AtomicU64::new(0);
 static ROOM_MESHES: AtomicU64 = AtomicU64::new(0);
 static ROOM_UNFIT: AtomicU64 = AtomicU64::new(0);
 /// The room meshes left out of the list because they move
@@ -799,6 +805,9 @@ struct Input {
 /// geometries. `base` is where its geometries' numbers start in the numbers
 /// buffer, for a merged structure of placeables or doors.
 struct Part {
+    /// The version of a room that a live preview shows it with. Each
+    /// version has its own structures, so that a switch builds nothing.
+    layer: Option<Layer>,
     blas: Blas,
     transforms: Buffer,
     geometries: u32,
@@ -908,7 +917,11 @@ impl RoomBuild {
     fn begin(generation: u64, rooms: &[RoomDraw], per: usize) -> RoomBuild {
         RoomBuild {
             generation,
-            pieces: rooms.chunks(per.max(1)).map(<[RoomDraw]>::to_vec).collect(),
+            // Each structure holds one layer of a live preview only.
+            pieces: (rooms.chunk_by(|a, b| a.layer == b.layer))
+                .flat_map(|layer| layer.chunks(per.max(1)))
+                .map(<[RoomDraw]>::to_vec)
+                .collect(),
             step: RoomStep::Pack,
             parts: Vec::new(),
             meshes: HashSet::new(),
@@ -968,11 +981,12 @@ impl RoomBuild {
         let part = (inputs.len() == piece.len())
             .then(|| merged_one_part(device, &inputs, (0, metal), "ray_structures_rooms"))
             .flatten();
-        let Some(part) = part else {
+        let Some(mut part) = part else {
             table.remove(rows);
             self.refused = true;
             return None;
         };
+        part.layer = piece.first().and_then(|room| room.layer);
         self.meshes.extend(piece.iter().map(|room| room.mesh));
         self.parts.push(RoomPart { part, rooms, rows });
         Some(inputs)
@@ -1131,6 +1145,7 @@ pub struct RayStructures {
     /// has stood so. It is kept while the loading screen holds the scene,
     /// so that the rooms are built as soon as the screen lifts.
     rooms_since: BTreeMap<StreamSlot, (u64, u32)>,
+    shown: Option<Layer>,
     merged_rooms: MergedRooms,
     /// How many instances the top-level structure held last frame.
     used: usize,
@@ -1278,6 +1293,7 @@ fn make_structures(device: &RenderDevice, queue: &RenderQueue) -> Option<RayStru
         slot_origins: BTreeMap::new(),
         rooms: BTreeMap::new(),
         rooms_generation: 0,
+        shown: None,
         merged_rooms: MergedRooms::default(),
         used: 0,
         frame: 0,
@@ -1388,6 +1404,7 @@ fn gather_rooms(
     dead_slots: Option<Res<DeadRaySlots>>,
     cell_roots: Query<(&kjk_game::scene::CellSceneRoot, &GlobalTransform)>,
     mut slot_origins: ResMut<SlotOrigins>,
+    scenes: Option<Res<kjk_game::scene::ActiveScenes>>,
     rooms: Query<
         (
             Entity,
@@ -1397,6 +1414,8 @@ fn gather_rooms(
             Option<&RayTriSurface>,
             Option<&RaySlot>,
             Has<kjk_game::scene::DormantCell>,
+            Option<&Layer>,
+            Option<&RaySurface>,
         ),
         With<RayRoom>,
     >,
@@ -1412,7 +1431,7 @@ fn gather_rooms(
             With<RayRoom>,
             Or<(
                 Changed<GlobalTransform>,
-                Changed<Mesh3d>,
+                (Changed<Mesh3d>, Without<RaySurface>),
                 Changed<RaySlot>,
                 Changed<kjk_game::scene::DormantCell>,
             )>,
@@ -1457,7 +1476,7 @@ fn gather_rooms(
     // `Changed<DormantCell>`). Mark its slot dirty so its rooms re-enter the
     // TLAS immediately (`H3`).
     for entity in removed_dormant.read() {
-        if let Ok((_, _, _, _, _, ray_slot, dormant)) = rooms.get(entity)
+        if let Ok((_, _, _, _, _, ray_slot, dormant, ..)) = rooms.get(entity)
             && !dormant
         {
             let slot = ray_slot.map_or(default_slot, |s| s.0);
@@ -1533,10 +1552,20 @@ fn gather_rooms(
     if list.traced && dirty_slots.is_empty() {
         return;
     }
+    // A streamed room always traces the complete base surface. Swapping
+    // visible detail must neither renumber ray hits nor rebuild every BLAS.
+    // Split the first set of surface samples across the compute pool.
+    if let Some(scenes) = scenes.as_deref() {
+        rooms.par_iter().for_each(|(.., dormant, _, streamed)| {
+            if !dormant && let Some(surface) = streamed {
+                surface.triangles(scenes);
+            }
+        });
+    }
     let frame = list.frame;
     let rebuild_all = !list.traced;
     let mut per_slot: BTreeMap<StreamSlot, Vec<(Entity, RoomDraw)>> = BTreeMap::new();
-    for (entity, mesh, placed, ray_room, tri_surf, ray_slot, dormant) in &rooms {
+    for (entity, mesh, placed, ray_room, tri_surf, ray_slot, dormant, layer, streamed) in &rooms {
         let slot = ray_slot.map_or(default_slot, |s| s.0);
         if dormant || dead_slots.as_deref().is_some_and(|d| d.0.contains(&slot)) {
             list.entity_slot.remove(&entity);
@@ -1557,14 +1586,19 @@ fn gather_rooms(
         }
         if !list.moving.contains(&entity) {
             let draw = RoomDraw {
-                mesh: mesh.id(),
+                mesh: streamed.map_or_else(|| mesh.id(), |surface| surface.base),
                 placed: local,
                 room: ray_room.0.min(255) as u8,
-                tris: tri_surf.map(|s| Arc::clone(&s.0)),
+                layer: layer.copied(),
+                tris: match (streamed, scenes.as_deref()) {
+                    (Some(surface), Some(scenes)) => surface.triangles(scenes).cloned(),
+                    _ => tri_surf.map(|s| Arc::clone(&s.0)),
+                },
             };
             per_slot.entry(slot).or_default().push((entity, draw));
         }
     }
+
     ROOM_MOVING.store(list.moving.len() as u64, Ordering::Relaxed);
 
     let mut any_changed = !list.traced;
@@ -1579,8 +1613,14 @@ fn gather_rooms(
         let mut entries = per_slot.remove(&slot).unwrap_or_else(Vec::new);
         // Sort spatially within the slot (with Entity tie-break) so chunks
         // built at `geometries_per` keep tight spatial AABBs (`H6`, `L7`).
+        // The layers of a live preview come one after the other, as each
+        // chunk holds one layer only.
         entries.sort_by_cached_key(|(entity, draw)| {
-            (spatial_sort_key(draw.placed.w_axis.truncate()), *entity)
+            (
+                draw.layer,
+                spatial_sort_key(draw.placed.w_axis.truncate()),
+                *entity,
+            )
         });
         let made: Vec<RoomDraw> = entries.into_iter().map(|(_, draw)| draw).collect();
         if made.is_empty() {
@@ -1615,6 +1655,7 @@ fn extract(mut main: ResMut<MainWorld>, structures: Option<ResMut<RayStructures>
     if let Some(origins) = main.get_resource::<SlotOrigins>() {
         structures.slot_origins.clone_from(&origins.0);
     }
+    structures.shown = main.get_resource::<Preview>().map(|preview| preview.shown);
     if let Some(mut theirs) = main.get_resource_mut::<RayProps>() {
         std::mem::swap(&mut structures.props, &mut theirs.0);
     }
@@ -1911,6 +1952,7 @@ fn merged_one_part(
     })?;
     BLAS_CREATED.fetch_add(1, Ordering::Relaxed);
     Some(Part {
+        layer: None,
         blas,
         transforms,
         geometries: inputs.len() as u32,
@@ -2715,6 +2757,7 @@ pub(crate) fn build(
         (&device, &queue),
         (&structures.room_geoms, &mut structures.room_tris),
     );
+    let shown = structures.shown;
     for (&slot, slot_merged) in &structures.merged_rooms.slots {
         let origin = structures.slot_origin(slot);
         let xf = if origin.is_identity() {
@@ -2723,6 +2766,9 @@ pub(crate) fn build(
             rows(origin.to_tlas_mat())
         };
         for (at, part) in slot_merged.parts.iter().enumerate() {
+            if part.part.layer.is_some() && part.part.layer != shown {
+                continue;
+            }
             push_cand(
                 slot,
                 TlasKind::Room,
@@ -2805,6 +2851,7 @@ pub(crate) fn build(
 
     let count = instances.len();
     let mut used = 0;
+    let mut traced_triangles = 0;
     let mut dependencies = 0u64;
     let mut used_stills: HashSet<AssetId<Mesh>> = HashSet::new();
     let RayStructures {
@@ -2854,7 +2901,10 @@ pub(crate) fn build(
                     .slots
                     .get(slot)
                     .and_then(|s| s.parts.get(*at))
-                    .map(|part| &part.part.blas),
+                    .map(|part| {
+                        traced_triangles += part.part.triangles;
+                        &part.part.blas
+                    }),
             };
             if let Some(blas) = blas {
                 slots[used] = Some(TlasInstance::new(blas, *transform, *number, mask));
@@ -3013,6 +3063,7 @@ pub(crate) fn build(
     ROOM_STRUCTURES.store(room_structures, Ordering::Relaxed);
     ROOM_GEOMETRIES.store(room_geometries, Ordering::Relaxed);
     ROOM_TRIANGLES.store(room_triangles, Ordering::Relaxed);
+    ROOM_TRACED_TRIANGLES.store(traced_triangles, Ordering::Relaxed);
     ROOM_MESHES.store(room_meshes as u64, Ordering::Relaxed);
     ROOM_UNFIT.store(room_unfit, Ordering::Relaxed);
     FRAMES.fetch_add(1, Ordering::Relaxed);
@@ -3079,6 +3130,7 @@ fn forget(structures: &mut RayStructures, ctx: &mut RenderContext) {
         &ROOM_STRUCTURES,
         &ROOM_GEOMETRIES,
         &ROOM_TRIANGLES,
+        &ROOM_TRACED_TRIANGLES,
         &ROOM_MESHES,
         &ROOM_UNFIT,
     ] {
@@ -3186,6 +3238,7 @@ fn facts(queries: Res<RayQueries>, mut facts: ResMut<console::DumpFacts>) {
             "room_structures": load(&ROOM_STRUCTURES),
             "room_geometries": load(&ROOM_GEOMETRIES),
             "room_triangles": load(&ROOM_TRIANGLES),
+            "room_traced_triangles": load(&ROOM_TRACED_TRIANGLES),
             "room_meshes": load(&ROOM_MESHES),
             "room_unfit": load(&ROOM_UNFIT),
             "room_moving": load(&ROOM_MOVING),

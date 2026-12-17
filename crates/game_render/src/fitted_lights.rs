@@ -3439,26 +3439,11 @@ pub fn grid_key(loaded: &LoadedScene, game_key: &str, inputs: &LightInputs) -> s
                     hash_f32s(&mut hasher, row);
                 }
             }
-            hasher.update(&(mesh.positions.len() as u64).to_le_bytes());
-            for p in &mesh.positions {
-                hash_f32s(&mut hasher, p);
-            }
-            hasher.update(&(mesh.normals.len() as u64).to_le_bytes());
-            for n in &mesh.normals {
-                hash_f32s(&mut hasher, n);
-            }
-            hasher.update(&(mesh.uv1.len() as u64).to_le_bytes());
-            for uv in &mesh.uv1 {
-                hash_f32s(&mut hasher, uv);
-            }
-            hasher.update(&(mesh.uv2.len() as u64).to_le_bytes());
-            for uv in &mesh.uv2 {
-                hash_f32s(&mut hasher, uv);
-            }
-            hasher.update(&(mesh.indices.len() as u64).to_le_bytes());
-            for &i in &mesh.indices {
-                hasher.update(&i.to_le_bytes());
-            }
+            kjk_game::mesh_hash::column(&mut hasher, &mesh.positions, true);
+            kjk_game::mesh_hash::column(&mut hasher, &mesh.normals, true);
+            kjk_game::mesh_hash::column(&mut hasher, &mesh.uv1, true);
+            kjk_game::mesh_hash::column(&mut hasher, &mesh.uv2, true);
+            kjk_game::mesh_hash::indices(&mut hasher, &mesh.indices);
         }
     }
 

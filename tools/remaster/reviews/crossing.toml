@@ -1,0 +1,50 @@
+title = "Endar Spire · The crossing"
+
+[[section]]
+module = "end_m01aa"
+title = "First contact"
+note = "Follow the light belt around the damaged bend. Check the hatch from both sides."
+[section.shots]
+entry = [43.83, 68.48, 0.12, 90, 0, 76]
+returning = [43.88, 72.43, 0.14, -90, 0, 74]
+battle = [43.81, 74.36, 0.18, 125, -3, 77]
+approach = [43.35, 78.74, 0.12, 156, 1, 78]
+elbow = [39.32, 81.66, 0.15, -26, 0, 78]
+
+[[section]]
+module = "end_m01aa"
+title = "Four ways"
+note = "Check the sightlines across the four arms, the overhead distributor and the deck plate."
+[section.shots]
+wide = [40.2, 81.7, 0.14, 180, 0, 79]
+cross = [24.55, 81.66, 0.13, 0, 1, 78]
+east = [32, 81.68, 0.13, 0, 1, 78]
+overhead = [29.2, 77.9, 0.14, 90, 17, 83]
+hub = [32.08, 82.24, 0.15, -168, -25, 78]
+
+[[section]]
+module = "end_m01aa"
+title = "Failed hatch"
+note = "Check the original damaged door, the charge and its support before the blast."
+[section.shots]
+south = [29.25, 84.5, 0.13, -90, -2, 78]
+blast = [29.22, 77.89, 0.12, -96, -4, 74]
+door = [29.21, 71.83, 0.15, -90, 0, 76]
+
+[[section]]
+module = "end_m01aa"
+title = "Port and uphill"
+note = "Check the clear view through the ports, the west bend and the grade in both directions."
+[section.shots]
+west = [32.16, 81.67, 0.12, 180, -2, 76]
+curve = [14.61, 90, 0.09, -72, 4, 74]
+ports = [14.52, 94, 0.18, 155, 12, 75]
+port_turn = [13.72, 89.1, 0.22, -157, 11, 80]
+port_bank = [14.9, 93.2, 0.31, 180, 13, 97]
+port_end = [13.6, 98.8, 0.25, 158, 12, 83]
+port_sill = [11.45, 88.3, 0.33, 106, 11, 83]
+port_return = [11.51, 99, 0.44, -105, 10, 82]
+gallery = [14.51, 87.82, 0.15, 90, 1, 76]
+rise = [29.18, 79.2, 0.15, 90, 5, 78]
+ramp = [29.18, 90.16, 0.52, 90, 4, 78]
+down = [29.19, 98.64, 0.86, -90, -4, 74]

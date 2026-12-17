@@ -9,7 +9,8 @@ from pathlib import Path
 def sample(run, on):
     def read(name):
         path = run / f'{name}.json'
-        facts = json.loads(path.read_text())['facts']
+        dump = json.loads(path.read_text())
+        facts = dump['facts']
         detail = facts.get('room_detail', {})
         if facts.get('dialogue', {}).get('dialog') or facts['fade']['alpha'] > 0.01:
             raise ValueError(f'{path}: dialogue or fade')
@@ -17,14 +18,23 @@ def sample(run, on):
             raise ValueError(f'{path}: failed asset or pipeline')
         if bool(detail.get('groups')) != on or (on and not detail.get('near')):
             raise ValueError(f'{path}: unexpected room detail')
-        return facts
+        return dump
 
     # dump resets the frame counters. Keep the timed interval uninterrupted.
-    warm, measure, finish = (read(name) for name in ('warm', 'measure', 'finish'))
-    snapshots = (warm, measure, finish)
+    start, stop, finish = (read(name) for name in ('warm', 'measure', 'finish'))
+    measure = stop['facts']
+    snapshots = (start['facts'], measure, finish['facts'])
     module = measure['scene']['name']
     if any(f['scene']['name'] != module for f in snapshots):
         raise ValueError(f'{run}: scene changed')
+    if any('room_switch' in f and f['room_switch']['enabled'] != on for f in snapshots):
+        raise ValueError(f'{run}: wrong visible room layer')
+    rays = [f.get('ray_structures', {}) for f in snapshots]
+    traced = rays[1].get('traced', False)
+    if any(r.get('traced', False) != traced or (traced and r.get('room_unfit')) for r in rays):
+        raise ValueError(f'{run}: unstable or incomplete room tracing')
+    if traced and any(r.get('dropped') or not r.get('room_builds') for r in rays):
+        raise ValueError(f'{run}: missing ray instances or no room build')
     points = [f['play']['soles_m'] for f in snapshots]
     if not all(len(p) == 3 and all(map(math.isfinite, p)) for p in points):
         raise ValueError(f'{run}: invalid position')
@@ -46,10 +56,37 @@ def sample(run, on):
         'frames': vitals['frames'],
         'displacement_m': round(displacement, 2),
         'process_mib': round(vitals['footprint_mb']),
+        'mean_ms': round(frame['mean'], 3),
         'p95_ms': round(frame['p95'], 2),
         'p99_ms': round(frame['p99'], 2),
+        'max_ms': round(frame['max'], 2),
         'hitches': frame['hitches'],
+        'traced': traced,
+        'live': 'room_switch' in measure,
     }
+    # Vitals retains a bounded history. A fast uncapped walk can outgrow
+    # it. Count the whole interval for throughput and label partial tails.
+    if all('frame' in d and 'elapsed_ms' in d for d in (start, stop)):
+        count = stop['frame'] - start['frame']
+        elapsed = stop['elapsed_ms'] - start['elapsed_ms']
+        if count <= 0 or elapsed <= 0:
+            raise ValueError(f'{run}: invalid measurement interval')
+        result['interval_frames'] = count
+        result['interval_fps'] = round(1000 * count / elapsed, 2)
+        result['partial_history'] = count > vitals['frames']
+    if vitals.get('main_ms'):
+        result['main_ms'] = round(vitals['main_ms']['mean'], 3)
+    if vitals.get('opaque_draws'):
+        result['opaque_draws'] = round(vitals['opaque_draws']['mean'], 1)
+    opaque = ((vitals.get('gpu') or {}).get('ms') or {}).get('main_opaque_pass_3d')
+    if opaque:
+        result['opaque_gpu_ms'] = round(opaque['mean'], 3)
+    if traced:
+        # Unlike vitals, the room build counter survives a dump.
+        result['room_rebuilds'] = rays[1]['room_builds'] - rays[0]['room_builds']
+        if 'room_traced_triangles' in rays[1]:
+            result['room_traced_triangles'] = rays[1]['room_traced_triangles']
+            result['room_resident_triangles'] = rays[1]['room_triangles']
     return device, result
 
 
@@ -70,6 +107,8 @@ def main():
         p.error(str(error))
     if len(devices) != 1:
         p.error('different scenes, resolutions, devices or drivers')
+    if len({row['traced'] for row in rows}) != 1:
+        p.error('different ray tracing modes')
     print(json.dumps(dict(scene_and_device=devices.pop(), runs=rows), indent=2))
 
 

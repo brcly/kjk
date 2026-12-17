@@ -28,6 +28,15 @@ def clusters(centers, indices, limit, span):
         yield from clusters(centers, group, limit, span)
 
 
+def detail_indices(indices):
+    """Restore vertex locality after the spatial split, keeping each face intact."""
+    # optimize.simplify numbers vertices by first use in cache-friendly order.
+    # np.unique preserves that numbering, but clusters orders faces by position.
+    # Group faces by the last vertex they require, keeping ties deterministic.
+    faces = indices.reshape(-1, 3)
+    return faces[np.argsort(faces.max(axis=1), kind='stable')].ravel()
+
+
 def stream(part, folder, reducer, error, limit, span):
     # Only opaque static surfaces with a complete secondary light UV set.
     if not part.get('lightmap') or any(part.get('glow', [])) or len(part['indices']) < 12000:
@@ -54,7 +63,7 @@ def stream(part, folder, reducer, error, limit, span):
             pieces.append(None)
             continue
         data = (struct.pack('<4sII', b'KJD1', len(near), len(local))
-                + near.tobytes() + local.tobytes())
+                + near.tobytes() + detail_indices(local).tobytes())
         key = blake3(data).hexdigest()
         coarse['detail'] = dict(key=key, low=near[:, :3].min(0).tolist(),
                                 high=near[:, :3].max(0).tolist(), triangles=len(local)//3)

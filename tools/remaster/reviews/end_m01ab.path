@@ -1,0 +1,32 @@
+# KJK · Endar Spire · end_m01ab · environment inspection
+# Seconds, X Y Z (metres), yaw, pitch, vertical FOV in degrees, optional cut
+
+# 09a · Starboard passage · The floor markers follow the bend under the emergency light
+0.0000 49.46 120.12 1.5 0 -5 69
+2.0000 52.44 120.16 1.47 -4 -4 69
+4.0000 55.62 119.97 1.53 -17 -3 69
+5.9990 58.48 119.3 1.53 -36 -2 69
+
+# 09a · Evacuation junction · Guides end at the shoulders to keep the crossing open
+6.0000 62.29 102.83 1.54 -84 -7 73 cut
+8.0000 62.23 99.97 1.45 -69 -8 73
+10.0000 62.43 97.34 1.36 -45 -8 73
+11.9990 63.57 96.04 1.44 -18 -5 73
+
+# 10a · Stores · Weighing cells, wall instruments and access to the supply locker
+12.0000 77.14 79.41 1.56 -90 -2 72 cut
+14.0000 78.14 78.25 1.52 -98 -6 72
+16.0000 79.11 76.42 1.53 -116 -10 72
+17.9990 79.63 74.9 1.55 -139 -11 72
+
+# 11a · Crew seating · Two banks of five seats with room to stand in either aisle
+18.0000 79.55 64.06 1.52 -80 1 75 cut
+20.0000 79.01 62.36 1.49 -73 -3 75
+22.0000 78.45 60.5 1.45 -56 -8 75
+23.9990 78.08 58.39 1.33 -30 -11 75
+
+# 12a · Escape pods · The sloping approaches and control stations lead to the active iris
+24.0000 82.29 47.58 1.53 -86 -1 71 cut
+26.3333 82.46 45.24 1.56 -70 -3 71
+28.6667 82.15 42.88 1.56 -36 -4 71
+31.0000 81.78 41.36 1.47 0 -5 71

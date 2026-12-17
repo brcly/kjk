@@ -83,10 +83,10 @@ class Kit:
 
     def collect(self):
         for name, chunks in self.groups.items():
-            vertices, normals, uv, faces = zip(*chunks)
+            vertices, normals, uv, faces = zip(*chunks, strict=True)
             starts = np.cumsum([0] + [len(v) for v in vertices[:-1]])
             yield (name, np.concatenate(vertices), np.concatenate(normals),
-                   np.concatenate(uv), np.concatenate([f+i for f, i in zip(faces, starts)]))
+                   np.concatenate(uv), np.concatenate([f+i for f, i in zip(faces, starts, strict=True)]))
 
 
 def style(path):
@@ -200,7 +200,7 @@ def visibility(parts, baker, palette, probe_box, power, floor_map=False, size=25
     pos = np.concatenate([p for _, p, *_ in parts])
     norm = np.concatenate([n for _, _, n, *_ in parts])
     starts = np.cumsum([0] + [len(p) for _, p, *_ in parts[:-1]])
-    tri = np.concatenate([part[-1] + i for part, i in zip(parts, starts)])
+    tri = np.concatenate([part[-1] + i for part, i in zip(parts, starts, strict=True)])
     print(f"{len(pos):,} samples, {len(tri):,} bake triangles, {len(set(p[0] for p in parts))} materials")
     lamps = emitters(parts, power, floor_map)
     # Reflectance is linear. The diffuse return falls off with the metal
@@ -297,7 +297,7 @@ def atmosphere(folder, air, world_box, local_density=False):
         settings+'air_extinction %g\nair_intensity %g\n' % strength, encoding='ascii')
 
 
-def reflections(folder, palette, probe, world_box, sides, polish):
+def reflections(folder, palette, probe, world_box, sides, polish, tuning=None):
     """Uncompressed RGB TPC with six faces, each followed by its mip chain."""
     for name, cube in zip(('rs_gloss', 'rs_satin'), probe, strict=True):
         size = cube.shape[1]
@@ -324,7 +324,8 @@ def reflections(folder, palette, probe, world_box, sides, polish):
         # pixel of the emissive artwork. Only the viewport is transparent.
         covers = {'rs_pane': (.037,.006), 'rs_radar': (.023,.011),
                   'rs_scope': (.023,.011), 'rs_vitals': (.019,.013),
-                  'rs_meter': (.024,.012), 'rs_plot': (.039,.014)}
+                  'rs_meter': (.024,.012), 'rs_plot': (.039,.014),
+                  'rs_orbit': (.032,.012)}
         for name, (f0, blur) in covers.items():
             if name not in palette:
                 continue
@@ -339,6 +340,13 @@ def reflections(folder, palette, probe, world_box, sides, polish):
         if not glow and (metal >= .10 or name == 'rs_hide'):
             alloy = polish and name == 'rs_alloy'
             cube = 'rs_gloss' if rough < .39 or alloy else 'rs_satin'
+            if tuning and name in tuning:
+                gain, blur = tuning[name]
+                cube = 'rs_gloss' if blur < .06 else 'rs_satin'
+                (folder / (name+'.txi')).write_text(f'envmaptexture {cube}\n', encoding='ascii')
+                (folder / (name+'_rm.txi')).write_text(
+                    settings+f'probe_gain {gain:g}\nprobe_blur {blur:g}\n', encoding='ascii')
+                continue
             (folder / (name+'.txi')).write_text(f'envmaptexture {cube}\n', encoding='ascii')
             gain = 3.0 if name == 'rs_hide' else (3.7 if metal >= .3 else 6.4)
             if polish and name == 'rs_rim':
@@ -347,7 +355,16 @@ def reflections(folder, palette, probe, world_box, sides, polish):
             (folder / (name+'_rm.txi')).write_text(settings+finish, encoding='ascii')
 
 
-def materials(folder, palette, displays, baked_finishes, polish=False):
+# Illuminance exponent, cool hull bounce, warm practical bounce. The
+# default also matches the separate planar deck lightmap in the berth.
+LIGHT_PROFILES = {
+    'cool': (1., [164, 209, 255], [255, 172, 96]),
+    'pearl': (.85, [202, 236, 255], [255, 192, 130]),
+    'low_light': (1.18, [161, 205, 232], [221, 157, 93]),
+}
+
+
+def materials(folder, palette, displays, baked_finishes, polish=False, *, light_profile='cool'):
     """Tileable paint, brushed metal and cloth. Companion maps use KJK conventions."""
     dim = 512
     yy, xx = np.indices((dim, dim))
@@ -363,7 +380,7 @@ def materials(folder, palette, displays, baked_finishes, polish=False):
         if name in displays:
             save(name, displays[name])
             continue
-        if name in ('rs_meter','rs_plot'):
+        if name in ('rs_meter','rs_plot','rs_orbit'):
             from instruments import screen
             save(name, screen(name))
             continue
@@ -388,8 +405,21 @@ def materials(folder, palette, displays, baked_finishes, polish=False):
             edge = edge*edge*(3-2*edge)
             tube = np.exp(-(radius/.265)**2)*(1-.46*np.exp(-end/.22))
             ribs = 1-.092*np.cos(2*np.pi*t*6)**8-.016*np.cos(2*np.pi*s*52)
-            glass = np.array([107, 150, 172]) + tube[..., None]*[148, 102, 83]
+            # Tint the fluted jacket with the family glass, leaving a
+            # nearly white core where the lamp is visible through it.
+            jacket = np.array(rgb) * [.58, .68, .72]
+            glass = jacket + tube[..., None]*([255, 253, 255] - jacket)
             save(name, [30, 43, 48]+(edge*ribs)[..., None]*(glass-[30, 43, 48]))
+            continue
+        if name == 'rs_guide':
+            # The inner diffuser is also visible from inside the threshold.
+            # Keep a cool illuminated edge on the return under the lip.
+            s, t = (xx+.5)/dim, (yy+.5)/dim
+            socket = np.clip(np.minimum(s, 1-s)*42, 0, 1)
+            core = np.exp(-((t-.5)/.38)**2)
+            ribs = 1-.064*np.cos(12*np.pi*t)**8
+            gain = (.72+.28*socket)*(.67+.33*core)*ribs
+            save(name, gain[..., None]*rgb)
             continue
         if name == 'rs_lens':
             s, t = (xx+.5)/dim, (yy+.5)/dim
@@ -409,13 +439,47 @@ def materials(folder, palette, displays, baked_finishes, polish=False):
     # between cool hull bounce and practical warm light.
     value = np.linspace(0, 1, 256)[None, :, None]
     mix = np.linspace(0, 1, 128)[:, None, None]
-    save('rs_ambient', value * ((1-mix)*[164, 209, 255] + mix*[255, 172, 96]))
+    exponent, cool, warm = LIGHT_PROFILES[light_profile]
+    save('rs_ambient', value**exponent * ((1-mix)*cool + mix*warm))
+
+
+def filter_deck_light(positions, normals, faces, light):
+    """Prevent one buried sample under a flush fitting from shading a whole triangle fan."""
+    top = normals[:, 2] > .98
+    edges = faces[top[faces].all(axis=1)]
+    neighbors = defaultdict(set)
+    for a, b, c in edges:
+        neighbors[a].update((b, c))
+        neighbors[b].update((a, c))
+        neighbors[c].update((a, b))
+    # Read the original field throughout. Require a bright majority on the
+    # same plate, so seams, sustained shadow and the hardware stay intact.
+    result = light.copy()
+    for i, adjacent in neighbors.items():
+        if light[i, 0] >= .4:
+            continue
+        ids = np.array(sorted(adjacent))
+        delta = positions[ids] - positions[i]
+        ids = ids[np.sum(delta * delta, axis=1) < .24**2]
+        lit = ids[light[ids, 0] > light[i, 0] * 2]
+        if len(lit) >= 3 and len(lit) * 2 > len(ids):
+            result[i] = np.median(light[lit], axis=0)
+    return result
 
 
 def surface(part):
     name, p, n, uv, faces = part
     return dict(texture=name, positions=p.round(5).tolist(), normals=n.round(5).tolist(),
                 uv=uv.round(5).tolist(), indices=faces.flatten().tolist())
+
+
+def surfaces(manifest):
+    """Static panels and model-bound surfaces share one room's texture namespace."""
+    yield from manifest['surfaces']
+    for item in manifest.get('furniture', []):
+        yield from item.get('surfaces', [])
+        for part in item.get('rig', {}).get('parts', {}).values():
+            yield from part['surfaces']
 
 
 def namespace(folder, manifest, prefix):
@@ -425,7 +489,7 @@ def namespace(folder, manifest, prefix):
             raise ValueError(f'Unknown material slot {name!r}')
         return prefix + name[2:]
 
-    for surface in manifest['surfaces']:
+    for surface in surfaces(manifest):
         for field in ('texture', 'lightmap'):
             if surface.get(field):
                 surface[field] = rename(surface[field])
@@ -439,7 +503,8 @@ def namespace(folder, manifest, prefix):
 
 def export(kit, folder, palette, light, manifest, baker, displays, *, room_position, probe_box, power,
            probe_sides=(), baked_finishes=None, polish=False, pulse=None, floor_map=False,
-           covers=(), probe_size=256, local_density=False, prefix='rs'):
+           covers=(), probe_size=256, local_density=False, prefix='rs', reflection_tuning=None,
+           light_profile='cool', light_falloff=None):
     folder = Path(folder)
     folder.mkdir(exist_ok=True, parents=True)
     parts = list(kit.collect())
@@ -484,15 +549,23 @@ def export(kit, folder, palette, light, manifest, baker, displays, *, room_posit
             blue = (fill*tint + 2.5*sky_bounce)*shelter + 3.65*cool
             amber = (fill*(1-tint) + 2.5*lamp_bounce)*shelter + 4.65*warm
             radiance = blue+amber
-            total = (radiance/(.45+.85*radiance))**(1/2.2)
             balance = blue/np.maximum(radiance, 1e-6)
+            if light_falloff is not None:
+                # Fade the steady light in linear space before tone mapping.
+                # Keep lens emission, the alarm pulse and hue independent.
+                start, axis, level = light_falloff
+                t = np.clip((p[:, :2] - start) @ axis, 0., 1.)
+                radiance *= 1. - (1. - level) * t*t*(3. - 2.*t)
+            total = (radiance/(.45+.85*radiance))**(1/2.2)
             baked = np.column_stack((total, balance))
+            if name in ('rs_walk', 'rs_border'):
+                baked = filter_deck_light(p, n, part[-1], baked)
             entry['uv2'] = baked.clip(.005, .995).round(5).tolist()
         manifest['surfaces'].append(entry)
     manifest['surfaces'].extend(covers)
-    materials(folder, palette, displays, baked_finishes or {}, polish)
+    materials(folder, palette, displays, baked_finishes or {}, polish, light_profile=light_profile)
     world_box = np.asarray(probe_box) + room_position
-    reflections(folder, palette, probe, world_box, probe_sides, polish)
+    reflections(folder, palette, probe, world_box, probe_sides, polish, reflection_tuning)
     atmosphere(folder, air, world_box, local_density=local_density)
     if polish and covers:
         manifest['surfaces'].append(cabin_motes(folder))

@@ -8,6 +8,7 @@ import tomllib
 from pathlib import Path
 
 import clearance
+import fixtures
 import kit
 import numpy as np
 import sections
@@ -64,12 +65,23 @@ def build(args, dest):
     family = config['style']
     style = Path(__file__).with_name('styles') / 'republic.toml' if family == 'republic' else base / family
     palette, power = kit.style(style)
+    profile = config.get('light_profile', 'pearl' if family == 'republic' else 'cool')
+    if profile not in kit.LIGHT_PROFILES:
+        raise ValueError(f'Unknown light profile {profile!r}')
     low, high = bounds = vector([config['low'], config['high']], (2, 3))
     center, lo, hi = probe = vector(config['probe'], (3, 3))
     fill = vector(config['fill'], (2,))
     if not (np.all(low < high) and np.all(lo < center) and np.all(center < hi)
             and 0 <= fill[0] <= 1.84 and 0 <= fill[1] <= 1):
         raise ValueError('Check local bounds, probe and fill')
+    falloff = None
+    if 'light_falloff' in config:
+        x0, y0, x1, y1, level = vector(config['light_falloff'], (5,))
+        start = np.array([x0, y0])
+        span = np.array([x1, y1]) - start
+        if span @ span < 1.e-6 or not 0 < level <= 1:
+            raise ValueError('Check the length and remaining light in light_falloff')
+        falloff = (start, span / (span @ span), level)
     cuts = config['cuts']
     if not cuts or any(type(n) is not int or n <= 0 for n in cuts.values()):
         raise ValueError('Cuts need positive integer triangle counts')
@@ -86,6 +98,7 @@ def build(args, dest):
                        radius=float(part.get('radius',0)), grade=float(part.get('grade',0)))
     if not scene.groups:
         raise ValueError('No geometry')
+    clearance.check_treads(scene, config.get('deck_paths', []))
     origin = vector(config['origin'])
     areas = config.get('clearance', {})
     # A saved interaction can put the player outside the planned aisles.
@@ -112,6 +125,41 @@ def build(args, dest):
     materials = {slot: palette[slot] for slot in scene.groups}
     manifest = dict(version=1, module=key(config['module']), room=key(config['room']),
                     low=low.tolist(), high=high.tolist(), cuts=cuts)
+    # Local diffuse return for the engine's six-direction model probes.
+    for source in config.get('bounce', []):
+        x, y, z, radius, *rgb = vector(source, (7,)).tolist()
+        at = [x, y, z]
+        if (not np.all((low <= at) & (at <= high)) or not .05 <= radius <= 12
+                or not all(0 <= v <= 1 for v in rgb) or len(manifest.get('bounce', [])) >= 64):
+            raise ValueError('Invalid bounce light position, radius, level or count')
+        manifest.setdefault('bounce', []).append(dict(at=at, radius=radius, rgb=rgb))
+    # A module may place the same rig more than once in one room.
+    # Export the surfaces once and retain every instance's rest origin.
+    bindings = {}
+    for item in config.get('fixtures', []):
+        asset = fixtures.FAMILIES[key(item['model'])]
+        anchor = vector(item['anchor']).tolist()
+        template = key(item['template'])
+        binding = (asset.model, template)
+        if binding in bindings:
+            bindings[binding]['anchors'].append(anchor)
+            continue
+        prop = asset.bind(base, palette, template, anchor)
+        bindings[binding] = prop
+        manifest.setdefault('furniture', []).append(prop)
+        for part in prop['rig']['parts'].values():
+            for surface in part['surfaces']:
+                slot = surface['texture']
+                materials[slot] = palette[slot]
+
+    reflections = {}
+    for name, tuning in config.get('reflections', {}).items():
+        slot = 'rs_' + key(name)
+        gain, blur = vector(tuning, (2,))
+        if (slot not in materials or materials[slot][3] or materials[slot][2] < .1
+                or not 0 < gain <= 8 or not .001 <= blur <= .5):
+            raise ValueError(f'Invalid reflection material, gain or blur for {name}')
+        reflections[slot] = (gain, blur)
 
     def ambient(p, n, ao):
         return np.broadcast_to(fill, (len(p), 2))
@@ -133,7 +181,8 @@ def build(args, dest):
         return
     kit.export(scene, dest, materials, ambient, manifest, args.baker.resolve(), {},
                room_position=origin, probe_box=probe, power=power,
-               polish=True, local_density=False, prefix=prefix, pulse=pulse)
+               polish=True, local_density=False, prefix=prefix, pulse=pulse,
+               reflection_tuning=reflections, light_profile=profile, light_falloff=falloff)
 
 def pack(args, dest):
     pixels = {}
@@ -164,7 +213,7 @@ def pack(args, dest):
             raise ValueError(f'Invalid or reused room prefix {prefix!r}')
         prefixes.add(prefix)
         assets = {p.name: p for p in folder.iterdir() if p.suffix in {'.tga', '.txi', '.tpc'}}
-        for surface in section['surfaces']:
+        for surface in kit.surfaces(section):
             if 'detail' in surface:
                 from blake3 import blake3
                 digest = surface['detail']['key']

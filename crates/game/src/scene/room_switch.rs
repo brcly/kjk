@@ -2,7 +2,7 @@
 //! never replaces a scene, restarts a clip or changes the simulation.
 use bevy::prelude::*;
 
-#[derive(Component, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Layer {
     Original,
     Remastered,
@@ -10,11 +10,20 @@ pub enum Layer {
 
 #[derive(Resource)]
 pub struct Preview {
-    pub(super) shown: Layer,
+    pub shown: Layer,
     // Absolute switch times on the console's film clock, in seconds.
     cues: Vec<f64>,
     previous: usize,
 }
+
+impl Preview {
+    pub(crate) fn remastered(&self) -> bool {
+        self.shown == Layer::Remastered
+    }
+}
+
+#[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct Switched;
 
 pub fn install(app: &mut App) {
     if !std::env::var_os("KJK_ROOM_ART_LIVE").is_some_and(|s| s == "1") {
@@ -43,6 +52,7 @@ pub fn install(app: &mut App) {
     .add_systems(
         PostUpdate,
         switch
+            .in_set(Switched)
             .before(super::window_light::update)
             .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
     );

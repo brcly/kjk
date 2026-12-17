@@ -34,7 +34,7 @@ def strip(part, name, mat, a, b, bottom, top, y, depth, edge=.003):
     part.profile(name,mat,shape,y-depth/2,y+depth/2,edge)
 
 
-def wing(scene, side):
+def wing(scene, side, *, damaged=False):
     # The two backing tongues each have a short stroke independent of the wing.
     neg = side < 0
     rail = left if neg else right
@@ -48,6 +48,10 @@ def wing(scene, side):
     # meeting edges in depth so the centre stays light-tight at rest.
     strip(tongue,'Sliding tongue','iron',lambda z: rail(z)+side*.018,
           lambda z: middle(z)-side*.008,-.045,2.85,side*.013,.024)
+    if damaged:
+        for z in (0.339, 0.808, 1.277, 1.746):
+            strip(tongue, "Exposed rib", "alloy", rail, middle, z, z+.063, -.042, .026)
+        strip(tongue, "Guide", "belt", middle, lambda z: middle(z)+side*.065, .148, 2.06, -.049, .031)
     strip(leaf,'Outer web','iron',lambda z: outer(z)-side*.049,outer,-.045,2.85,0,.064)
     for face in (-1,1):
         strip(leaf,'Pressure plate','iron',rail,outer,-.045,2.85,face*.036,.018,.004)
@@ -209,7 +213,7 @@ def build(path):
     if path.exists() or path.suffix != '.blend':
         raise ValueError('Supply a new .blend path to protect existing edits')
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    for mat,color in dict(SWATCHES,white='c7e4eb').items():
+    for mat, color in SWATCHES.items():
         surface = bpy.data.materials.new('rs_'+mat)
         surface.diffuse_color = (*[(v/255)**2.2 for v in bytes.fromhex(color)],1.)
     door = bpy.context.scene

@@ -424,9 +424,13 @@ impl Plugin for LatencyPlugin {
     }
 
     fn finish(&self, app: &mut App) {
+        let headless = app
+            .world()
+            .get_resource::<crate::scene::Headless>()
+            .is_some_and(|mode| mode.0);
         if let Some(extract) = app.get_sub_app_mut(RenderExtractApp) {
             extract.update_schedule = Some(BeforeInput.intern());
-            extract.add_systems(BeforeInput, before_input);
+            extract.add_systems(BeforeInput, move || before_input(headless));
             // The waits must happen on the main thread itself. Bevy's
             // multithreaded executor would run `before_input` as a task of
             // the compute task pool, which has one thread in kjk (`runtime`).
@@ -448,13 +452,15 @@ impl Plugin for LatencyPlugin {
             .clone();
         #[cfg(any(windows, target_os = "linux"))]
         vulkan::start(&device);
-        if measuring() {
-            watch_gpu(device.clone());
-        }
-        let _ = shared().device.set(device);
         render_app
             .world_mut()
             .insert_resource(PrimaryWindowLatencyHooks(Some(Arc::new(Hooks))));
+        if measuring()
+            && let Some(watch) = watch_gpu(device.clone())
+        {
+            app.insert_resource(watch);
+        }
+        let _ = shared().device.set(device);
     }
 }
 
@@ -517,20 +523,44 @@ fn measuring() -> bool {
     *ASKED.get_or_init(|| std::env::var("KJK_LATENCY_LOG").is_ok_and(|value| value == "1"))
 }
 
-/// While the module measures, polls the device every 250 microseconds, so
-/// wgpu notices a finished frame within that time. The thread ends with the
-/// process.
-fn watch_gpu(device: wgpu::Device) {
+/// The optional latency logger must finish polling before the driver
+/// shuts down. A detached thread can still be inside Vulkan at process exit.
+#[derive(Resource)]
+struct GpuWatch {
+    stop: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Drop for GpuWatch {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// Poll frequently while measuring so wgpu notices each completed frame.
+fn watch_gpu(device: wgpu::Device) -> Option<GpuWatch> {
+    let stop = Arc::new(AtomicBool::new(false));
+    let done = stop.clone();
     let spawned = std::thread::Builder::new()
         .name("kjk latency watch".into())
         .spawn(move || {
-            loop {
+            while !done.load(Ordering::Acquire) {
                 let _ = device.poll(wgpu::PollType::Poll);
                 std::thread::sleep(Duration::from_micros(250));
             }
         });
-    if let Err(error) = spawned {
-        warn!(target: "latency", %error, "no thread to watch the graphics card");
+    match spawned {
+        Ok(thread) => Some(GpuWatch {
+            stop,
+            thread: Some(thread),
+        }),
+        Err(error) => {
+            warn!(target: "latency", %error, "no thread to watch the graphics card");
+            None
+        }
     }
 }
 
@@ -653,7 +683,7 @@ fn note_render_frame() {
 }
 
 /// The waits before the next frame reads input (see the module's notes).
-fn before_input() {
+fn before_input(headless: bool) {
     let started = Instant::now();
     let shared = shared();
     let method = shared.method();
@@ -674,6 +704,12 @@ fn before_input() {
         }
     }
     let handed_off = shared.main_frame.load(Ordering::Acquire);
+    // A window's swap chain bounds work in flight. Offscreen runs draw
+    // into an image and can otherwise queue dozens of frames, keeping
+    // all their staging buffers alive. Limit the backlog, not the FPS.
+    if headless && method == Method::None {
+        shared.wait_for_gpu(handed_off.saturating_sub(3));
+    }
     #[cfg(any(windows, target_os = "linux"))]
     let limit = if driver_limits {
         shared.limit.load(Ordering::Acquire)

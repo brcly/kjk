@@ -238,8 +238,10 @@ def lockers(parent, side, lo, hi, count):
                 bay.stud((top+bottom)/2,k,.069,.017)
         s = CABINET_TOP if side < 0 else 6.776
         p('Plinth','hull',s,7.766,a,b,.016,-.056,.014,.05)
-        p('Lower frame','alloy',s+.091,7.58,a+.084,b-.084,.038,.006,.011,.063)
-        p('Lower door','kick',s+.117,7.554,a+.109,b-.109,.054,.029,.009,.051)
+        flat = side < 0 and abs(y-PORT_BAYS[1]) < CABINET_HALF
+        sill = 7.58 if flat else 7.397
+        p('Lower frame','alloy',s+.091,sill,a+.084,b-.084,.038,.006,.011,.063)
+        p('Lower door','kick',s+.117,sill-.026,a+.109,b-.109,.054,.029,.009,.051)
         p('Inset grip','seal',s+.202,s+.335,y-.136,y+.136,.068,.042,.006,.027)
         p('Handle','rim',s+.223,s+.27,y-.102,y+.102,.094,.061,.01)
         if side < 0:
@@ -280,9 +282,7 @@ def build(path):
     scene = bpy.context.scene
     scene.name = 'Crew quarters'
     scene.unit_settings.system = 'METRIC'
-    swatches = dict(SWATCHES, frame='454955', white='daf6fe', cove='a2e7ff',
-                    kick='b0aea2', belt='842c29')
-    for mat, color in swatches.items():
+    for mat, color in SWATCHES.items():
         surface = bpy.data.materials.new('rs_'+mat)
         surface.diffuse_color = (*[(c/255)**2.2 for c in bytes.fromhex(color)],1.)
     group = bpy.data.collections.new('Lining')

@@ -248,6 +248,7 @@ type Trails = BTreeMap<(u32, u64), Trail>;
 /// Tears down combat effects, despawns their persistent shader meshes, and
 /// resets death-cry tracking when returning to the main menu.
 pub(crate) fn uninstall(world: &mut World) {
+    world.remove_resource::<DrawnLevel>();
     world.remove_resource::<Pending>();
     if let Some(drawn) = world.remove_resource::<Drawn>() {
         drawn.shaders.despawn(world);
@@ -289,6 +290,12 @@ impl Plugin for CombatFxPlugin {
             .init_resource::<Cuts>()
             .init_resource::<BoltHits>()
             .init_resource::<Cried>()
+            .add_systems(
+                Update,
+                index_rooms
+                    .after(kjk_game::scene::SceneSpawn)
+                    .run_if(kjk_game::scene::primary_scene_changed),
+            )
             .add_systems(PreUpdate, spawn.run_if(resource_exists::<Pending>))
             .add_systems(
                 PostUpdate,
@@ -299,6 +306,14 @@ impl Plugin for CombatFxPlugin {
                     .before(bevy::asset::AssetEventSystems),
             )
             .add_systems(PostUpdate, cries.in_set(FightDrawn));
+    }
+}
+
+/// The index points into this scene's meshes. Rebuild it before `draw`
+/// can receive the first contact for a new area.
+fn index_rooms(scene: PrimaryScene, mut commands: Commands) {
+    if let Some(scene) = scene.get() {
+        commands.insert_resource(DrawnLevel::new(scene));
     }
 }
 
@@ -536,9 +551,9 @@ fn draw(
         Option<ResMut<HookVisuals>>,
         ResMut<BlasterShots>,
     ),
-    (rooms, mut level, doors, origin): (
-        Option<Res<kjk_game::shadows::RoomSurfaces>>,
-        Local<Option<Loaded<DrawnLevel>>>,
+    (scene, level, doors, origin): (
+        PrimaryScene,
+        Option<Res<DrawnLevel>>,
         Res<kjk_game::sim_host::PresentedDoors>,
         Option<Res<kjk_game::scene::RenderOrigin>>,
     ),
@@ -640,33 +655,22 @@ fn draw(
     // A KOTOR level's marks lie on its walls as drawn, moved there from the
     // blade's contact with the collision (none where no drawn wall is near:
     // an open doorway the collision closes); a level without drawn rooms
-    // (JA's stages) lays them on the collision's faces. Another thread sorts
-    // the walls, which takes several milliseconds.
-    if let Some(rooms) = rooms.filter(|rooms| rooms.is_changed()) {
-        let rooms = rooms.0.clone();
-        let sorted = AsyncComputeTaskPool::get().spawn(async move {
-            let to_game = kjk_game::scene::game_to_bevy().inverse();
-            let triangles = rooms.iter().flatten();
-            DrawnLevel::new(triangles.map(|surface| surface.corners.map(|p| to_game * p / UNIT)))
-        });
-        *level = Some(Loaded::Loading(sorted));
-    }
-    if !cuts.0.is_empty() {
-        let _span = bevy::log::info_span!("saber_marks.lay").entered();
-        let level = (level.as_mut())
-            .map(Loaded::wait)
-            .filter(|level| !level.is_empty());
-        for cut in cuts.0.drain(..) {
-            match level {
-                Some(level) => {
-                    if let Some(moved) = level.onto(&cut) {
-                        drawn
-                            .saber_marks
-                            .lay(&moved, &|least, most| level.faces(least, most));
-                    }
+    // (JA's stages) lays them on the collision's faces.
+    let level = level
+        .as_deref()
+        .filter(|level| !level.is_empty())
+        .zip(scene.get());
+    let _span = (!cuts.0.is_empty()).then(|| bevy::log::info_span!("saber_marks.lay").entered());
+    for cut in cuts.0.drain(..) {
+        match level {
+            Some((level, scene)) => {
+                if let Some(moved) = level.onto(scene, &cut) {
+                    drawn
+                        .saber_marks
+                        .lay(&moved, &|least, most| level.faces(scene, least, most));
                 }
-                None => drawn.saber_marks.lay(&cut, &faces),
             }
+            None => drawn.saber_marks.lay(&cut, &faces),
         }
     }
     // Own time: where the own character is drawn, ahead of the view's.

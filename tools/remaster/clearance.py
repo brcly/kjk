@@ -3,6 +3,45 @@
 import numpy as np
 
 
+def check_treads(scene, paths):
+    """Slice the finished walk plates along both foot tracks of each level approach."""
+    if not paths:
+        return
+    for path in paths:
+        x, y, end_x, end_y, height = path
+        direction = np.array([end_x - x, end_y - y])
+        length = np.linalg.norm(direction)
+        if not np.isfinite(path).all() or length <= 0.035:
+            raise ValueError(f'Invalid deck path {path}')
+        along = direction / length
+        across = np.array([-along[1], along[0]])
+        intervals = {-0.61: [], 0.61: []}
+        for points, _, _, indices in scene.groups.get('rs_walk', ()):
+            # Ignore undersides, bevels and vertical returns.
+            flat = np.abs(points[:, 2] - height) < 0.002
+            faces = indices[flat[indices].all(axis=1)]
+            if not len(faces):
+                continue
+            xy = points[:, :2] - [x, y]
+            u, v = (xy @ along)[faces], (xy @ across)[faces]
+            for offset, spans in intervals.items():
+                # A triangle crossing the track has two edge intersections.
+                a, b = v - offset, np.roll(v, -1, axis=1) - offset
+                cut = (a > 0) != (b > 0)
+                t = a[cut] / (a[cut] - b[cut])
+                hits = u[cut] * (1 - t) + np.roll(u, -1, axis=1)[cut] * t
+                spans.extend(np.sort(hits.reshape(-1, 2), axis=1).tolist())
+        for offset, spans in intervals.items():
+            covered = 0.0
+            for start, stop in sorted(spans) + [[length, length]]:
+                if covered >= length:
+                    break
+                if start > covered + 0.035:
+                    gap = np.array([x, y]) + offset * across + covered * along
+                    raise ValueError(f'Walk plate missing at {gap.round(3).tolist()} on {path}')
+                covered = max(covered, stop)
+
+
 def intersects(triangles, low, high):
     """Triangle/box separating-axis test, including triangles spanning the box."""
     center = (high + low) / 2
