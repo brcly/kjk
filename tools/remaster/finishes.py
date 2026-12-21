@@ -1,16 +1,34 @@
 """Original cabin finishes. All masks are generated in surface coordinates.
 
-The deck and access doors use a full UV square per part. Stock sheet materials
-repeat in metres. A chip exposes the substrate in every map at the same spot.
+The cabin deck follows the original room UVs. Stock sheet materials repeat in
+metres. A chip exposes the substrate in every map at the same spot.
 """
 import zlib
 
 import numpy as np
 from PIL import Image, ImageDraw
 
+from cabin_layout import crown_covers
+from runs import LINER_FIELDS, LINER_PANEL
+
 
 def saturate(x):
     return np.clip(x, 0, 1)
+
+
+def rolled_edge(distance):
+    """Smooth return from the stock surface to the flat bottom of a pressing."""
+    u = saturate(distance)
+    return u*u*(3-2*u)
+
+
+# KJK reads 128 as flush. Reserve the raised range for the edge of a die.
+RELIEF_MM = 10
+RELIEF_TXI = (f'parallax_depth {RELIEF_MM / 1000}\n'
+              'parallax_fade_near 2.5\nparallax_fade_far 6.5\n'
+              'parallax_shadow 0.55\nheight_occlusion 0.65\n'
+              'height_occlusion_specular 0.55\nheight_lamp_shadows 0\n')
+
 
 
 def band(distance, width, feather=.0018):
@@ -24,7 +42,7 @@ def field(rng, dim, count):
     return np.asarray(img)[dim:2*dim, dim:2*dim]
 
 
-def scratches(rng, dim, count):
+def scratches(rng, dim, count, *, length_scale=1.0):
     # Sparse clusters of hairline tool marks and shorter parallel rubs.
     image = Image.new('L', (dim, dim))
     draw = ImageDraw.Draw(image)
@@ -33,7 +51,7 @@ def scratches(rng, dim, count):
         a = rng.uniform(0, np.pi)
         dx, dy = np.cos(a), np.sin(a)
         for _ in range(rng.integers(1, 6)):
-            length = dim*rng.uniform(.005, .072)
+            length = dim*rng.uniform(.005, .072)*length_scale
             x, y = x+dy*rng.normal()*3, y-dx*rng.normal()*3
             draw.line((x, y, x+dx*length, y+dy*length), int(rng.uniform(40, 220)))
     return np.asarray(image, dtype=np.float32)/255
@@ -65,12 +83,78 @@ def upholstery(rng, s, t, fine, flake):
     return grain*saturate(.76+.24*flake+.13*fine)
 
 
+def deck_pressing(rng, s, t, fine, flake, coarse, rough, *, passage=False, catches=True):
+    """Shallow K1 stampings. Four repeats share one continuous field of wear."""
+    dim = len(s)
+    x, y = abs((2*s)%1-.5), abs((2*t)%1-.5)
+    # One quadrant of the original circular pressing and its adjacent ribs.
+    # Measure distance to the die line so its width survives the curved turns.
+    def line(points):
+        dist = np.full_like(x, np.inf)
+        for (a,b),(c,d) in zip(points, points[1:]):
+            u,v = c-a,d-b
+            f = saturate(((x-a)*u+(y-b)*v)/(u*u+v*v))
+            np.minimum(dist, (x-a-u*f)**2+(y-b-v*f)**2, out=dist)
+        return np.sqrt(dist)
+
+    radius = np.hypot(x,y)
+    edge = np.where(x >= .124, abs(radius-.247), np.inf)
+    neck = line([(.124,.2135),(.124,.471),(0,.471)])
+    slot = line([(.124,.416),(.231,.365),(.47,.365),(.47,.429),(.124,.429)])
+    # The outer edge of the tapered recess follows the circular turn.
+    arc = np.where((y >= .124) & (y <= .307), abs(radius-.444), np.inf)
+    wedge = line([(.426,.124),(.47,.124),(.47,.307),(.321,.307)])
+    seam = np.minimum.reduce((neck,edge,slot,arc,wedge))
+    # The lines nearly disappear in the grazing view. Rub the recess and
+    # its lip down together so the specular pass cannot redraw a hard edge.
+    patina = field(rng,dim,365)
+    depth = saturate(.91+.13*flake+.18*patina+.07*fine)
+    die = np.exp(-(seam/.0051)**2)
+    rim = np.exp(-((seam-.008)/.0036)**2)
+    groove = die*depth
+    shoulder = rim*depth
+    relief = ((x < .47) & (y > .124) & (y < .307) & (radius > .444))
+    # Pairs of small black slots at the sides and at the ends of each die.
+    dx = np.maximum(abs(x-.333)-.022,0)
+    dy = np.minimum(abs(y-.024),abs(y-.476))
+    catch = saturate((.006-np.hypot(dx,dy))/.0025) if catches else 0.
+    mill = brushed(rng, dim, 36, 740)
+    rubbed = field(rng,dim,31)
+    marks = scratches(rng, dim, 680, length_scale=.55 if passage else 1.)
+    pits = saturate((-patina-.68*fine-1.56)*1.6)*saturate(.69-.36*flake)
+    bare = saturate(.29*marks+.10*shoulder+.25*pits)
+    tone = (3.3*fine + 1.6*mill + 1.3*flake + coarse + .7*rubbed
+            - 35*pits - 14*marks - 16*groove + 5*shoulder - 2*relief - 78*catch)
+    height = (.017*fine + .011*mill - .15*pits - .17*marks
+              - .46*groove + .08*shoulder - .065*relief - 1.3*catch)
+    gloss = rough+.015*rubbed+.01*coarse+.019*flake+.07*groove+.32*catch+.18*pits
+    cavity = 1-.15*groove-.21*pits-.62*catch
+    coat = saturate(.07+.015*rubbed-.07*groove-.3*catch)
+    if passage:
+        # Raised lips catch the light on the brighter passage enamel.
+        tone += 8*shoulder + 2*rubbed
+        height += .07*shoulder - .12*groove
+        gloss += .038*rubbed
+    # A shallow tool on the walking surface. Use the clean die for displacement
+    # so the pits, primer and scratches cannot swim at a grazing angle.
+    land = rolled_edge(np.minimum.reduce((.47-x, y-.124, .307-y, radius-.444))/.016)
+    taper = y-.416+.051*(x-.124)/.107
+    throat = rolled_edge(np.minimum.reduce((.47-x, .429-y, y-.365, taper))/.012)
+    pressing = 1.6*land + 1.1*throat
+    height -= .37*pressing
+    tone += 2*rim - 2*die - pressing
+    cavity -= .025*die
+    relief_mm = .24*rim - 1.1*die - pressing - 3.5*catch
+    return tone, height, gloss, cavity, coat, bare, relief_mm
+
+
 def deck_surface(name, rng, s, t, fine, flake, coarse, rough):
     """Match the bevel, lift sockets and diagonal locks on the Blender plates."""
     dim = len(s)
     x, y = (s-.5)*1.231, (t-.5)*1.470
-    a, b = .5701-abs(x), .6828-abs(y)
-    edge = np.minimum(np.minimum(a, b), (a+b-.099)*.7071)
+    # 46 mm total inset on each axis, matching the folded tray lip.
+    a, b = .5971-abs(x), .7173-abs(y)
+    edge = np.minimum(np.minimum(a, b), (a+b-.046)*.7071)
     ox = field(rng, dim, 19)
     mill = brushed(rng, dim, 16, 510)
     pits = saturate((-fine-2.10)*1.8)*saturate(.41-.36*ox)
@@ -110,8 +194,8 @@ def deck_surface(name, rng, s, t, fine, flake, coarse, rough):
     for side in (-1,1):
         dx, dy = x-side*.354*1.231, abs(y)-.387*1.470
         r = np.hypot(dx,dy)
-        grit = np.exp(-(r/.057)**2)
-        stain += .85*grit
+        grit = np.exp(-(r/.036)**2)
+        stain += .3*grit
         wear += band(r-.044,.006,.012)*saturate(.21+.44*flake+.18*fine)
         gloss -= .099*np.exp(-(r/.083)**2)
     if name == 'rs_step':
@@ -120,8 +204,8 @@ def deck_surface(name, rng, s, t, fine, flake, coarse, rough):
             stain += .75*band(d,.01,.011)*band(y,(.254-j*.02)*1.47,.01)
     bare = saturate(wear*(.78+.34*fine)+.32*hair)
     height += .18*rim - .23*bare
-    tone += 8*rim-20*stain
-    cavity -= .30*stain
+    tone += 5*rim-11*stain
+    cavity -= .14*stain
     coat = saturate(.16 + .07*ox - .09*buff - .14*stain)*(1-bare)
     return tone, height, gloss, cavity, coat, bare
 
@@ -156,25 +240,294 @@ def woven(name, rng, s, t, fine, flake, coarse, rough):
         tone += 14*piping - 31*saturate((.037-d)*580) + 32*stitch
         ridge += .62*piping+.36*stitch-.43*band(d-.037,.0016,.002)
         cavity -= .24*band(d-.037,.002,.004)
-    if name == 'rs_issue':
-        # UVs span the made blanket. Two rows of contrasting topstitch
-        # follow the folded binding around its perimeter.
-        u, v = (s-.5)*1.415, (t-.5)*1.88
-        a, b = .7075-abs(u), .94-abs(v)
+    if name in ('rs_issue', 'rs_turnback'):
+        # One cut piece per UV island. The spare has more cloth in the
+        # turnback. The made berth keeps the scripted shoulder line flat.
+        spare = name == 'rs_turnback'
+        width, length = (1.358, 2.36) if spare else (1.415, 2.758)
+        u, v = (s-.5)*width, (1-t)*length
+        a, b = .5*width-abs(u), np.minimum(v, length-v)
         d = np.minimum(a,b)
         run = np.where(a<b,v,u)
-        piping = band(d-.043,.003,.005)
-        thread = (band(d-.033,.0013,.0017)+band(d-.053,.0013,.0017))
-        thread *= saturate(1.16+np.cos(2*np.pi*run/.010))
-        ridge += .45*thread-.57*piping
-        tone += 46*thread-19*piping-11*saturate((.042-d)*480)
-        cavity -= .22*piping
+        # Keep the narrow foot binding dark against the burgundy frame.
+        hem = band(d-.044,.003,.004)
+        thread = band(d-.033,.0014,.0017)+band(d-.054,.0014,.0017)
+        thread *= saturate(.87+np.cos(2*np.pi*run/.010))
+        fold = v-(.344+.063*u if spare else .896+.004*np.sin(11*u))
+        crease = band(fold,.004,.009)
+        cuff = saturate(.5-fold/.008)
+        seam = band(fold+.017,.0016,.0019)*saturate(.92+np.cos(2*np.pi*u/.009))
+        if not spare:
+            head = v-.523
+            cuff *= saturate(.5+head/.010)
+            crease += band(head,.003,.005)
+            seam += band(head-.015,.0017,.002)*saturate(.92+np.cos(2*np.pi*u/.009))
+        # Worn nap catches light in patches across the long creases.
+        grain = field(rng,dim,23)
+        rub = np.sin(18*u+9*v+.92*coarse+.4*grain)
+        wear = saturate(.49+.32*rub+.13*flake+.12*grain)
+        tone += 4*coarse+3*grain+13*wear+nap
+        gloss -= .18*wear+.03*grain
+        tone += cuff*(81+3*nap)-22*crease+34*seam
+        ridge += .51*thread-.49*hem+.32*seam-.72*crease+.18*grain
+        tone += 46*thread-19*hem-16*saturate((.043-d)*360)
+        cavity -= .22*hem+.28*crease
+        if spare:
+            # Hand repair near the foot. Patch and stitches follow the
+            # drape, even where the corner rolls over the mattress.
+            x, y = u-.437, v-2.064
+            x, y = x+.083*y, y-.083*x
+            dx, dy = abs(x)-.102, abs(y)-.063
+            edge = np.maximum(dx,dy)+.001*flake
+            patch = saturate(.5-edge/.002)
+            needle = np.where(dx>dy,y,x)
+            stitch = band(edge+.009,.002,.002)*saturate(.8+np.cos(2*np.pi*needle/.011))
+            ridge += .81*patch+.54*stitch-.36*band(edge,.002,.003)
+            tone += 21*patch + 43*stitch - 22*band(edge,.003,.003)
+            cavity -= .20*band(edge,.002,.005)
+            gloss += .07*patch
     return tone, ridge, gloss, cavity
 
 
 
-def finish(name, color, rough, metal, save, cabin_finish=False):
-    rng = np.random.default_rng(zlib.crc32(name.encode()))
+def crown_pressings(dim):
+    """Nine dies keyed to the ceiling UVs. Draw the seam and both rolled lips."""
+    groove = np.zeros((dim, dim), np.float32)
+    lip = np.zeros_like(groove)
+    shadow = np.zeros_like(groove)
+    size = dim // 3
+    # Coordinates in hundredths of a panel. The long side is about 2 m.
+    y, x = (np.indices((size, size), dtype=np.float32)+.5)*(100/size)
+
+    def score(weight, *points):
+        distance = np.full_like(x, 100)
+        for (a,b),(c,d) in zip(points, points[1:]):
+            dx, dy = c-a, d-b
+            t = saturate(((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy))
+            distance = np.minimum(distance, (x-a-dx*t)**2+(y-b-dy*t)**2)
+        r = np.sqrt(distance)
+        width = .20 + .34*weight
+        # The enamel rounds over the pressing before falling into the joint.
+        for target, mask in ((groove, band(r,width,.29)),
+                             (lip, band(r-width-.25,.135,.23)),
+                             (shadow, np.exp(-r/1.37))):
+            part = target[row:row+size, col:col+size]
+            np.maximum(part, weight*mask, out=part)
+
+    for tile in range(9):
+        row, col = (i*size for i in divmod(tile,3))
+        # Two unequal edge keys carry through the outer band on each sheet.
+        k = (32, 31, 69)[tile%3]
+        score(1, (k,4),(k,14))
+        score(.44, (k+2,4),(k+2,23),(k+5,23))
+        score(.53, (k,92),(k,96))
+        if tile >= 6:
+            # Leave an uninterrupted flange around the instrument cutout.
+            for sign in (-1,1):
+                x0 = 50 + sign*28
+                score(.72,(x0,26),(x0,65),(x0+sign*4,69),(x0+sign*13,69))
+                score(.43,(x0+sign*4,69),(x0+sign*4,85))
+                score(.48,(x0,39),(x0+sign*16,39))
+            continue
+
+        score(.47,(5,25),(31,25),(31,19))
+        score(.48,(6,36),(24,36),(30,46))
+        score(.38,(19,36),(19,61))
+        # The stepped joint is modelled. Keep the paint darkening light
+        # enough for the rolled edge to pick up the cabin lamps.
+        for left, top, right, base in crown_covers(tile):
+            score(.48, (left,top),(right-2,top),(right,top+2),(right,base),(left,base))
+            score(.28, (left,base),(left,top))
+        if tile in (0, 5):
+            for _, top, _, _ in crown_covers(tile):
+                score(.46,(44,top+2),(74,top+2),(74,top+14))
+                score(.38,(60,top+2),(60,top+17))
+            score(.84,(51,71),(77,71),(77,95))
+            score(.37,(56,71),(68,83),(77,83))
+            score(.52,(84,18),(84,31),(95,31))
+        elif tile in (1, 3):
+            score(.49,(55,73),(85,73),(85,48))
+            score(.52,(65,94),(65,84),(88,84))
+            score(.43,(38,36),(62,36),(62,57),(48,57))
+        else:
+            score(.8,(51,17),(75,17),(75,9))
+            score(.72,(51,64),(83,64))
+            score(.48,(74,42),(74,59))
+            score(.43,(86,14),(86,29),(94,29))
+    return groove, lip, shadow
+
+
+
+def liner_finish(rng, s, t, fine, flake, coarse, rough):
+    """Two tools on one sheet. Coordinates follow formed_skin around the roll."""
+    dim = len(t)
+    x = abs(((2*s) % 1 - .5)/.96)
+    # Blender UVs run up from the toe. The saved texture starts at the waist.
+    y = (.99-t)/.98
+    # Follow the actual die on both curves. Only the inside of the rolled
+    # edge collects residue. The highlight stays on the outer shoulder.
+    distance = np.maximum.reduce([np.minimum(y-a, b-y) for a, b in LINER_FIELDS])
+    fillet = saturate(1.-distance/.032)
+    width = .438 - .083*(1.-np.sqrt(1.-fillet**2))
+    rim = np.minimum(width-x*(LINER_PANEL-.012), distance*2.6)
+    trough = np.exp(-((rim-.019)/.014)**2)
+    shoulder = np.exp(-((rim+.003)/.009)**2)
+    stain = saturate(.62+.16*coarse+.13*flake+.12*fine)
+    # Two jogs in the end seam for the locating tabs. Keep the small
+    # fasteners outside the pressed fields and away from the torn keeper.
+    end = np.minimum(y, 1-y)
+    tab = abs(x-.277) - .084
+    seam = np.minimum(abs(end-np.where(tab < 0, .032, .009)),
+                      np.maximum(abs(tab)*.42, abs(end-.0205)-.0115))
+    cut = .72*band(seam, .0017, .002)
+    lip = band(seam-.0034, .0014)
+    studs = np.zeros_like(x)
+    for u, v in ((.409, .054), (.244, .429), (.409, .944)):
+        radius = np.hypot((x-u)*.43, abs(y-v)-.007)
+        studs = np.maximum(studs, band(radius, .004, .002))
+    # One pattern carries three punched fingers. Its neighbour has the
+    # wider transverse step instead. Interrupt the strokes at the returns.
+    slit = np.maximum(.42*(x-.058), np.minimum.reduce([abs(y-v) for v in (.531,.556,.581)])-.006)
+    notch = np.maximum(.42*(x-.376), abs(y-.60)-.055)
+    # The torn sheets keep the same UVs as the wall. Keep the grouped
+    # slots below the tear and leave space for the keeper above them.
+    slots = np.maximum(.43*(x-.066), abs(abs(y-.224)-.025)-.005)
+    slots = np.minimum(slots, np.maximum(.43*(x-.066), abs(y-.224)-.005))
+    keeper = np.maximum(.43*(x-.053), abs(y-.327)-.008)
+    detail = np.where(s > .5, slit, notch)
+    detail = np.where(y < .404, np.where(s > .5, slots, keeper), detail)
+    cut += band(detail, .0018)*.56
+    lip += band(detail+.004, .0016)*.73
+    # The areas nearest the light rail sit in its shadow. The exposed
+    # heel catches a little rubbed primer along the removable edge.
+    shadow = np.exp(-np.maximum(0, 1-y)*7.5)
+    grime = np.exp(-abs(seam)*45)*saturate(.5+.24*flake+.16*coarse)
+    rub = brushed(rng, dim, 23, 159)
+    chips = saturate((.35*flake+.22*fine+.135*rub+.37*grime-1.06)*2)
+    tone = (3*fine + 3*flake + 3.8*coarse + 2.4*rub - 33*shadow - 21*grime
+            - 79*cut + 34*lip - 99*studs - 61*chips)
+    tone += 11*shoulder - 43*trough*stain - 6*saturate(rim*50)
+    height = .021*fine + .018*rub - .72*cut + .18*lip - .82*studs - .23*chips
+    height += .21*shoulder - .36*trough
+    gloss = rough + .038*coarse + .029*rub + .10*grime + .12*cut - .072*lip
+    gloss += .078*trough - .055*shoulder
+    cavity = 1 - .23*cut - .19*studs - .12*shadow - .12*trough
+    bare = .46*studs + .23*chips
+    coat = saturate(.54 + .11*coarse - .28*grime - bare)
+    # The large curves are already in the mesh. Form the return just inside
+    # their rolled edge and sink the small finger tabs into the same sheet.
+    # Round the inside corners of the reveal without moving the outer lip
+    # away from the existing geometry on the straight runs and the bends.
+    side = np.maximum(.438 - x*(LINER_PANEL-.012), 0)
+    end = np.maximum(distance*2.6, 0)
+    corner = np.maximum(.115-side, 0)**2 + np.maximum(.115-end, 0)**2
+    seat = np.minimum(rim, .115-np.sqrt(corner))
+    inset = rolled_edge((seat-.002)/.029)
+    fingers = rolled_edge(-detail/.005)
+    pressing = 5.5*inset + 3.8*fingers
+    # Occlusion falls away from the inside corner. Leave the broad centre
+    # clean, with more shadow in the small, narrow slots than the wide step.
+    inside = inset*np.exp(-np.maximum(seat-.028, 0)/.015)
+    slot = (s > .5) | (y < .404)
+    pocket = fingers*np.where(slot, .76, .18 + .5*np.exp(detail.clip(-1, 0)/.009))
+    tone += 12*shoulder - 24*inside - 58*pocket
+    cavity -= .21*inside + .32*pocket
+    gloss += .06*inside + .13*pocket
+    height -= .47*pressing
+    relief_mm = .85*shoulder + .45*lip - pressing - 2.6*cut - 1.7*studs
+    return tone, height, gloss, cavity, coat, bare, relief_mm
+
+
+def case_wear(s, t, flake, fine, coarse):
+    """Distances on the unfolded case in metres. See fixtures.Footlocker.surface."""
+    u, v = 2*abs(s-.5), 2*abs(t-.5)
+    z = .70-v
+    top = (v <= .30) & (u <= .60)
+    front = (v > .30) & (v <= .70) & (u <= .60)
+    # The lid lip, exposed upper corners and the seam of the removable plate.
+    lip = np.minimum(abs(u-.60), abs(v-.30))
+    inset = np.maximum(u-.15, abs(v-.114)-.095)
+    seat = np.maximum(abs(abs(u-.532)-.021)-.009, abs(v-.195)-.0245)
+    inset = np.minimum(inset, seat)
+    edge = np.where(top, np.minimum(lip, abs(inset)), lip)
+    foot = np.minimum.reduce([abs(u-a) for a in (.109, .293, .484)])
+    rib = np.maximum(foot-.022, abs(z-.096)-.060)
+    lock = np.maximum(u-.115, abs(z-.276)-.051)
+    grip = np.maximum(v-.125, abs(.999-u-.233)-.026)
+    joint = np.where(top, abs(inset), np.where(front, np.minimum(abs(rib), abs(lock)), abs(grip)))
+    edge = np.minimum(edge, joint)
+    edge = np.minimum(edge, np.where(front, abs(z-.345), 1.))
+    # Keep recesses dark and polish the exposed metal just outside them.
+    contact = np.exp(-joint/.0045)
+    rub = np.exp(-edge/.024)
+    shoe = front * np.exp(-((z-.046)/.045)**2)
+    palm = np.where(top, np.hypot(u, v-.28), np.where(front, lock, grip))
+    wiped = np.exp(-(palm/.078)**2)
+    wear = saturate(.41+.31*flake+.22*coarse+.16*fine)
+    chip = saturate(1.5*rub+wear+.25*shoe-1.62)
+    return contact, rub, shoe, wiped, chip
+
+
+def hatch_scars(dim, fine, flake):
+    """Project the openings onto the closed leaves, in hatch UV space."""
+    from PIL import ImageFilter
+
+    from hatch_damage import LOWER, UPPER
+
+    # Draw in physical units so the fine heat rings stay round on the
+    # wide shutter. Use the actual cutters rather than two ellipse stamps.
+    scale = dim / 3
+    mask = Image.new('L', (round(5.7 * scale), dim))
+    ink = ImageDraw.Draw(mask)
+    for hit in (LOWER, UPPER):
+        for path in hit.openings():
+            # The TGA rows run down from the top of the projected hatch.
+            ink.polygon([((x + 2.85) * scale, (2.91 - z) * scale) for x, z in path], fill=255)
+
+    def spread(radius):
+        blur = mask.filter(ImageFilter.GaussianBlur(radius * scale))
+        return np.asarray(blur.resize((dim, dim), Image.Resampling.LANCZOS), dtype=np.float32) / 255
+
+    # A dark narrow split, blistered primer and diffuse soot. Each cluster
+    # has its own spray direction along the torn edge.
+    rim = spread(.009)
+    heat = spread(.027)
+    ash = spread(.106)
+    t, s = (np.indices((dim, dim), dtype=np.float32) + .5) / dim
+    rays = np.zeros_like(ash)
+    rng = np.random.default_rng(381)
+    for hit, size, u, v, slope in ((LOWER, .52, -.16, -.12, .72),
+                                  (UPPER, .43, .05, -.056, -.82)):
+        dx = (s - .5) * 5.7 - hit.x - u
+        dz = 2.91 - t * 3 - hit.z - v
+        angle = (np.arctan2(dz, dx) + np.pi) / (2 * np.pi)
+        radius = np.hypot(dx, dz)
+        fan = np.zeros_like(radius)
+        for n in (67, 183, 473):
+            grain = rng.random(n).astype(np.float32)
+            at = angle * n + radius * 1.7
+            i = at.astype(int)
+            fan += grain[i % n] * (1 - (at - i)) + grain[(i+1) % n] * (at - i)
+        bias = saturate(.54 + (slope * dx - dz * .28) / (radius + .02))
+        rays += saturate(1.09 - radius / size)**2 * saturate(fan - .74) * bias
+    rough = .11 * fine + .19 * flake
+    soot = saturate((ash * 2.45 + rays * .52) * (1 + rough))
+    primer = saturate(heat * (2.6 + rough) - rim * 2.5)
+    chips = saturate(rim * 3.2) * saturate(.49 + .38 * fine + .33 * flake)
+    return soot, primer, chips
+
+
+def finish(name, color, rough, metal, save, cabin_finish=False, *, service_wear=False):
+    # Start with exactly the same enamel grain on serviceable and failed doors.
+    scorched = name == 'rs_burn'
+    output = name
+    bridge_skin = name in ('rs_ivory', 'rs_opal', 'rs_garnet', 'rs_leaf')
+    if scorched or bridge_skin:
+        name = 'rs_wine' if name == 'rs_garnet' else 'rs_hatch'
+    stock = 'rs_liner' if name in ('rs_strike', 'rs_volley') else name
+    if name == 'rs_liftplate':
+        stock = 'rs_walk'
+    rng = np.random.default_rng(zlib.crc32(stock.encode()))
     tread = name in ('rs_tread', 'rs_tread2', 'rs_tread3', 'rs_step', 'rs_aisle', 'rs_crossing')
     deck = name in ('rs_plate', 'rs_access')
     door = name == 'rs_locker'
@@ -182,15 +535,19 @@ def finish(name, color, rough, metal, save, cabin_finish=False):
     belt = name == 'rs_belt'
     floor = deck or name in ('rs_deck', 'rs_walk', 'rs_border')
     dim = 1024 if tread or deck or name in ('rs_hull', 'rs_iron', 'rs_ruby', 'rs_alloy', 'rs_locker',
-                                    'rs_duvet', 'rs_linen', 'rs_claret', 'rs_escut') else 512
+                                    'rs_turnback', 'rs_duvet', 'rs_linen', 'rs_claret', 'rs_escut') else 512
     if cabin_finish and name in ('rs_rim', 'rs_frame', 'rs_iron', 'rs_arch', 'rs_ruby', 'rs_pearl'):
         dim = 1024
     if name in ('rs_kick', 'rs_band', 'rs_canvas', 'rs_web', 'rs_rail', 'rs_pillow'):
         dim = 1024
-    if name in ('rs_walk', 'rs_border', 'rs_spall', 'rs_hatch', 'rs_wine', 'rs_matting'):
+    if name in ('rs_walk', 'rs_border', 'rs_spall', 'rs_hatch', 'rs_wine', 'rs_matting', 'rs_footing'):
         dim = 1024
-    if name in ('rs_issue', 'rs_pad'):
+    pressed_walk = service_wear and stock == 'rs_walk'
+    if name in ('rs_issue', 'rs_pad', 'rs_crown', 'rs_deckpress', 'rs_passdeck') or pressed_walk:
         dim = 1536
+    liner = stock == 'rs_liner'
+    if liner or (service_wear and name == 'rs_case'):
+        dim = 1024
     t, s = (np.indices((dim, dim), dtype=np.float32)+.5)/dim
     fine = rng.standard_normal(s.shape, dtype=np.float32)
     coarse = field(rng, dim, 7)
@@ -206,11 +563,87 @@ def finish(name, color, rough, metal, save, cabin_finish=False):
     coat = np.zeros_like(s)
     bare = np.zeros_like(s)
     edge = np.zeros_like(s)
+    relief_mm = None
 
-    if tread:
+    if liner:
+        tone, height, gloss, cavity, coat, bare, relief_mm = liner_finish(
+            rng, s, t, fine, flake, coarse, rough)
+    elif name in ('rs_pipe', 'rs_mainpipe'):
+        # The wrap follows the bore. U = .5 sits under the coupling.
+        # Faint tool rubs beside the nut cut through the dull surface film.
+        main = name == 'rs_mainpipe'
+        draw = brushed(rng, dim, 14, 114)
+        stain = brushed(rng, dim, 42, 16)
+        film = saturate(.34 + .24*coarse + .23*stain + .16*flake)
+        shoulder = abs(s-.5)
+        grime = band(shoulder, .024, .017) * saturate(.78+.25*stain+.14*flake)
+        rub = band(shoulder-.032, .006, .009) * saturate(.48+.39*draw+.15*flake)
+        tone += 6*draw + 5*stain + 5*coarse - 32*film - 36*grime + 12*rub
+        gloss += .17*film + .08*grime - .12*rub - .047*draw
+        height += .028*draw + .038*film - .024*rub
+        cavity -= .18*grime
+        bare = .21*rub
+        if main:
+            # Patchy dulling on the larger jackets. Broken circumferential
+            # wipe marks remain where a sleeve was slid back for servicing.
+            bloom = brushed(rng, dim, 65, 34)
+            patch = saturate(.45 + .36*coarse + .25*stain)
+            oxide = patch*saturate(.68*bloom+.21*flake-.14)
+            wipe = band(s-.409, .011, .012)*saturate(.5+.46*coarse+.13*flake)
+            grain = brushed(rng, dim, 135, 18)
+            tone += 4*bloom + 2*grain - 25*oxide + 12*wipe - 5
+            height += .023*oxide + .009*grain
+            gloss += .10*oxide - .12*wipe
+            bare += .24*wipe
+    elif name in ('rs_deckpress', 'rs_passdeck') or pressed_walk:
+        tone, height, gloss, cavity, coat, bare, relief_mm = deck_pressing(
+            rng, s, t, fine, flake, coarse, rough, passage=name != 'rs_deckpress',
+            catches=name != 'rs_liftplate')
+        if name == 'rs_passdeck':
+            # The original passage exposes reddish primer and pale flecks.
+            # Leave the isolated blast scars to the existing room decals.
+            drag = scratches(rng, dim, 940, length_scale=.36)
+            primer = saturate(1.16 * drag + .13 * flake + .08 * fine - .25)
+            height -= .25 * primer
+            gloss += .09 * primer
+    elif name == 'rs_inlay':
+        # Pale satin strips are passive. Leave only faint shoe wear in the finish.
+        drag = brushed(rng,dim,22,165)
+        tone += 1.8*drag
+        gloss += .046*drag+.04*flake
+        height += .016*drag
+    elif tread:
         tone, height, gloss, cavity, coat, bare = deck_surface(
             name, rng, s, t, fine, flake, coarse, rough)
-    elif name == 'rs_matting':
+    elif name == 'rs_diffuser':
+        # Stepped mould lines run along the edges of each frosted flute.
+        # The fine lines modulate the glass without adding any emission.
+        step = saturate((np.abs(s-.5)-.22)*48)
+        distance = np.minimum(t,1-t) - (.105+.115*step)
+        groove = band(distance, .028, .048)
+        height -= .15*groove
+        tone += 2*coarse - 26*groove
+        gloss += .034*groove
+        coat.fill(.16)
+    elif name == 'rs_loadmat':
+        # Worn flat by sliding cases. Only fine grain and broken rub
+        # marks survive on the dusty surface of the loading pads.
+        rub = brushed(rng, dim, 41, 206)
+        scuff = scratches(rng, dim, 120, length_scale=.35)
+        tone += 1.2*coarse + 1.9*rub + 7*scuff
+        height += .013*rub - .033*scuff
+        gloss += .027*coarse - .034*rub - .13*scuff
+    elif name == 'rs_finetread':
+        # Low-profile rubber. The fine moulded grain catches light at
+        # grazing angles while the field stays quiet at standing height.
+        x = (s*48 + .5*(np.floor(t*48) % 2)) % 1 - .5
+        y = (t*48) % 1 - .5
+        crown = saturate((.46-np.hypot(x, y))*5)
+        polish = crown*saturate(.51+.22*coarse+.16*flake)
+        height += .048*crown-.012*polish
+        gloss -= .078*polish
+        tone += 2*crown+1.2*polish-1.8
+    elif name in ('rs_matting', 'rs_footing'):
         # Pressed rubber, one metre repeat. Boot traffic smooths the raised
         # pads while dust stays in the channels between them.
         x = (s*24 + .5*(np.floor(t*24) % 2)) % 1 - .5
@@ -223,7 +656,7 @@ def finish(name, color, rough, metal, save, cabin_finish=False):
         gloss += .059*(1-pad)-.185*polish
         cavity -= .19*seam
         tone += 5*pad-11*seam+3*polish
-    elif name in ('rs_linen', 'rs_duvet', 'rs_band', 'rs_canvas', 'rs_web', 'rs_issue', 'rs_pillow'):
+    elif name in ('rs_linen', 'rs_turnback', 'rs_duvet', 'rs_band', 'rs_canvas', 'rs_web', 'rs_issue', 'rs_pillow'):
         tone, height, gloss, cavity = woven(name, rng, s, t, fine, flake, coarse, rough)
     elif name == 'rs_pad':
         # A fitted oxblood vinyl pad over the painted bunk tray. Pressed
@@ -265,7 +698,7 @@ def finish(name, color, rough, metal, save, cabin_finish=False):
     else:
         enamel = name in ('rs_hull', 'rs_pearl', 'rs_bone', 'rs_frame', 'rs_ruby',
                           'rs_oxide', 'rs_locker', 'rs_arch', 'rs_kick', 'rs_belt', 'rs_rail', 'rs_enamel',
-                          'rs_spall', 'rs_hatch', 'rs_wine')
+                          'rs_spall', 'rs_hatch', 'rs_wine', 'rs_canopy', 'rs_crown')
         hair = scratches(rng, dim, 360 if floor else 86)
         grain = brushed(rng, dim, 9, dim//2)*metal
         polish = brushed(rng, dim, 17, 91)
@@ -274,6 +707,17 @@ def finish(name, color, rough, metal, save, cabin_finish=False):
         smear = saturate(.43+.25*coarse+.24*field(rng, dim, 21)+.11*flake)
         height += .042*grain - .43*hair + .013*polish
         tone += 7*grain + 24*hair + 2.1*polish
+        if name == 'rs_stowage':
+            # Oxide gathers in handling scratches and along the base where
+            # the old cases slide on the deck. UVs use metres on each flat.
+            grit = field(rng, dim, 74)
+            drag = field(rng, dim, 24)
+            scuff = saturate(.38*drag + .21*grit + .13*fine + .42*smear)
+            foot = saturate((.16-t)*7)
+            rub = saturate(.4*scuff + .38*hair + .42*foot + .16*grain)
+            tone += 18*drag + 9*grit + 6*flake - 54*scuff - 32*rub
+            gloss += .085*scuff - .19*rub
+            height += .047*grit - .17*scuff - .18*hair
         gloss += .17*hair - .032*polish + .12*(smear-.5)
         if enamel:
             clear = .53 if name in ('rs_arch', 'rs_ruby', 'rs_frame', 'rs_belt') else .25
@@ -332,12 +776,26 @@ def finish(name, color, rough, metal, save, cabin_finish=False):
                         height += .56*strip
                         tone -= 22*strip
             if door:
-                # Fine seam and a worn patch around the recessed handle.
-                touch = np.exp(-((t-.195)/.127)**2-(x/.227)**2)
-                gloss -= .116*touch
-                edge += .47*touch
-                for i in range(3):
-                    groove += band(y-.264+i*.038, .008)*band(x-.348, .033)
+                # The original pressings sit inside a broad, radiused reveal.
+                # Leave the field around the high pull and four ribs quiet.
+                inset_edge = np.hypot(np.maximum(x-.174,0),np.maximum(y-.212,0))
+                groove = .71*band(inset_edge-.133,.004,.005) + .35*groove
+                lip += .74*band(inset_edge-.144,.006,.006)
+                inset = saturate((.135-inset_edge)*145)
+                screws = np.hypot(x-.434,y-.38)
+                groove += .85*band(screws-.009,.003,.004)
+                for k in (-1,0,1):
+                    groove += .84*band(s-.5+k*.034,.009)*band(y-.439,.008)
+                tone += 2.7*mottling + 2.1*flake
+                if service_wear:
+                    inset = rolled_edge((.135-inset_edge)/.029)
+                    pressing = 7.2*inset
+                    inside = inset*np.exp(-np.maximum(.106-inset_edge, 0)/.019)
+                    height -= .66*pressing
+                    tone += 13*lip - 34*inside
+                    cavity -= .27*inside
+                    gloss += .08*inside
+                    relief_mm = .75*lip - 3.3*groove - pressing
             # Preserve the service plate hardware. Repeating dark graphics
             # on every aisle tile compete with the actual gaps between them.
             if cabin_finish and name == 'rs_plate':
@@ -363,12 +821,14 @@ def finish(name, color, rough, metal, save, cabin_finish=False):
             dirt = saturate(.6+coarse*.17+flake*.09)*np.exp(-d*18)
             if kick:
                 dirt += saturate(.5+.24*mottling)*np.exp(-t*6)
-                # Fingers burnish the enamel just below the latch. Dust
-                # gathers beneath the recess and breaks up around the grip.
-                touch = np.exp(-((t-.676)/.079)**2-(x/.17)**2)
-                gloss -= .13*touch*saturate(.79+.19*mottling)
-                dirt += .59*band(t-.699,.011,.015)*band(x,.174,.043)
-                bare += .6*band(t-.701,.006,.006)*band(x,.14,.02)*saturate(.45+flake)
+                # Upper folded tabs and a soft reveal around the catches.
+                d2 = np.hypot(np.maximum(x-.189,0),np.maximum(abs(t-.446)-.207,0))
+                rim += .73*band(d2-.154,.005,.005)
+                bead += .70*band(d2-.163,.004,.006)
+                rim += band(t-.831,.005,.005)*band(x-.244,.108)
+                rim += band(x-.137,.005,.004)*band(t-.868,.038)
+                rim += band(x-.35,.004,.004)*band(t-.868,.038)
+                tone += 3.3*mottling + 2.4*flake
             else:
                 # Pressed channels leave room around the two catches.
                 line = band(y-.229, .012, .009)*saturate((dx-.35)*22)
@@ -379,6 +839,18 @@ def finish(name, color, rough, metal, save, cabin_finish=False):
             tone += 17*bead-33*rim-21*dirt-65*slot
             cavity -= .23*rim+.34*slot
             height += .27*bead-.71*rim-.86*slot-.25*head
+            if service_wear:
+                if kick:
+                    recess = rolled_edge((.154-d2)/.029)
+                    pressing = 6.4*recess
+                    inside = recess*np.exp(-np.maximum(.125-d2, 0)/.021)
+                    tone += 15*bead - 34*inside
+                    cavity -= .28*inside
+                    gloss += .09*inside
+                else:
+                    pressing = 1.6*line
+                height -= .67*pressing
+                relief_mm = .55*bead - 2.3*rim - 1.8*slot - .85*head - pressing
             edge = .81*bead+.63*saturate(1-d*28)
             bare += .73*head
         if name == 'rs_escut':
@@ -393,15 +865,37 @@ def finish(name, color, rough, metal, save, cabin_finish=False):
             height += .48*ridge - 1.24*channel
             cavity -= .45*channel
             gloss += .14*channel - .062*edge
+            pressing = 3.4*rolled_edge((d-.068)/.022)
+            height -= .62*pressing
+            relief_mm = .6*ridge - 2.8*channel - pressing
             marks = band(y-.366, .01)*band(x-.27, .072)*((x*78)%1 < .56)
             tone -= 62*marks
+        if name == 'rs_crown':
+            # Three rows of complementary stampings in one material. Use
+            # the same masks for the paint, surface normals and roughness.
+            groove, lip, shadow = crown_pressings(dim)
+            edge_dist = .5-np.maximum(abs((3*s)%1-.5), abs((3*t)%1-.5))
+            reveal = np.exp(-edge_dist*36)
+            fold = band(edge_dist-.06,.0025,.003)
+            bloom = field(rng, dim, 176)
+            fleck = field(rng, dim, 391)
+            pits = saturate((fleck+.32*bloom+.12*fine-1.59)*1.7)
+            rub = saturate(.76+.21*bloom+.15*flake+.14*fine)
+            wear = pits*(.64+.36*shadow)
+            height += .55*lip - 1.08*groove - .38*fold - .24*wear + .046*fleck
+            relief_mm = .68*lip - 3.6*groove - 1.55*fold - 1.3*shadow
+            height -= .48*shadow
+            cavity -= .07*shadow
+            tone += 8*lip - 9*shadow
+            tone += (25*lip - 64*groove - 17*shadow)*rub - 19*fold
+            tone += 4*coarse + 4.7*bloom + 3.4*fleck - 46*wear - 38*reveal
+            cavity -= .23*groove + .115*shadow + .10*fold + .27*reveal
+            gloss += .14*groove - .085*lip + .052*shadow + .092*wear + .03*bloom
         if name == 'rs_arch':
-            # Narrow red spars roll into a bare edge at the frame joints.
+            # The rolled edge is modelled. Avoid a second dark line down
+            # the middle of the enamel where the cheek meets the lamp.
             d = np.minimum(s, 1-s)
-            edge = saturate((.098-d)*11)
-            seam = band(d-.142, .012)
-            tone -= 25*seam
-            height -= .44*seam
+            edge = saturate((.040-d)*21)
         if cabin_finish:
             # Interrupt the regular brush grain with broad overlapping wipe
             # marks. Most of the variation belongs in the reflected light.
@@ -440,17 +934,19 @@ def finish(name, color, rough, metal, save, cabin_finish=False):
                     gloss -= .10*roll
                     tone += 10*roll
                 if kick or door:
-                    # Accumulation under the inset grip and near the lower
-                    # seal. The wider patch is dulled by the crew's boots.
+                    # Burnish the high pull. The lower inspection covers
+                    # collect scuffing close to the foot of the hull.
                     u = s-.5
-                    center = .695 if kick else .21
+                    center = .72 if kick else .75
                     r = np.hypot(np.maximum(abs(u)-.137,0)*1.14,t-center)
                     contact = np.exp(-((r-.088)/.049)**2)
                     dust = saturate(.42+.16*coarse+.13*flake+.13*peel)
                     scuff = np.exp(-((t-.154)/.113)**2)*dust if kick else 0
-                    tone -= 22*contact*dust+25*scuff
-                    gloss += .15*scuff-.135*contact*(1-dust)
-                    bare += .84*band(r-.088,.009,.015)*saturate(.42+.58*flake+.23*peel)
+                    tone -= 25*scuff
+                    gloss += .15*scuff
+                    if door:
+                        gloss -= .135*contact*(1-dust)
+                        bare += .84*band(r-.088,.009,.015)*saturate(.42+.58*flake+.23*peel)
                     edge *= .65
                 # Let the primer show through at chipped edges before
                 # the full depth of the coating has been abraded.
@@ -458,6 +954,40 @@ def finish(name, color, rough, metal, save, cabin_finish=False):
                 tone -= 34*primer
                 height -= .14*primer
                 gloss += .12*primer
+        if service_wear and name in ('rs_alloy', 'rs_iron', 'rs_rim'):
+            # Interrupted passes of a finishing wheel. Retain a broad satin
+            # response at a distance and put fine tool marks in the normals.
+            lines = brushed(rng, dim, 12, dim//2)
+            pass_mask = saturate(.53+.25*field(rng, dim, 11)+.16*coarse)
+            grain = lines*(.32+.68*pass_mask)
+            height += .042*grain
+            tone += 5.4*grain + 3.2*coarse
+            gloss += .048*grain + .135*(.39-pass_mask)
+            if name == 'rs_rim':
+                gloss += .041  # Keep the narrow roll from flashing white.
+        if service_wear and name in ('rs_arch', 'rs_frame', 'rs_pearl', 'rs_hull', 'rs_locker', 'rs_case'):
+            # Overlapping wiped areas break up the reflection across enamel.
+            # Keep the colour field much quieter than the clear coat.
+            drag = brushed(rng, dim, 8, 43)
+            haze = saturate(.48+.24*coarse+.22*drag+.19*flake)
+            gloss += .16*(haze-.65)
+            tone += 4.4*drag - 3.8*haze
+            height += .023*drag
+            coat = saturate(coat+.21*(1-haze))
+            if name == 'rs_case':
+                contact, rub, shoe, palm, chip = case_wear(s, t, flake, fine, coarse)
+                tone += 16*rub - 46*contact - 21*shoe
+                height -= .24*contact + .23*chip
+                gloss += .17*contact + .075*shoe - .15*palm - .062*rub
+                cavity *= 1-.48*contact
+                bare += chip
+            elif door:
+                # The dies already define the lip and recessed hardware.
+                cavity *= 1-.28*groove
+                tone += 8*lip - 12*groove
+                gloss -= .09*lip
+            elif name == 'rs_arch':
+                bare += edge*saturate(.24+.29*flake+.12*fine)
         bare = saturate(bare+edge*(.48+.46*flake+.21*fine)+.84*hair-.37)
         if floor:
             bare *= .57+.43*edge
@@ -467,6 +997,8 @@ def finish(name, color, rough, metal, save, cabin_finish=False):
     albedo = np.array(color, dtype=np.float32) + tone[..., None]
     substrate = [157, 161, 162] if tread else [201, 199, 188]
     albedo += bare[..., None]*(substrate-albedo)
+    if name == 'rs_passdeck':
+        albedo += primer[..., None] * ([114, 66, 66] - albedo) * .58
     if name in ('rs_hatch', 'rs_wine'):
         # Recessed stampings, dirt in the rolled reveal, a rubbed bright
         # edge at the centre lock. These masks travel with the moving metal.
@@ -479,7 +1011,21 @@ def finish(name, color, rough, metal, save, cabin_finish=False):
         well = saturate((.18-arc)/.17)
         lip = band(arc-.084, .01, .016)
         wear = lip*saturate(.43+.31*flake+.28*fine)
-        edge = .25*shoulder+.12*recess+.13*web+.17*well
+        if bridge_skin:
+            # The dished leaves have physical returns at the lock rail.
+            # Keep the rub at the sliding edges, without a second stamped line.
+            web = 0
+            # The quarters' tighter grain helps the rubbed enamel read at
+            # arm's length. Keep the shutter edges softer than the seal.
+            grain = field(rng, dim, 163)
+            albedo += (1.65*flake + 2.1*grain + 1.8*fine - 1.2*smear)[..., None]
+            gloss += .027*grain + .013*flake
+            height += .022*grain
+            shoulder = rolled_edge((np.hypot(.55*x, z)-.56)/.99)
+            edge = .32*shoulder+.08*recess+.095*well
+            name = output
+        else:
+            edge = .25*shoulder+.12*recess+.13*web+.17*well
         albedo *= 1-edge[..., None]
         albedo += wear[..., None]*([157, 155, 147]-albedo)*.46
         height -= .12*web+.15*wear
@@ -487,6 +1033,17 @@ def finish(name, color, rough, metal, save, cabin_finish=False):
         cavity *= 1-.42*edge
         bare = np.maximum(bare, .59*wear)
         coat *= 1-.55*wear
+        if scorched:
+            name = 'rs_burn'
+            soot, primer, chips = hatch_scars(dim, fine, flake)
+            albedo += soot[..., None] * ([27, 25, 25] - albedo)
+            albedo += primer[..., None] * ([86, 55, 36] - albedo)
+            albedo += chips[..., None] * ([159, 151, 136] - albedo)
+            height += .09 * fine * soot - .38 * primer - .78 * chips
+            gloss += .28 * soot + .13 * primer
+            cavity *= 1 - .32 * soot
+            coat *= (1 - soot) * (1 - primer)
+            bare = np.maximum(chips, bare * (1 - soot))
     if name == 'rs_spall':
         # The UV runs from the clamped heel to the free edge. Stamp the
         # enamel before applying the heat stain and the exposed fracture.
@@ -512,9 +1069,21 @@ def finish(name, color, rough, metal, save, cabin_finish=False):
         gloss += .28*ash
         coat *= (1-heat)*(1-chip)
         bare = np.maximum(chip, bare*(1-ash))
-    save(name, albedo)
     u, v = (np.roll(height, 1, axis=i)-np.roll(height, -1, axis=i) for i in (1, 0))
     norm = np.sqrt(1+u*u+v*v)
-    save(name+'_n', 128+127*np.stack((u/norm, v/norm, 1/norm), -1))
+    normals = 128+127*np.stack((u/norm, v/norm, 1/norm), -1)
     rm = (gloss*(1-bare)+.27*bare, metal+(.87-metal)*bare, cavity, 1-coat)
-    save(name+'_rm', 255*np.stack(rm, -1))
+    response = 255*np.stack(rm, -1)
+    if name in ('rs_strike', 'rs_volley'):
+        from battle_wear import hull_marks
+        hull_marks(name, albedo, normals, response)
+    if relief_mm is not None:
+        # Only the broad shapes need parallax. Keep the fine normal and paint
+        # maps at full resolution and quarter the height map preparation cost.
+        if dim >= 1024:
+            relief_mm = relief_mm.reshape(dim//2, 2, dim//2, 2).mean(axis=(1, 3))
+        code = np.rint(128 + relief_mm*(128/RELIEF_MM)).clip(0, 160)
+        save(name+'_h', np.repeat(code[..., None], 3, axis=-1))
+    save(name, albedo)
+    save(name+'_n', normals)
+    save(name+'_rm', response)

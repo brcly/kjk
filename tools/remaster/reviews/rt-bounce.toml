@@ -1,0 +1,35 @@
+title = "Endar Spire · Indirect light and colour bounce"
+
+[[section]]
+module = "end_m01aa"
+title = "Crew quarters"
+note = "Look for blue light in the shadows and pale paint on the moving hatch."
+[section.shots]
+quarters = [18.52,20.9,0.1,158,1,76]
+watch = [15.36,18.29,0.23,89,1,57]
+floor = [15.36,18.29,-0.78,89,-10,77]
+jamb = [18.77,21.52,0.18,-20,1,77]
+sill = [20.43,21.49,-0.45,67,-23,65]
+front = [15.43,25.3,0.18,90,-3,68]
+
+[[section]]
+module = "end_m01aa"
+title = "Crossing"
+note = "Follow the strip lights around the bend. Check the figures against the hatch from both ends of the ramp."
+[section.shots]
+cross = [32.8,81.71,0.14,180,-20,78]
+bend = [43.81,74.36,0.18,125,-3,77]
+face = [43.85,71.25,0.06,-90,0,81]
+corner = [42.25,68.66,0.08,-60,0,78]
+ramp = [29.18,90.16,0.52,90,-13,78]
+crown = [29.18,101.65,1.14,90,-12,78]
+
+[[section]]
+module = "end_m01aa"
+title = "Bridge"
+note = "Check where the amber light falls off on surrounding metal and where the dark windows begin."
+[section.shots]
+bridge = [34.11,146.7,1.58,89,0,80]
+helm = [34.29,150.23,1.57,90,-5,77]
+reverse = [34.48,160.16,1.55,-88,0,76]
+panel = [33.06,149.84,1.59,179,3,82]

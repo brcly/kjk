@@ -1,0 +1,34 @@
+title = "Endar Spire · Quarters lighting"
+
+[[section]]
+module = "end_m01aa"
+title = "Route through the cabin"
+note = "Check the path from the wake-up to the curved seats, then look back at both berths."
+[section.shots]
+wake = [16.83,17.76,-0.29,104,7,76]
+view = [15.44,17.99,0.13,90,0,68]
+back = [15.43,28.46,0.15,-90,3,66]
+bunks = [15.43,21,0.12,-90,-4,78]
+cross = [12.24,24.1,0.17,-33,2,83]
+
+[[section]]
+module = "end_m01aa"
+title = "Footlocker and exit"
+note = "Follow the cool light on the lockers through the fixed hatchway and into the hall."
+[section.shots]
+lid = [12.06,20.82,-0.23,133,-22,71]
+exit = [17.21,20.71,0.01,0,0,71]
+inside = [20.49,19.38,0.08,-76,1,68]
+door = [15.44,21.81,0.05,-26,9,80]
+hall = [24.28,20.73,0.13,180,-2,71]
+
+[[section]]
+module = "end_m01aa"
+title = "Materials and light sources"
+note = "Check the unlit ceiling recesses, consoles, seat ends and pockets of shadow."
+[section.shots]
+ceiling = [15.41,20.93,0.07,82,44,78]
+front = [15.43,25.3,0.18,90,-3,68]
+work = [18.91,27.77,-0.11,106,-12,70]
+edge = [16.76,24.19,-0.23,54,-18,60]
+deck = [16.53,20.02,-0.91,-65,-9,51]

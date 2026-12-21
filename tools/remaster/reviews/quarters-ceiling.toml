@@ -1,0 +1,44 @@
+title = "Endar Spire · Crew quarters ceiling"
+
+# KJK camera order is x, y, z, yaw, pitch, vertical field of view.
+[[section]]
+module = "end_m01aa"
+title = "Layout"
+note = "Three faces in the approach view. Four across the full ceiling in a 1–2–1 arrangement. Check the diagonal pair, the two patterns and the blank cells over the desks."
+[section.shots]
+along = [15.45,18.45,-0.9,90,54,79]
+plan = [15.45,23.0,-1.10,0,89,108]
+middle = [15.45,22.55,-0.95,0,89,76]
+fore = [15.45,19,-0.95,0,89,76]
+aft = [15.45,27.5,-0.95,0,89,76]
+
+[[section]]
+module = "end_m01aa"
+title = "Light and clearance"
+note = "Inspect angled reveals, the arch joins and the balance of the instruments against the room at eye level."
+[section.shots]
+register = [15.16,20.44,0.25,81,42,64]
+rib = [15.73,23.86,0.18,147,32,74]
+ceiling = [14.62,21.08,0.03,76,23,68]
+seats = [15.36,18.29,0.23,89,1,57]
+bunks = [15.56,24.81,0.26,-90,-5,65]
+
+[[section]]
+module = "end_m01aa"
+title = "Hull paint and sub-panels"
+note = "Check the stacked reveals, stepped lines beside the sockets, edges under raking light and the quiet areas at the ends of each bay."
+[section.shots]
+stamp = [14.39,21.135,0.22,0,89,65]
+etch = [14.39,21.135,0.94,0,89,57]
+raking = [14.58,23.94,0.53,264,32,57]
+shoulder = [15.75,23.04,0.35,180,49,80]
+reverse = [15.36,28.3,0.07,270,25,75]
+
+[[section]]
+module = "end_m01aa"
+title = "Panel relief"
+note = "Follow the edges from opposite sides. Check that each inset has a continuous seat, no doubled seams, and no change to the instrument sockets."
+[section.shots]
+lip = [13.15,20.88,1.58,0,20,44]
+return = [15.55,20.86,1.56,180,22,45]
+edge = [14.01,19.8,1.66,90,17,46]

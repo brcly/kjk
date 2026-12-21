@@ -1,0 +1,59 @@
+title = "Endar Spire · Hull and pressure frames"
+
+[[section]]
+module = "end_m01aa"
+title = "Forward passage and battle"
+note = "Follow the horizontal strip through the frames. Check the light recesses and both sides of the turn."
+[section.shots]
+entry = [43.83,68.48,0.12,90,0,76]
+rib = [43.82,70.11,0.13,0,0,77]
+shell = [46.23,70.93,0.08,26,3,87]
+inner = [43.83,72.47,0.1,171,0,81]
+fight = [43.81,74.36,0.18,125,-3,77]
+elbow = [42.23,80.05,0.11,42,2,85]
+breach = [40.22,81.41,0.02,82,0,74]
+turn = [39.32,81.66,0.15,-26,0,78]
+flank = [36.25,81.7,0.1,-81,1,85]
+join = [35.45,81.68,0.12,119,0,84]
+return = [43.86,74.92,0.12,-90,-1,76]
+
+[[section]]
+module = "end_m01aa"
+title = "Crossing and damaged arm"
+note = "Inspect the returning belt around the intersection and the damage beside the canister."
+[section.shots]
+cross = [32.8,81.71,0.14,180,0,78]
+round = [29.2,81.76,0.12,45,1,80]
+heel = [30.65,83.63,0.08,51,-17,84]
+blast = [29.22,77.89,0.12,-96,-4,74]
+drum = [29.16,71.87,0.11,189,2,78]
+cold = [29.16,74.14,0.09,177,-1,85]
+aft = [29.23,71.32,0.12,32,0,82]
+
+[[section]]
+module = "end_m01aa"
+title = "Port bend and windows"
+note = "Check the window returns, the long unbroken sightline and all three window frames."
+[section.shots]
+west = [28.82,81.68,0.11,180,0,78]
+split = [22.1,81.75,0.08,84,1,85]
+bend = [16.24,83.6,0.1,-139,0,87]
+curve = [14.61,90,0.09,-72,4,74]
+gallery = [14.51,87.82,0.15,90,1,76]
+windows = [14.52,94,0.18,155,12,75]
+port = [12.38,93.8,0.12,169,6,83]
+end = [13.6,98.8,0.25,158,12,83]
+opposite = [14.51,93.92,0.14,-13,-3,79]
+foot = [16.84,93.5,-0.48,24,-19,90]
+
+[[section]]
+module = "end_m01aa"
+title = "Rising passage"
+note = "Compare the powered and failed strips on the grade and check the higher hatch."
+[section.shots]
+rise = [29.18,81.88,0.15,90,5,78]
+ramp = [29.18,90.16,0.52,90,4,78]
+unlit = [29.18,93.69,0.62,174,-1,83]
+steam = [29.16,98.5,0.91,-6,0,84]
+down = [29.19,98.64,0.86,-90,-4,74]
+crown = [29.18,101.65,1.14,90,0,78]

@@ -1,0 +1,23 @@
+title = "Endar Spire · Standing computer"
+[[section]]
+module = "end_m01ab"
+title = "Stores · security computer"
+note = "Check both wing displays, live status strips, pedestal and the terminal beside the hatch."
+[section.shots]
+station = [81.42,66.77,1.45,-12,-8,74]
+panel = [81.19,68.50,1.5,-38,-9,78]
+operator = [81.83,66.7,1.95,-11,-30,71]
+right = [82.29,65.83,1.56,40,-15,81]
+foot = [81.87,67.29,0.59,-30,5,77]
+post = [82.24,66.35,0.64,2,1,61]
+above = [82.69,66.69,2.89,-52,-79,79]
+edge = [81.42,68.42,1.25,-50,-1,65]
+hatch = [78.36,68.68,1.55,-79,2,83]
+[[section]]
+module = "end_m01ab"
+title = "Pod room · shared computer"
+note = "Check cabinet clearance, the base and the join with the feeder."
+[section.shots]
+console = [81.06,43.56,1.44,139,-12,72]
+under = [81.58,43.43,0.88,142,-14,79]
+navigation = [81.27,44.78,1.47,180,-9,82]

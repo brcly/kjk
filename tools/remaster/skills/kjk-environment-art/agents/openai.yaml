@@ -1,4 +1,4 @@
 interface:
   display_name: "KJK Environment Art"
-  short_description: "Direct and review KOTOR environment art in KJK"
-  default_prompt: "Use $kjk-environment-art to review or improve this KOTOR room against its original in KJK."
+  short_description: "Research and preserve KOTOR 1 and 2 environment art in KJK"
+  default_prompt: "Use $kjk-environment-art to research this location in its original KOTOR game, identify what must survive and review the proposed changes against that evidence."

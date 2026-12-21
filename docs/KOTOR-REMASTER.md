@@ -2,11 +2,11 @@
 
 **Goal** — Install KJK alongside an owned copy of Knights of the Old Republic, select **Remastered Graphics** in the game and play through either ending. Switch back in the same frame of a conversation or the same stride through a doorway. One launcher, one installation, one set of saves.
 
-KOTOR sets the art direction. *Star Wars Jedi: Fallen Order* and *Jedi: Survivor* set the target for craftsmanship at gameplay distance, in close-ups and in motion. Aim for the visual richness of a modern Unreal Engine 5 production in KJK. Preserve the Old Republic's shapes, colors, scale and sense of place. Keep the original story, timing, camera work and game rules intact.
+The original game sets the art direction for each scene. Preserve the specific character of KOTOR 1 and KOTOR 2, including differences between places that appear in both. Pursue modern fidelity through physical construction, light, materials and motion. Keep original story, timing, camera work and game rules intact.
 
 ## Art direction · A familiar place at a new level of detail
 
-Before modeling, pick three things a returning player would recognize in a small, silent picture of the area. Save those views and name the features. Check the new scene at that same size, then walk up to the nearest surface. Both views have to work.
+Before changing the art, follow the [location research and review procedure](../tools/remaster/skills/kjk-environment-art/references/fidelity.md). Establish what happens here, what makes this space recognisable and why each change is needed. Record what the original leaves quiet or unusual. Protect those choices through the entire pass.
 
 - **At a distance**, preserve the skyline, proportions, dominant colors and rhythm of light. The two halves of Upper City should look like districts built by the same civilization. Keep Dantooine's open stretches of gold grass and distinctive trees visible beyond the new ground cover.
 - **At player height**, build the depth the original art suggested. Recess a window into its hull, seat the panes in seals and let the frame cast a shadow across the sill. Concentrate detail where systems meet, people work or water collects. Give the eye broad, quiet shapes between these clusters.
@@ -23,7 +23,7 @@ Ask which details could only belong here. If a space could pass for any futurist
 
 The [Endar Spire production record](../tools/remaster/SHIP.md) covers 17 room previews across two connected modules, clearance checks, costs and a reproducible original/remaster gallery. The opt-in renderer can load a local indexed art bundle without modifying game files. Campaign packaging, the player setting, hardware budgets and final art approval remain open.
 
-Use the [Endar Spire crew quarters](../tools/remaster/README.md#interrupted-watch) as the reference for the next space. Follow the [environment production guide](../tools/remaster/PRODUCTION.md) for family kits, room recipes and handoff. Consult the [gameplay record](../tools/remaster/REVIEW.md) before estimating cost. At the end of each pass, review the room from the entry, at arm’s reach and on the way out. Record what still needs work alongside the captures.
+Use the [Endar Spire crew quarters](../tools/remaster/README.md#interrupted-watch) for examples of construction and verification. Reassess their appearance against [the original ship](../tools/remaster/ART-DIRECTION.md) before extending a treatment. Follow the [environment production guide](../tools/remaster/PRODUCTION.md) for family kits, room recipes and handoff. Consult the [gameplay record](../tools/remaster/REVIEW.md) before estimating cost. Review from the entry, at arm’s reach and on the way out. Record unresolved issues with the captures.
 
 | Check | What to look for |
 | --- | --- |

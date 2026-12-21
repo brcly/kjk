@@ -1,0 +1,35 @@
+title = "Endar Spire · Passage to the first junction"
+
+[[section]]
+module = "end_m01aa"
+title = "First passage"
+note = "Compare the intact pale bays with the failure at the repair droid. Check the returns under direct and glancing light."
+[section.shots]
+cabin = [23.1,20.72,0.12,0,1,78]
+reverse = [37.9,20.72,0.13,180,0,78]
+across = [26.24,19.5,0.08,90,1,87]
+close = [25.9,22.27,0.14,95,-25,65]
+arch = [24.1,21.4,0.06,-57,3,73]
+droid = [28.12,20.13,0.03,29,-23,76]
+tear = [30.95,21.46,-0.25,90,-20,65]
+over = [27.35,21.15,-0.22,110,47,82]
+bend = [34.65,20.7,-0.05,-47,10,78]
+edge = [38.28,22.72,-0.33,198,-10,72]
+seal = [42.95,20.71,-0.8,180,43,84]
+
+[[section]]
+module = "end_m01aa"
+title = "Through the hatch"
+note = "Trace the rolled shell across the threshold, through blackout and around the first turn."
+[section.shots]
+entry = [42.46,20.71,0.13,0,0,78]
+side = [46.5,20.71,0.16,180,0,75]
+south = [46.57,19.33,0.14,-90,0,76]
+along = [46.57,15.33,0.18,90,0,73]
+advance = [46.6,25.34,0.18,90,0,76]
+bay = [46.27,25.95,0.11,4,-9,78]
+turn = [46.6,35.87,0.18,0,0,76]
+west = [48.54,36.1,0.17,180,-5,79]
+feed = [54.68,35.91,-0.09,89,-22,72]
+back = [46.56,42.01,0.17,-90,0,75]
+exit = [46.59,46.14,0.15,90,1,73]

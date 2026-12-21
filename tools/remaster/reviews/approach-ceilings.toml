@@ -1,0 +1,60 @@
+title = "Endar Spire · Crossing approaches"
+
+[[section]]
+module = "end_m01aa"
+title = "Forward hatch and starboard bend"
+note = "Follow the two strips from the hatch, around the elbow and into the crossing."
+[section.shots]
+entry = [43.83,68.48,0.12,90,12,76]
+return = [43.88,72.43,0.14,-90,16,74]
+elbow = [43.81,74.36,0.18,125,17,80]
+eastbend = [42.23,80.05,-1,138,88,104]
+eastjoin = [34.19,81.75,-0.95,90,88,104]
+
+[[section]]
+module = "end_m01aa"
+title = "Damaged arm"
+note = "Keep the failed hatch, the canister and the explosion camera clear."
+[section.shots]
+blast = [29.22,77.89,0.12,-90,12,74]
+southjoin = [29.19,76.75,-1,0,88,104]
+back = [29.18,69.1,0.13,90,14,77]
+bay = [29.18,74.40,-0.41,0,87,91]
+corner = [27.79,80.36,0.42,45,36,87]
+
+[[section]]
+module = "end_m01aa"
+title = "Port bend and windows"
+note = "Check the curved returns, the recesses above the windows and the far end of the gallery."
+[section.shots]
+west = [29.1,81.67,0.12,180,12,76]
+westjoin = [24.2,81.75,-0.95,90,88,104]
+westbend = [16.09,83.35,-1,135,87,104]
+curve = [14.61,90,0.09,-72,16,74]
+gallery = [14.51,87.82,0.15,90,12,76]
+windows = [14.52,94,0.18,155,21,81]
+end = [14.51,98.8,0.18,90,20,77]
+
+[[section]]
+module = "end_m01aa"
+title = "Ramp"
+note = "Check the start of the slope, the darker middle, and the handoff to the upper deck."
+[section.shots]
+rise = [29.18,82.2,0.15,90,12,78]
+rampjoin = [29.18,86.74,-0.95,0,88,104]
+ramp = [29.18,90.16,0.52,90,17,78]
+down = [29.19,98.64,0.86,-90,12,74]
+crown = [29.19,101.65,1.14,90,19,78]
+top = [29.18,105.6,0.4,0,88,97]
+
+[[section]]
+module = "end_m01aa"
+title = "Rail connections"
+note = "Inspect the ends of the pipe trays and the first and last strips of the curves from below."
+[section.shots]
+across = [40.2,81.34,0.26,177,22,79]
+socket = [35.27,81.63,1.18,151,28,81]
+turnrail = [43.16,75.94,0.91,128,37,85]
+slope = [29.84,88.04,0.97,-112,25,85]
+hatch = [43.85,68.73,0.65,-90,26,81]
+portsill = [14.65,87.53,0.85,142,35,81]

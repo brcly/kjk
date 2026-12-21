@@ -14,7 +14,7 @@ elbow = [39.32, 81.66, 0.15, -26, 0, 78]
 [[section]]
 module = "end_m01aa"
 title = "Four ways"
-note = "Check the sightlines across the four arms, the overhead distributor and the deck plate."
+note = "Check the sightlines across the four arms, the square overhead cover and the deck plate."
 [section.shots]
 wide = [40.2, 81.7, 0.14, 180, 0, 79]
 cross = [24.55, 81.66, 0.13, 0, 1, 78]

@@ -1,0 +1,22 @@
+title = "Bridge · close inspection"
+[[section]]
+module = "end_m01aa"
+title = "Hatches, chairs, corners and well"
+note = "Check both header runs, seat clearance and retained panels."
+[section.shots]
+landing_wall = [29.35, 139.83, 1.6, -91, 4, 79]
+far_wall = [39.40, 139.83, 1.6, -87, 4, 79]
+far_lintel = [40.44, 137.86, 2.14, -123, 28, 82]
+over_door = [28.94, 137.54, 1.7, -78, 39, 80]
+seat_over = [33.45, 162.62, 2.1, -145, -86, 78]
+seat_gap = [32.34, 162.8, 0.23, -10, 0, 79]
+seat_return = [33.05, 161.45, 0.47, 75, -10, 67]
+base_star = [36.16, 162.22, 0.5, 170, 2, 69]
+foot_aft = [34.36, 156.60, -0.62, -90, 9, 91]
+well_under = [34.36, 156.64, -0.62, -90, 40, 91]
+foot_forward = [34.36, 158.62, -0.44, 90, -6, 92]
+aft_service = [30.68, 142.61, 1.5, 17, -4, 70]
+window_foot = [32.48, 162.27, 1.51, 132, -18, 80]
+window_star = [36.26, 162.27, 1.51, 48, -18, 80]
+under_wing = [30.38, 149.12, 0.60, 154, -13, 77]
+service_rail = [32.29, 160.59, 1.44, 137, 28, 68]

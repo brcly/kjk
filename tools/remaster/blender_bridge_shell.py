@@ -11,6 +11,7 @@ from math import cos, pi, sin
 from blender_diffuser import fit_lens, ramp_light
 from blender_headwall import Section
 from blender_passage import outline
+from blender_republic import pressed_cover
 from mathutils import Matrix
 from runs import CHART_DROPS
 
@@ -31,10 +32,10 @@ def vent(s, x, y, z, w, h):
 def cabinet(s, x, y, z, w, h, skin):
     """Rolled edges, recessed fingertip pull and two hinge shoes."""
     s.profile('Weather seal', 'seal', outline(w, h, 0.069, x, z), y - 0.033, y + 0.009, 0.006)
-    s.profile('Drawer', skin, outline(w - 0.039, h - 0.037, 0.058, x, z), y + 0.003, y + 0.043, 0.009)
+    pressed_cover(s, skin, x, y+.043, z, w-.039, h-.037)
     grip = min(0.24, w * 0.51)
-    s.profile('Recess', 'iron', outline(grip, 0.078, 0.023, x, z + h * 0.219), y + 0.039, y + 0.062, 0.005)
-    s.box('Lift', 'rim', x, y + 0.069, z + h * 0.219 + 0.009, grip - 0.047, 0.036, 0.029, 0.005)
+    s.profile('Recess', 'iron', outline(grip, .078, .023, x, z+h*.219), y+.022, y+.032, .003)
+    s.box('Lift', 'rim', x, y+.041, z+h*.219+.009, grip-.047, .024, .029, .005)
     for i in (-1, 1):
         s.box('Hinge', 'alloy', x + i * w * 0.292, y + 0.037, z - h * 0.396, 0.078, 0.036, 0.042, 0.004)
 
@@ -423,27 +424,11 @@ def control_well(parent):
 
 
 def walk(parent):
-    """Transverse air returns and paired tread rails follow the two safe lanes."""
+    """Flush transition from the pair of chart tables to the main aisle."""
     s = Section(parent, 'Walkway')
     b = s.box
-    for y in (2.819, 5.816, 13.475):
-        b('Plenum', 'iron', 0, y, 0.007, 4.19, 0.441, 0.014, 0.003)
-        for side in (-1, 1):
-            x = side * 1.052
-            b('Well', 'seal', x, y, 0.018, 2.043, 0.359, 0.014, 0.002)
-            for j in range(8):
-                b('Grate', 'grate', x, y + (j - 3.5) * 0.043, 0.028, 2.001, 0.022, 0.015, 0.002)
-            for j in (-1, 0, 1):
-                b('Join', 'rim', x + j * 0.905, y, 0.033, 0.036, 0.371, 0.016, 0.002)
-    for side in (-1, 1):
-        for j in range(11):
-            y = 2.325 + j * 1.148
-            if min(abs(y - a) for a in (2.819, 5.816, 13.475)) < 0.579:
-                continue
-            b('Shoe', 'belt', 2.114 * side, y, 0.013, 0.169, 0.79, 0.017, 0.003)
-            b('Rib', 'iron', 2.114 * side, y, 0.021, 0.102, 0.741, 0.014, 0.002)
-            for k in (-1, 1):
-                b('Witness', 'cove', 2.114 * side, y + k * 0.238, 0.031, 0.063, 0.168, 0.011, 0.002)
+    # The stock aisle is broken up by rubber standing pads. Crosswise
+    # grilles here would cut through their edges and through the landing.
     # The access to the greater width of the chart lobby is flush.
     b('Landing', 'plate', 0, -1.039, 0.001, 5.812, 1.23, 0.017, 0.003)
     for i in range(5):
@@ -487,15 +472,19 @@ def rolled_port(parent, width, *, wing=False):
         ]
 
     def seal(d):
-        return loop(width - 0.394 + 2 * d, 1.57 + 2 * d, 0.604 + d)
+        # Near-semicircular ends. Keep a small straight segment between
+        # quadrants so the bevel has two distinct end vertices.
+        return loop(width - 0.394 + 2 * d, 1.57 + 2 * d, 0.774 + d)
 
     s.rim('Pressure wall', 'iron', loop(width + 0.345, 3.63, 0.165), seal(0.075), -0.045, 0.207, 0.012)
     s.rim('Liner', 'hull', loop(width + 0.268, 2.876, 0.371), seal(0.162), -0.153, -0.042, 0.017)
-    s.rim('Enamel', 'arch', seal(0.216), seal(0.105), -0.218, -0.134, 0.009)
+    s.rim('Enamel', 'pearl', seal(0.216), seal(0.105), -0.218, -0.134, 0.009)
     s.rim('Handle bead', 'rim', seal(0.124), seal(0.087), -0.229, -0.166, 0.005)
-    s.rim('Canted return', 'belt', seal(0.091), seal(0.042), -0.183, 0.095, 0.008)
+    s.rim('Canted return', 'kick', seal(0.091), seal(0.042), -0.183, 0.095, 0.008)
     s.rim('Isolation', 'seal', seal(0.047), seal(-0.002), -0.111, 0.174, 0.005)
     s.rim('Glazing stop', 'band', seal(0.004), seal(-0.021), 0.078, 0.174, 0.004)
+    # A thin cold edge at the glass, deep behind the rolled liner.
+    s.rim('Recessed rim', 'white', seal(0.001), seal(-0.062), 0.012, 0.083, 0.003)
     for side in (-1, 1):
         for z in (-0.317, 0, 0.317):
             x = side * (half - 0.019)
@@ -509,7 +498,7 @@ def rolled_port(parent, width, *, wing=False):
     pitch = (width - 1.524) / n
     for j in range(n):
         x = (j - (n - 1) / 2) * pitch
-        s.box('Brow', 'frame', x, -0.256, 0.987, pitch - 0.013, 0.387, 0.193, 0.026)
+        s.box('Brow', 'hull', x, -0.256, 0.987, pitch - 0.013, 0.387, 0.193, 0.026)
         if not wing:
             s.box('Foot rail', 'rim', x, -0.264, -0.841, pitch - 0.006, 0.135, 0.047, 0.006)
         for side in (-1, 1):

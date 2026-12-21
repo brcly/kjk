@@ -40,6 +40,50 @@ fn window_light(point: vec3<f32>, n: vec3<f32>, eye: vec3<f32>,
     return maps.glow.z * fade * spill * (cavity*(diffuse+specular)+scatter);
 }
 
+// Integrate the diffuse cosine over the length of a straight strip. Its
+// finite width bounds the response as a moving surface passes the lamp.
+fn strip_response(d: vec3<f32>, n: vec3<f32>, eye: vec3<f32>, albedo: vec3<f32>,
+                  rough: f32) -> vec3<f32> {
+    let half_length = maps.strip_a.w;
+    let width = maps.strip_b.w;
+    let reach = maps.strip_light.w;
+    let axis = maps.strip_axis.xyz;
+    let along = dot(axis,d);
+    let radial = d - along*axis;
+    let ends = along + vec2<f32>(-half_length, half_length);
+    let lateral = dot(radial,radial);
+    let gap = max(abs(along) - half_length, 0.0);
+    let falloff = max(0.0, 1.0 - (lateral + gap*gap)/(reach*reach));
+    if falloff <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    let r2 = lateral + width*width;
+    let inv = inverseSqrt(ends*ends + vec2<f32>(r2));
+    let arc = ends * inv;
+    let diffuse = max(0.0, dot(radial,n)*(arc.y-arc.x)/r2 + dot(axis,n)*(inv.x-inv.y));
+    // Stop a recessed horizontal lamp from lighting the deck behind it.
+    let face = cross(vec3<f32>(0.0,1.0,0.0), axis);
+    let emission = select(smoothstep(0.0, 2.0*width, -dot(face,d)), 1.0, axis.y > 0.5);
+
+    // Reflect the view towards the closest point along the luminous span.
+    let ray = reflect(-eye, n);
+    let slope = dot(ray,axis);
+    let t = dot(radial,ray)/max(1.0-slope*slope, 0.0001);
+    let nearest = clamp(t*slope, ends.x, ends.y);
+    let l = safe_normalize(radial + axis*nearest, n);
+    let spread = max(rough*rough, 0.12) + width*inverseSqrt(r2);
+    let glint = pow(max(dot(ray,l),0.0), 1.0/(spread*spread)) / spread;
+    let response = albedo*maps.strip_axis.w + vec3<f32>(0.085*glint);
+    return falloff*falloff*emission*diffuse*response;
+}
+
+fn strip_pair(point: vec3<f32>, n: vec3<f32>, eye: vec3<f32>, albedo: vec3<f32>,
+              rough: f32, cavity: f32) -> vec3<f32> {
+    let a = strip_response(maps.strip_a.xyz-point, n, eye, albedo, rough);
+    let b = strip_response(maps.strip_b.xyz-point, n, eye, albedo, rough);
+    return maps.strip_light.rgb * cavity * (a+b);
+}
+
 // A local lamp shared by the lens, nearby surfaces and any rigid panels.
 // All materials sample the same clock, including after a live art switch.
 fn practical_pulse(surface: vec3<f32>, point: vec3<f32>, n: vec3<f32>, eye: vec3<f32>,

@@ -1,0 +1,29 @@
+title = "Endar Spire · Hull and deck junctions"
+[[section]]
+module = "end_m01aa"
+title = "Four-way crossing"
+note = "Follow the claret toe, the paired strainers and the continuous sweep of the light."
+[section.shots]
+shoulder = [29.19,81.75,0.03,45,-8,71]
+edge = [30.96,82.84,-0.74,57,-9,72]
+cross = [32.8,81.71,0.14,180,-20,78]
+plan = [29.19,81.75,1.72,90,-89,110]
+[[section]]
+module = "end_m01aa"
+title = "Inside and outside bends"
+note = "Inspect the inside curb and where each arc leaves the straight passage."
+[section.shots]
+battle = [43.81,74.36,0.18,125,-3,77]
+turn = [42.21,80.04,-0.10,225,-23,85]
+bank = [40.21,81.52,-0.65,333,-14,83]
+reverse = [16.21,83.44,-0.31,45,-20,82]
+west = [18.19,81.71,-0.57,157,-10,78]
+[[section]]
+module = "end_m01aa"
+title = "Long sightlines"
+note = "Check both sides of the ramp and the window gallery from deck height."
+[section.shots]
+rise = [30.94,84.02,-0.78,83,-2,66]
+down = [27.28,103.3,0.53,-86,-9,69]
+gallery = [12.71,86.63,-0.65,98,-7,68]
+aft = [31.03,71.82,-0.67,86,-8,70]

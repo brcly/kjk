@@ -1,5 +1,5 @@
 """Build editable paired Endar Spire terminals. Run inside Blender."""
-from math import cos, sin, pi, radians
+from math import cos, sin, pi
 from pathlib import Path
 import sys
 
@@ -7,8 +7,9 @@ import bpy
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from blender_headwall import Section, SWATCHES
+from blender_headwall import Section, SWATCHES, lamp_bank
 from blender_worktop import WIDTH, DEPTH, build_tooling
+from cabin_layout import DESK_Z
 
 
 def clipped(x, z, w, h, cut):
@@ -25,158 +26,114 @@ def horizontal(section, name, mat, outline, low, high, edge):
 
 
 def deck(section):
+    """Object47 has a 60 mm edge around a continuous curved return."""
+    # Two radii share tangents with the long counter and short wall return.
+    def outline(inset, end):
+        def curve(x, y, r, a, delta):
+            return [(x+r*cos(a+delta*i/16), y+r*sin(a+delta*i/16)) for i in range(17)]
+        return ([(.425+inset,end)] + curve(1.275,.85,.85-inset,pi,pi/2)
+                + [(2.975-inset,inset),(2.975-inset,.85-inset)]
+                + curve(1.522,1.097,.247+inset,-pi/2,-pi/2) + [(1.275-inset,end)])
+
+    horizontal(section,'Rolled perimeter','umber',outline(0,1.783),-.046,-.004,.007)
+    horizontal(section,'Underside','iron',outline(.081,1.79),-.068,-.045,.006)
+    # Hide the cantilever spar in the shallow undertray. Stop it short of
+    # the outer chair. The gussets bear against the display's wall channel.
+    horizontal(section,'Load rail','seal',outline(.169,1.794),-.098,-.067,.009)
+    for x in (.643,1.057):
+        section.profile('Knee brace','iron',[(1.18,-.096),(1.789,-.096),
+                        (1.789,-.39),(1.62,-.39)],x-.038,x+.038,.01,across=True)
+
+    skin = horizontal(section,'Inlaid counter','top',outline(.060,1.096),-.009,0,.003)
+    # Project the Cycles tooling once, in plan, to avoid stretching the
+    # grain around the elbow. The wall return has a separate service cover.
+    for loop in skin.data.loops:
+        a,b,_ = skin.matrix_world @ skin.data.vertices[loop.vertex_index].co
+        skin.data.uv_layers.active.data[loop.index].uv = (
+            (abs(a)-.425)/WIDTH, .05+(b-.060)*.90/DEPTH)
     box = section.box
-    x = 1.714
-    for dx in (.438, 2.957):
-        section.profile('Swept pedestal', 'iron',
-                        [(.039,-.77),(.773,-.77),(.94,-.079),(.092,-.079),
-                         (.092,-.212),(.243,-.36),(.221,-.61),(.039,-.695)],
-                        dx-.095, dx+.095, .029, across=True)
-        box('Foot', 'seal', dx,.403,-.756,.235,.77,.067,.024)
-        box('Ankle band','rim',dx,.47,-.691,.212,.538,.032,.01)
-        box('Column fairing','alloy',dx,.55,-.443,.215,.49,.407,.036)
-        # Vent the side covers. Keep the opening under the angled knee brace.
-        for s in (-1,1):
-            box('Intake gasket','seal',dx+s*.107,.548,-.449,.019,.396,.304,.009)
-            for i in range(6):
-                box('Return louvre','iron',dx+s*.12,.548,-.563+.046*i,
-                    .031,.361,.026,.008)
-        box('Column joint','seal',dx,.219,-.472,.123,.053,.214,.012)
-        for i in range(3):
-            box('Cooling fin','alloy',dx,.19,-.533+.061*i,.106,.032,.021,.005)
-    box('Core', 'seal', x,.527,-.106,2.734,.99,.114,.041)
-    box('Impact rail', 'iron', x,.508,-.067,2.798,1.058,.093,.03)
-    box('Folded lip', 'rim', x,.515,-.031,2.762,1.051,.035,.014)
-    top = box('Brushed work surface', 'top', x,DEPTH/2,-.012,WIDTH,DEPTH,.024,.008)
-    for face in top.data.polygons:
-        if face.normal.z > .9:
-            for k in face.loop_indices:
-                a,b,_ = top.data.vertices[top.data.loops[k].vertex_index].co
-                top.data.uv_layers.active.data[k].uv = (.5+a/WIDTH,.5+b/DEPTH)
-    box('Rear infill', 'iron', .875,1.265,-.079,1.043,.485,.152,.032)
-    box('Rear plate', 'alloy', .875,1.26,-.019,1.017,.457,.036,.012)
-    box('Front gasket', 'seal',x,-.021,-.076,2.546,.019,.05,.008)
-    box('Guide strip','led',x,-.033,-.076,.605,.009,.018,.004)
-    for s in (-1,1):
-        box('Buffer', 'oxide', x+s*1.211,-.024,-.077,.17,.056,.099,.015)
-        for i in range(3):
-            box('Flute','iron',x+s*(.386+.048*i),-.031,-.075,.022,.015,.035,.006)
-
-
-def fastener(section, x, y, z):
-    section.knob('Captive stud','rim',x,y-.006,z,.014,.009,16)
-    section.knob('Socket','seal',x,y-.007,z,.006,.003,6)
+    box('Service cover','alloy',.85,1.438,-.005,.73,.675,.011,.003)
+    # The face lifts clear of the worktop by only 3 mm. Form a rolled
+    # surround with an open centre so the lid and latch sit down inside it.
+    for x,y,w,d in ((.85,1.421,.405,.314),(2.063,.443,.412,.296),
+                    (2.57,.443,.38,.296)):
+        def lip(inset):
+            return clipped(x,y,w-2*inset,d-2*inset,.025-inset*.5)
+        horizontal(section,'Cover gasket','seal',lip(0),-.002,.0016,.001)
+        horizontal(section,'Recessed lid','alloy',lip(.019),.001,.003,.0008)
+        section.rim('Lid seat','rim',lip(.002),lip(.015),.001,.008,.002,horizontal=True)
+        box('Release slot','seal',x,y-d/2+.042,.003,.102,.022,.003,.001)
+        box('Latch lip','iron',x,y-d/2+.049,.005,.092,.01,.004,.001)
 
 
 def monitor(section, side):
+    """One dark, swept housing from the screen to the clipped outer cap."""
     box = section.box
-    x = .854
-    box('Wall liner','iron',x,1.692,.406,1.079,.307,2.091,.057)
-    box('Backplane','hull',x,1.536,.411,.988,.181,1.971,.054)
-    section.profile('Instrument cavity','oxide',clipped(x,.483,.963,.886,.116),1.376,1.501,.024)
-    box('Lower rack','iron',x,1.315,.103,.933,.17,.161,.025)
-    for i in range(13):
-        box('Cooling slot','seal',x+(i-6)*.061,1.225,.11,.035,.035,.088,.007)
-    section.rim('Ceramic surround','pearl',clipped(x,.5,.946,.697,.096),
-                clipped(x,.5,.834,.588,.075),1.266,1.407,.014)
-    section.rim('Screen retainer','rim',clipped(x,.5,.84,.593,.075),
-                clipped(x,.5,.767,.522,.06),1.248,1.366,.009)
-    section.profile('Glazing gasket','seal',clipped(x,.5,.807,.564,.066),1.27,1.396,.016)
-    screen = box('Instrument glass','radar' if side>0 else 'scope',x,1.261,.5,
-                 .696,.022,.435,.009,True)
-    if side > 0:
-        for item in screen.data.uv_layers.active.data:
-            item.uv.x = 1-item.uv.x
-    for s in (-1,1):
-        for z in (.295,.705):
-            fastener(section,x+s*.44,1.266,z)
-        box('Side return','iron',x+s*.42,1.387,.965,.109,.233,.321,.028)
-        for i in range(3):
-            box('Rib','alloy',x+s*.42,1.266,.908+.058*i,.083,.072,.024,.008)
-    box('Telltale tray','iron',x,1.371,.976,.61,.161,.149,.026)
-    for i in range(9):
-        box('Relay','seal',x+(i-4)*.059,1.284,.973,.044,.034,.083,.006)
-        if i in (0,1,6,8):
-            box('Link light','led' if i>3 else 'lamp',x+(i-4)*.059,1.264,.97,.024,.009,.038,.003)
+    # Work in room heights for the wall profiles. X is distance from the
+    # cabin centre. The screen opening is 649 by 496 mm on object10.
+    profile = [(.418,-.542),(1.275,-.542),(1.275,.868),(2.891,.868),
+               (2.995,.973),(2.995,1.462),(2.891,1.567),(1.275,1.567),
+               (.907,1.514),(.742,1.435),(.566,1.273),(.474,1.114),(.418,.868)]
+    section.profile('Bent instrument case','umber',profile,1.727,1.832,.012)
+    # A folded return surrounds the removable end of the dark overhead arm.
+    # The relief stays within the original clipped outline, clear of the tubes.
+    def cap(d):
+        return [(1.711+d,.882+d),(2.882-d*.4,.882+d),(2.977-d,.979+d*.4),
+                (2.977-d,1.456-d*.4),(2.882-d*.4,1.553-d),(1.711+d,1.553-d)]
+    section.profile('Cover seal','seal',cap(0),1.721,1.731,.003)
+    section.rim('Case return','umber',cap(.004),cap(.055),1.693,1.725,.008)
+    section.profile('Access panel','umber',cap(.062),1.714,1.724,.004)
+    for x in (1.741,2.821):
+        for z in (.912,1.523):
+            section.knob('Counterbore','seal',x,1.690,z,.015,.005,12)
+            section.knob('Quarter turn','iron',x,1.688,z,.011,.004,12)
+    for i in range(7):
+        box('Cooling slit','seal',1.858+i*.065,1.777,.867,.043,.049,.004,.001)
+
+    x = .8465
+    box('Glass seat','seal',x,1.712,.516,.674,.04,.522,.014)
+    section.rim('Cast surround','umber',clipped(x,.516,.759,.608,.045),
+                clipped(x,.516,.652,.498,.016),1.649,1.739,.012)
+    section.rim('Retainer','iron',clipped(x,.516,.657,.502,.016),
+                clipped(x,.516,.591,.386,.012),1.656,1.702,.005)
+    section.rim('Glass seal','seal',clipped(x,.516,.594,.389,.012),
+                clipped(x,.516,.578,.374,.01),1.669,1.678,.002)
+    box('Amber glass','radar' if side>0 else 'scope',x,1.686,.516,.593,.021,.389,.004,True)
+    # One recessed lamp row, with only a few live telltales.
+    for i in range(12):
+        dx = x+(i-5.5)*.047
+        box('Lamp recess','seal',dx,1.655,.737,.039,.009,.032,.004)
+        if i in (3,4,8):
+            box('Signal','lamp' if i<6 else 'led',dx,1.650,.737,.015,.004,.018,.002)
+        box('Select key','seal',dx,1.651,.295,.036,.017,.029,.004)
 
 
-def hood(section):
-    # The outer shoulder narrows toward the aisle. Tubes sit behind a
-    # rolled retaining lip, nested inside the shell at the two cheek plates.
-    box = section.box
-    outline = [(.261,1.57),(.261,1.045),(.37,.846),(2.594,.846),
-               (2.833,1.071),(2.965,1.572)]
-    horizontal(section, 'Hood liner','seal',outline,1.123,1.329,.04)
-    horizontal(section, 'Upper shell','ruby',[(x,y-.026) for x,y in outline],1.279,1.503,.05)
-    horizontal(section, 'Crown','oxide',[(x,y+.03) for x,y in outline],1.469,1.529,.021)
-    section.profile('Valance','iron',clipped(1.474,1.238,2.24,.247,.07),.789,.929,.024)
-    box('Light trough','rim',1.47,.922,1.113,2.155,.242,.052,.021)
-    box('Frosted lamp','read',1.47,.919,1.076,2.066,.193,.035,.012)
-    for x in (.45,1.077,1.854,2.49):
-        box('Lamp clip','iron',x,.913,1.077,.029,.207,.056,.006)
-    for i in range(16):
-        x = 1.397+.067*i
-        box('Vent','seal',x,.784,1.237,.046,.031,.121,.008)
-        box('Fin','alloy',x-.024,.767,1.237,.012,.016,.112,.004)
-    box('Bus','oxide',.842,.783,1.236,.719,.059,.178,.022)
-    for i in range(5):
-        box('Fuse','seal',.617+.11*i,.744,1.236,.086,.052,.109,.012)
-        box('Fuse indicator','read' if i<3 else 'alloy',.617+.11*i,.714,1.236,.046,.016,.068,.006)
-    for x in (.418,1.278,2.502):
-        fastener(section,x,.789,1.237)
-    for x in (.382,2.554):
-        box('Lock strap','rim',x,.94,1.392,.054,.23,.225,.015)
+def station_lamps(wall, upper):
+    section = Section(wall.parts, 'Upper lights' if upper else 'Lower lights')
+    section.frame = wall.frame @ Matrix.Translation((0, 1.822, -DESK_Z))
+    mouth = lamp_bank(section, upper, reflector='bronze')[1:-1]
+    # Close the area between the curved outside of the opening and the arch.
+    section.profile('Outer cheek', 'hull', mouth+[(4.39,mouth[-1][1]),(4.39,mouth[0][1])],
+                    0, .048, .002)
 
 
-def controls(section, side):
-    box = section.box
-    x = .864
-    section.profile('Raked keyboard chassis','iron',[(.362,0),(.993,0),(.993,.168),
-                    (.931,.185),(.422,.075),(.362,.04)],x-.431,x+.431,.016,across=True)
-    panel = Section(section.parts,'Key matrix', (x,.682,.131),12.2)
-    panel.frame = section.frame @ panel.frame
-    panel.box('Key well','seal',0,0,.001,.781,.439,.028,.014)
-    for j in range(4):
-        for i in range(8):
-            u,v = (i-3.5)*.085,(j-1.5)*.088
-            mat = ('ruby' if i==7 and j<2 else 'pearl' if i==0 or j==3 else 'alloy')
-            panel.box('Rocker',mat,u,v,.027,.071,.071,.036,.009)
-            code = (i*3+j*7+side)%11
-            panel.box('Inlay', ('led' if code==2 else 'lamp' if code<2 else 'seal'),
-                      u,v+.007,.045,.037,.009,.003,.001)
-    for s in (-1,1):
-        panel.box('End stop','rim',s*.411,0,.014,.033,.47,.051,.009)
-    # One bay holds trim sliders, the other a bank of rotary encoders.
-    box('Instrument rail','iron',2.031,.797,.029,1.241,.428,.065,.023)
-    box('Faceplate','alloy',2.031,.797,.061,1.188,.391,.023,.011)
-    for i in range(6):
-        dx=1.578+.181*i
-        box('Tile','seal',dx,.789,.075,.161,.33,.019,.009)
-        if side > 0:
-            box('Track','iron',dx,.803,.086,.047,.256,.018,.006)
-            level = .792+.086*cos(i*1.77)
-            box('Trim cap','pearl' if i!=2 else 'ruby',dx,level,.109,.103,.052,.054,.009)
-            box('Index','seal',dx,level,.137,.058,.009,.004,.001)
-            for j in range(6):
-                box('Scale','read' if j==0 else 'rim',dx-.054,.703+.037*j,.087,.021,.008,.005,.001)
-        else:
-            for j in range(2):
-                y=.723+.143*j
-                for mat,r,low,high in [('rim',.062,.082,.101),('iron',.051,.099,.148),
-                                       ('ruby' if i==1 else 'alloy',.046,.147,.16)]:
-                    grip = mat == 'iron'
-                    count = 48 if grip else 24
-                    ring = []
-                    for k in range(count):
-                        angle = k*2*pi/count
-                        radius = r-.004 if grip and k%2 else r
-                        ring.append((dx+radius*cos(angle),y+radius*sin(angle)))
-                    horizontal(section,'Encoder',mat,ring,low,high,.0007 if grip else .003)
-                angle = 1.97*sin(4*i+j+.6)
-                pointer = box('Pointer','bone',dx-.022*sin(angle),y+.022*cos(angle),
-                              .161,.008,.033,.004,.001)
-                pointer.matrix_world = pointer.matrix_world @ Matrix.Rotation(angle,4,'Z')
-        box('Channel','lamp' if i in (1,4) else 'led',dx,.645,.088,.062,.012,.006,.002)
+def lining(section):
+    """A quiet pale centre between the two housings, continuous to the arch."""
+    def sheet(a,b,lo,hi):
+        section.box('Liner','hull',(a+b)/2,1.848,(lo+hi)/2,b-a,.052,hi-lo,.003)
+    sheet(0,1.7,-.78,1.96)
+    sheet(1.7,4.39,-.78,-.202)
+    sheet(1.7,4.39,.373,.677)
+    sheet(1.7,4.39,1.923,1.96)
+    # Short service covers pick up the marks on the original hull. Nothing
+    # on the centre strip should suggest an illuminated third terminal.
+    for x,z,w,h in ((.233,1.579,.311,.374),
+                    (1.493,.55,.25,.391),(2.28,.524,.798,.199),(3.486,.524,1.34,.199)):
+        section.box('Panel seam','iron',x,1.821,z,w,.006,h,.002)
+        section.box('Flush panel','hull',x,1.818,z,w-.006,.006,h-.006,.002)
+        section.box('Catch','alloy',x,1.812,z-h*.29,.084,.008,.015,.002)
+    station_lamps(section, True)
+    station_lamps(section, False)
 
 
 def build(path):
@@ -188,18 +145,17 @@ def build(path):
     scene.unit_settings.system = 'METRIC'
     root = bpy.data.collections.new('Stations')
     scene.collection.children.link(root)
-    for name, hexcode in {**SWATCHES,'bone':'ebe4cc','top':'a39e94',
+    for name, hexcode in {**SWATCHES,'top':'7b8187','umber':'473840','bronze':'967769',
                           'radar':'d08832','scope':'e88928'}.items():
         mat = bpy.data.materials.new('rs_'+name)
         mat.diffuse_color = (*[(v/255)**2.2 for v in bytes.fromhex(hexcode)],1.)
     for side, name in [(-1,'Telemetry'),(1,'Navigation')]:
         wing = bpy.data.collections.new(name)
         root.children.link(wing)
-        for label,make in [('Plinths and rail',deck),('Display',monitor),
-                           ('Task lighting',hood),('Controls',controls)]:
+        for label, make in [('Cantilever',deck),('Display',monitor),('Lamp wells',lining)]:
             section = Section(wing,label)
             section.frame = Matrix.Diagonal((side,1,1,1))
-            if make in (controls, monitor):
+            if make == monitor:
                 make(section,side)
             else:
                 make(section)

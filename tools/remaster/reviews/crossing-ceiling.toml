@@ -1,0 +1,24 @@
+title = "Endar Spire · Four-way crossing"
+
+[[section]]
+module = "end_m01aa"
+title = "Approaches"
+note = "Follow the centre panels into the crossing and check the turn from each arm."
+[section.shots]
+entry = [29.18,74.8,0.1,90,8,78]
+north = [29.18,77.6,0.13,90,14,78]
+south = [29.18,85.95,0.13,-90,14,78]
+east = [24.99,81.75,0.13,0,14,78]
+west = [33.3,81.75,0.15,180,14,77]
+
+[[section]]
+module = "end_m01aa"
+title = "Ceiling and rail junctions"
+note = "Check the panel layout and pipe terminations straight up and at a grazing angle."
+[section.shots]
+plan = [29.185,81.747,-1.1,90,89,105]
+detail = [29.185,81.747,0.15,90,89,88]
+corner = [27.79,80.36,0.42,45,36,87]
+reverse = [30.53,83.12,0.46,-135,36,87]
+grazing = [29.11,84.06,1.23,-90,8,80]
+track = [27.2,81.91,-0.13,23,48,89]

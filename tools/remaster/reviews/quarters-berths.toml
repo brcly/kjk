@@ -1,0 +1,34 @@
+title = "Endar Spire · Sleeping berths"
+
+[[section]]
+module = "end_m01aa"
+title = "Wake-up and approach"
+note = "Keep the paired bedding, the slim divider and the route across the foot of the bunks clear."
+[section.shots]
+bunks = [15.43,21,0.12,-90,-4,78]
+port = [13.54,19.02,0.03,-109,-13,76]
+other = [17.55,18.96,0.1,-73,-14,75]
+back = [15.43,28.46,0.15,-90,3,66]
+exit = [19.59,20.73,0.06,-145,-9,75]
+
+[[section]]
+module = "end_m01aa"
+title = "The spare berth"
+note = "Follow the turned cuff, then check the edge, cloth contact and folds at the foot."
+[section.shots]
+fold = [14.3,16.97,-0.13,-138,-34,56]
+top = [13.51,16.77,1.25,-90,-89,72]
+foot = [14.1,18.52,-0.10,-133,-38,53]
+end = [13.52,18.67,-0.48,-90,-6,55]
+across = [12.22,17.64,-0.32,0,-15,57]
+
+[[section]]
+module = "end_m01aa"
+title = "The occupied berth"
+note = "Inspect the shoulder line, the pillow, the turned edge and the console between the two berths."
+[section.shots]
+shoulder = [17.89,16.58,-0.19,-135,-34,53]
+pillow = [17.29,15.87,0.05,-90,-82,52]
+tucked = [17.39,16.93,1.26,-90,-89,72]
+binding = [16.92,18.44,-0.17,-60,-31,47]
+console = [15.39,18.54,0.18,-90,-24,49]

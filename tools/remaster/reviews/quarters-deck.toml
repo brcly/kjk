@@ -1,0 +1,45 @@
+title = "Endar Spire · Crew quarters deck"
+
+[[section]]
+module = "end_m01aa"
+title = "From the aisle"
+note = "Compare the cool central floor, the two paths beside the seats and the approach to the footlocker."
+[section.shots]
+wake = [15.45,18.02,0.20,90,-16,72]
+reverse = [15.44,27.45,0.14,-90,-16,74]
+port = [12.77,18.92,0.14,106,-26,72]
+starboard = [17.94,27.43,0.12,-72,-25,74]
+exit = [15.19,21.3,0.15,-6,-25,73]
+
+[[section]]
+module = "end_m01aa"
+title = "Plate layout"
+note = "Follow the seams from the bunks to the seating and compare the two sides of the hatch."
+[section.shots]
+aisle = [15.44,21.2,1.76,90,-89,90]
+chest = [12.35,21.75,1.38,90,-78,73]
+threshold = [18.68,20.7,1.2,90,-82,78]
+end = [12.3,26.74,0.46,97,-40,72]
+bunk = [15.48,20.49,0.5,-90,-52,76]
+
+[[section]]
+module = "end_m01aa"
+title = "At deck level"
+note = "Look across the inlays and the lip of the grating, then check the transition to the door and the seating bases."
+[section.shots]
+inlay = [12.28,20.1,-0.66,110,-34,76]
+sill = [12.82,23.78,-0.90,-119,-8,70]
+grazing = [15.46,19.19,-0.93,83,-7,71]
+grate = [17.94,19.51,-0.47,35,-27,76]
+bench = [16.04,22.06,-0.35,64,-31,74]
+
+[[section]]
+module = "end_m01aa"
+title = "Transitions"
+note = "Check the end of each side walk, the join behind the benches and the approach to the hatch."
+[section.shots]
+first = [12.46,18.62,0.48,-97,-50,79]
+last = [12.37,28.03,0.16,-90,-48,73]
+band = [15.45,26.29,1.65,90,-80,90]
+worn = [13.4,21.91,-0.35,-38,-55,63]
+doorway = [17.06,20.75,-0.29,2,-23,72]

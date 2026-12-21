@@ -65,6 +65,13 @@ pub struct MapParams {
     pub pulse_origin: Vec4,
     /// Incident linear RGB at one metre and cycle length in seconds.
     pub pulse_light: Vec4,
+    /// Two strips in world space. W holds half length, half width
+    /// and range respectively. A zero range skips the pair.
+    pub strip_a: Vec4,
+    pub strip_b: Vec4,
+    pub strip_light: Vec4,
+    /// Unit tangent along each strip. W scales the diffuse term on baked receivers.
+    pub strip_axis: Vec4,
 }
 
 /// A material's maps (`OdysseyMaterial::maps`).
@@ -228,6 +235,79 @@ const PULSE_KEYS: [&str; 8] = [
     "pulse_seconds",
 ];
 
+// A pair of steady diffusers. Only explicitly tagged surfaces receive
+// these lights. Store the two centres in renderer space for moving receivers.
+const STRIP_KEYS: [&str; 14] = [
+    "strip_x",
+    "strip_y",
+    "strip_z",
+    "strip_dx",
+    "strip_dy",
+    "strip_length",
+    "strip_width",
+    "strip_range",
+    "strip_r",
+    "strip_g",
+    "strip_b",
+    "strip_face_x",
+    "strip_face_y",
+    "strip_diffuse",
+];
+
+fn strip_pair(tuning: &Tuning) -> Option<(Vec4, Vec4, Vec4, Vec4)> {
+    if tuning.is_empty() {
+        return None;
+    }
+    let [
+        x,
+        y,
+        z,
+        dx,
+        dy,
+        length,
+        width,
+        range,
+        r,
+        g,
+        b,
+        fx,
+        fy,
+        diffuse,
+    ] = STRIP_KEYS.map(|key| tuned(tuning, key).filter(|v| v.is_finite()));
+    let centre = Vec3::new(x?, z?, -y?);
+    let offset = Vec3::new(dx?, 0., -dy?);
+    let colour = Vec3::new(r?, g?, b?);
+    // A zero facing denotes upright, two-sided strips. A horizontal
+    // facing defines the front of a recessed bar on a wall or plinth.
+    let face = Vec3::new(fx?, 0., -fy?);
+    let axis = if face == Vec3::ZERO {
+        Vec3::Y
+    } else {
+        face.cross(Vec3::Y).try_normalize()?
+    };
+    let diffuse = diffuse?;
+    if !(0.0..=1.0).contains(&diffuse) {
+        return None;
+    }
+    let (length, width, range) = (length?, width?, range?);
+    if !(0.01..=32.).contains(&offset.length())
+        || !(0.01..=32.).contains(&length)
+        || !(0.01..=length).contains(&width)
+        || !(width..=32.).contains(&range)
+        || colour.min_element() < 0.
+        || colour.max_element() <= 0.
+        || colour.max_element() > 16.
+    {
+        return None;
+    }
+    Some((
+        (centre - offset).extend(length * 0.5),
+        (centre + offset).extend(width * 0.5),
+        colour.extend(range),
+        axis.extend(diffuse),
+    ))
+}
+
 // Use diffuse TXIs so the glowing lens and non-PBR receivers can share
 // the same light even when neither has any companion texture.
 pub(crate) fn diffuse_tuning(txi: &fmt_odyssey::txi::Txi) -> Vec<(String, f32)> {
@@ -235,6 +315,7 @@ pub(crate) fn diffuse_tuning(txi: &fmt_odyssey::txi::Txi) -> Vec<(String, f32)> 
         .iter()
         .filter(|(key, _)| {
             PULSE_KEYS.contains(&key.as_str())
+                || STRIP_KEYS.contains(&key.as_str())
                 || matches!(key.as_str(), "air_motes" | "window_gain")
         })
         .filter_map(|(key, values)| {
@@ -557,6 +638,7 @@ impl AreaMaps {
                 Some((handle(&key)?, bounds))
             });
         let lamp = irs.get(texture).and_then(|ir| pulse(&ir.facts.tuning));
+        let strips = irs.get(texture).and_then(|ir| strip_pair(&ir.facts.tuning));
         let window = irs
             .get(texture)
             .and_then(|ir| tuned(&ir.facts.tuning, "window_gain"))
@@ -569,7 +651,8 @@ impl AreaMaps {
                 && !coat
                 && air.is_none()
                 && window.is_none()
-                && lamp.is_none() =>
+                && lamp.is_none()
+                && strips.is_none() =>
             {
                 return None;
             }
@@ -578,6 +661,12 @@ impl AreaMaps {
         if let Some((origin, light)) = lamp {
             params.pulse_origin = origin;
             params.pulse_light = light;
+        }
+        if let Some((a, b, light, axis)) = strips {
+            params.strip_a = a;
+            params.strip_b = b;
+            params.strip_light = light;
+            params.strip_axis = axis;
         }
         params.glow.z = window.unwrap_or(0.0);
         params.glow.w = if packed_normal { 1.0 } else { 0.0 };

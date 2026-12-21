@@ -66,6 +66,9 @@ def build(args, dest):
     style = Path(__file__).with_name('styles') / 'republic.toml' if family == 'republic' else base / family
     palette, power = kit.style(style)
     profile = config.get('light_profile', 'pearl' if family == 'republic' else 'cool')
+    service_wear = config.get('service_wear', False)
+    if not isinstance(service_wear, bool):
+        raise ValueError('service_wear must be a boolean')
     if profile not in kit.LIGHT_PROFILES:
         raise ValueError(f'Unknown light profile {profile!r}')
     low, high = bounds = vector([config['low'], config['high']], (2, 3))
@@ -82,6 +85,28 @@ def build(args, dest):
         if span @ span < 1.e-6 or not 0 < level <= 1:
             raise ValueError('Check the length and remaining light in light_falloff')
         falloff = (start, span / (span @ span), level)
+    panels = [kit.panel_lamps(vector(spec, (9,)), bounds) for spec in config.get('light_panels', [])]
+    pockets = []
+    for spec in config.get('light_pockets', []):
+        values = vector(spec, (8,))
+        location, radii = values[:3], values[3:6]
+        level, cooling = values[6:]
+        if (np.any(location < low) or np.any(location > high)
+                or np.any(radii <= .05) or np.any(radii > 32)
+                or not 0 < level <= 4 or not 0 <= cooling <= 1):
+            raise ValueError('Check the center, radii, light level and cooling in light_pockets')
+        pockets.append((location, radii, level, cooling))
+    air = []
+    for spec in config.get('air_pockets', []):
+        values = vector(spec, (7,))
+        location, radii, amount = values[:3], values[3:6], values[6]
+        # Taper to zero inside the probe. A cut at its boundary would be
+        # visible when looking into this room from a neighbouring one.
+        cell = (hi-lo)/[64, 96, 24]
+        if (np.any(location-radii < lo + .5*cell) or np.any(location+radii > hi - .5*cell)
+                or np.any(radii < cell) or not 0 < amount <= 1):
+            raise ValueError('Check the probe bounds, radii and density in air_pockets')
+        air.append((location, radii, amount))
     cuts = config['cuts']
     if not cuts or any(type(n) is not int or n <= 0 for n in cuts.values()):
         raise ValueError('Cuts need positive integer triangle counts')
@@ -95,11 +120,33 @@ def build(args, dest):
             raise ValueError('Invalid yaw')
         kit.add_meshes(scene, base / part['file'], offset, bounds-offset,
                        set(), allowed, yaw=yaw, length_scale=float(part.get('length_scale', 1)),
-                       radius=float(part.get('radius',0)), grade=float(part.get('grade',0)))
+                       radius=float(part.get('radius',0)), grade=float(part.get('grade',0)),
+                       shoulder=part.get('shoulder'))
     if not scene.groups:
         raise ValueError('No geometry')
+    hits = config.get('deck_hits', [])
+    if hits:
+        import battle_wear
+        patches = battle_wear.deck_patches(scene, hits)
+        palette['rs_pitted'] = palette['rs_passdeck']
     clearance.check_treads(scene, config.get('deck_paths', []))
     origin = vector(config['origin'])
+    if 'deck_datum' in config:
+        from runs import PITCH
+        # Map after placement so the die crosses a planar junction without
+        # rotating at the branch or stretching with the individual runs.
+        datum = vector(config['deck_datum'], (2,))
+        if 'rs_passdeck' not in scene.groups:
+            raise ValueError('Missing pressed deck at the specified datum')
+        for positions, _, uv, _ in scene.groups['rs_passdeck']:
+            uv[:] = (positions[:, :2] - datum) / PITCH + [.25, 0]
+    if service_wear:
+        from runs import PITCH
+        # One die grid across the seams of straight, graded and bent runs.
+        # Drain strips, pads and grating retain their own directional UVs.
+        for name in ('rs_walk', 'rs_liftplate'):
+            for positions, _, uv, _ in scene.groups.get(name, ()):
+                uv[:] = (positions[:, :2] + origin[:2]) / PITCH
     areas = config.get('clearance', {})
     # A saved interaction can put the player outside the planned aisles.
     # Work in metres from the soles, leaving room for the raised deck.
@@ -123,6 +170,12 @@ def build(args, dest):
     if plot:
         sections.write(plot, scene, config, areas, None)
     materials = {slot: palette[slot] for slot in scene.groups}
+    covers, artwork = [], {}
+    glass = [vector(spec, (7,)) for spec in config.get('instrument_glass', [])]
+    if glass:
+        covers.append(kit.instrument_glass(glass, bounds))
+        materials['rs_pane'] = ((1, 1, 1), .09, 0, .001)
+        artwork['rs_pane'] = np.ones((16, 16, 3), dtype='uint8')
     manifest = dict(version=1, module=key(config['module']), room=key(config['room']),
                     low=low.tolist(), high=high.tolist(), cuts=cuts)
     # Local diffuse return for the engine's six-direction model probes.
@@ -140,12 +193,26 @@ def build(args, dest):
         asset = fixtures.FAMILIES[key(item['model'])]
         anchor = vector(item['anchor']).tolist()
         template = key(item['template'])
+        probe_lit = item.get('probe_lit', False)
+        if not isinstance(probe_lit, bool):
+            raise ValueError(f'Expected a boolean for probe_lit on {template}')
+        side = item.get('pearl_side')
+        if (side is not None or asset is fixtures.BRIDGE_HATCH) and (
+                asset.model != fixtures.HATCH.model or type(side) is not int or side not in (-1, 1)):
+            raise ValueError(f'Expected a hatch face of -1 or 1 for {template}')
         binding = (asset.model, template)
         if binding in bindings:
-            bindings[binding]['anchors'].append(anchor)
+            prop, settings = bindings[binding]
+            if (asset, probe_lit, side) != settings:
+                raise ValueError(f'Conflicting fixture settings for {template}')
+            prop['anchors'].append(anchor)
             continue
         prop = asset.bind(base, palette, template, anchor)
-        bindings[binding] = prop
+        if side is not None:
+            asset.pearl_face(prop, side)
+        if probe_lit:
+            prop['probe_lit'] = True
+        bindings[binding] = prop, (asset, probe_lit, side)
         manifest.setdefault('furniture', []).append(prop)
         for part in prop['rig']['parts'].values():
             for surface in part['surfaces']:
@@ -153,13 +220,17 @@ def build(args, dest):
                 materials[slot] = palette[slot]
 
     reflections = {}
+    if 'rs_case' in materials:
+        reflections['rs_case'] = fixtures.LOCKER.case_reflection
     for name, tuning in config.get('reflections', {}).items():
         slot = 'rs_' + key(name)
         gain, blur = vector(tuning, (2,))
-        if (slot not in materials or materials[slot][3] or materials[slot][2] < .1
+        if (slot not in materials or (slot != 'rs_pane' and (materials[slot][3] or materials[slot][2] < .1))
                 or not 0 < gain <= 8 or not .001 <= blur <= .5):
             raise ValueError(f'Invalid reflection material, gain or blur for {name}')
         reflections[slot] = (gain, blur)
+    if hits and 'rs_passdeck' in reflections:
+        reflections['rs_pitted'] = reflections['rs_passdeck']
 
     def ambient(p, n, ao):
         return np.broadcast_to(fill, (len(p), 2))
@@ -179,10 +250,19 @@ def build(args, dest):
         print(f"{manifest['room']}: {len(config['parts'])} placements, {len(cuts)} cuts, "
               f"{len(areas)} clearances checked")
         return
-    kit.export(scene, dest, materials, ambient, manifest, args.baker.resolve(), {},
+    baked = battle_wear.deck_maps(patches, materials) if hits else {}
+    for prop, (asset, _, _) in bindings.values():
+        if isinstance(asset, fixtures.PressureHatch):
+            slots = (asset.enamel, 'rs_ivory') if asset is fixtures.BRIDGE_HATCH else (asset.enamel,)
+            for slot in slots:
+                if slot not in baked:
+                    baked[slot] = fixtures.hatch_map(prop, slot, materials[slot])
+    kit.export(scene, dest, materials, ambient, manifest, args.baker.resolve(), artwork,
+               covers=covers, baked_finishes=baked,
                room_position=origin, probe_box=probe, power=power,
-               polish=True, local_density=False, prefix=prefix, pulse=pulse,
-               reflection_tuning=reflections, light_profile=profile, light_falloff=falloff)
+               polish=True, air_pockets=air, prefix=prefix, pulse=pulse,
+               reflection_tuning=reflections, light_profile=profile, light_falloff=falloff,
+               light_pockets=pockets, light_panels=panels, service_wear=service_wear)
 
 def pack(args, dest):
     pixels = {}

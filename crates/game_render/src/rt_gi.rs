@@ -28,7 +28,8 @@ use bevy::render::extract_component::ExtractComponentPlugin;
 use bevy::render::extract_resource::{ExtractResource, ExtractResourcePlugin};
 use bevy::render::render_asset::RenderAssets;
 use bevy::render::render_resource::binding_types::{
-    acceleration_structure, storage_buffer_read_only, storage_buffer_sized, uniform_buffer,
+    acceleration_structure, storage_buffer_read_only, storage_buffer_read_only_sized,
+    storage_buffer_sized, uniform_buffer,
 };
 use bevy::render::render_resource::{
     BindGroup, BindGroupEntries, BindGroupLayoutDescriptor, BindGroupLayoutEntries, Buffer,
@@ -166,6 +167,8 @@ fn combat_bounding_sphere(area: Option<&AreaLights>) -> (bool, Vec4) {
 #[derive(Resource)]
 pub struct RtGiResources {
     volume: Buffer,
+    previous: Buffer,
+    pub(crate) generation: u32,
     params_buf: Buffer,
     layout: BindGroupLayoutDescriptor,
     far_pipeline: CachedComputePipelineId,
@@ -248,6 +251,7 @@ fn update_state(
     visual: Option<Res<kjk_game::visual_settings::VisualSettings>>,
     queries: Option<Res<RayQueries>>,
     primary: PrimaryScene,
+    preview: Option<Res<kjk_game::scene::room_switch::Preview>>,
     origin: Option<Res<RenderOrigin>>,
     scene_lights: Option<Res<SceneLights>>,
     area_lights: Option<Res<AreaLights>>,
@@ -287,7 +291,10 @@ fn update_state(
     let rev = primary.rev();
     let rev_changed = last_gen.3 != rev;
     last_gen.3 = rev;
-    let reset = rev_changed || (active && !last_gen.1) || (active && !c1_only && last_gen.2);
+    let reset = rev_changed
+        || preview.as_ref().is_some_and(DetectChanges::is_changed)
+        || (active && !last_gen.1)
+        || (active && !c1_only && last_gen.2);
     if reset {
         last_gen.0 = last_gen.0.wrapping_add(1);
         *prev_origins = None;
@@ -449,6 +456,12 @@ fn init(mut commands: Commands, device: Res<RenderDevice>, cache: Res<PipelineCa
     let volume = device.create_buffer(&BufferDescriptor {
         label: Some("rt_gi_ddgi_volume"),
         size: VOLUME_BYTES,
+        usage: BufferUsages::STORAGE | BufferUsages::COPY_DST | BufferUsages::COPY_SRC,
+        mapped_at_creation: false,
+    });
+    let previous = device.create_buffer(&BufferDescriptor {
+        label: Some("rt_gi_previous"),
+        size: VOLUME_BYTES,
         usage: BufferUsages::STORAGE | BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
@@ -464,6 +477,7 @@ fn init(mut commands: Commands, device: Res<RenderDevice>, cache: Res<PipelineCa
                 storage_buffer_read_only::<Vec4>(false),
                 storage_buffer_read_only::<UVec2>(false),
                 storage_buffer_read_only::<[u32; 3]>(false),
+                storage_buffer_read_only_sized(false, NonZero::new(VOLUME_BYTES)),
             ),
         ),
     );
@@ -496,6 +510,8 @@ fn init(mut commands: Commands, device: Res<RenderDevice>, cache: Res<PipelineCa
     });
     commands.insert_resource(RtGiResources {
         volume,
+        previous,
+        generation: 0,
         params_buf,
         layout,
         far_pipeline,
@@ -678,6 +694,7 @@ fn update_pass(
 
     res.frame_counter = res.frame_counter.wrapping_add(1);
     res.was_active = true;
+    res.generation = state.generation;
     let params_bytes = pack_params(&state, res.frame_counter);
     queue.write_buffer(&res.params_buf, 0, &params_bytes);
     // Write the 128-byte DdgiHeader directly from the CPU before dispatching so no workgroup
@@ -717,6 +734,7 @@ fn update_pass(
                     fitted_buf.buffer.as_entire_binding(),
                     structures.room_geoms().as_entire_binding(),
                     structures.room_tris().as_entire_binding(),
+                    res.previous.as_entire_binding(),
                 )),
             ),
         ));
@@ -728,7 +746,11 @@ fn update_pass(
     let diagnostics = ctx.diagnostic_recorder();
     let diagnostics = diagnostics.as_deref();
     let time_span = diagnostics.time_span(ctx.command_encoder(), "rt_gi");
-    // Pass 1: Far cascade (C1). Separate compute pass ensures a Vulkan storage barrier before C0 reads C1.
+    // Rays gather from neighbouring cells across workgroups. Freeze the volume once
+    // before either dispatch so every path advances exactly one bounce per frame.
+    ctx.command_encoder()
+        .copy_buffer_to_buffer(&res.volume, 0, &res.previous, 0, VOLUME_BYTES);
+    // Pass 1: Far cascade (C1).
     if !state.skip_far {
         let far_span = diagnostics.time_span(ctx.command_encoder(), "rt_gi_far");
         {

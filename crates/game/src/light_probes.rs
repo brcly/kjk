@@ -1747,6 +1747,7 @@ struct Entry {
     room_target: Vec4,
     room_now: Vec4,
     valid: bool,
+    full_probe: bool,
     hybrid: bool,
     /// Whether the model is a creature's body. The light of a room's lamps
     /// levels off on it (`character_lamp_limit` in
@@ -2025,7 +2026,9 @@ fn light_objects(
             })
             .collect();
         let bounce = loaded.images.room_bounce();
-        let enabled = !bounce.is_empty() && preview.is_none_or(|p| p.remastered());
+        let fixtures = &loaded.images.room_art.probe_lit;
+        let enabled =
+            (!bounce.is_empty() || !fixtures.is_empty()) && preview.is_none_or(|p| p.remastered());
         let switched = state.bounce_enabled != enabled;
         state.bounce_enabled = enabled;
         let lamps_changed = lamps != state.lamps || switched;
@@ -2099,7 +2102,11 @@ fn light_objects(
                     // so a model in the floor's shade stayed bright. The owner
                     // said on 21 November 2026: "plasteel cylinder in the shade
                     // is too bright".
-                    entry.target = if loaded.baked && !probed.rescued {
+                    // Keep the room lamps in the probe of a distant fixture.
+                    // The shader then leaves the camera-ranked lamps out.
+                    entry.full_probe =
+                        enabled && !loaded.baked && !probed.hybrid && fixtures.contains(&index);
+                    entry.target = if entry.full_probe || (loaded.baked && !probed.rescued) {
                         probed.light
                     } else {
                         without_lamps(
@@ -2236,11 +2243,12 @@ fn light_objects(
         {
             if entry.valid {
                 // Slot metadata in `.w`:
-                // 0: 1.0 (valid), 1: sun1 vis, 2: direct_scale, 3: sun2 vis, 4: room index, 5: the kind
-                // (`model_kind`).
+                // 0: 1.0 (valid) or 2.0 (includes lamps), 1: sun1 vis, 2: direct_scale,
+                // 3: sun2 vis, 4: room index, 5: the kind (`model_kind`).
                 let kind = model_kind(entry.hybrid, entry.character);
                 slot.light = std::array::from_fn(|axis| {
                     entry.now[axis].extend(match axis {
+                        0 if entry.full_probe => 2.0,
                         0 => 1.0,
                         1 => entry.sun_now,
                         2 => entry.direct_scale_now,

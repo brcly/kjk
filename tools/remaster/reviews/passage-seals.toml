@@ -1,0 +1,27 @@
+title = "Endar Spire · First passage hatchways"
+
+[[section]]
+module = "end_m01aa"
+title = "From the first passage"
+note = "Check the pale bulkhead, burgundy quarters, inset lamp channels and footing on both approaches."
+[section.shots]
+forward = [36.65,20.713,0.03,0,1,69]
+aft = [25.2,20.713,0.03,180,1,73]
+port = [36.7,19.1,0.23,35,-4,75]
+starboard = [24.98,19.47,0.05,152,1,83]
+hall = [33.45,20.713,0.08,0,0,73]
+reverse = [28.62,20.713,0.11,180,0,73]
+
+[[section]]
+module = "end_m01aa"
+title = "At the threshold"
+note = "Follow the two jambs to the header and the deck. Look for exposed track gaps and signs of contact with the leaves."
+[section.shots]
+lip = [39.62,20.69,0.12,68,5,81]
+crown = [39.06,20.65,0.13,24,40,86]
+heel = [38.95,20.63,-0.38,-43,-23,69]
+mats = [37.6,20.713,1.2,0,-53,75]
+aftlip = [22.22,20.67,0.23,253,1,83]
+aftfoot = [23.25,20.74,-0.26,135,-28,81]
+cabin = [17.42,20.71,0.07,0,0,76]
+junction = [44.35,20.78,0.10,180,0,77]

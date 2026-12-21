@@ -27,14 +27,17 @@ RECIPES = {'end_m01aa': COMMAND, 'end_m01ab': escape.RECIPES}
 LIBRARIES = {
     'passage': {'02a', '03a', '04a', '10', '05a', '09', '06b', '06a', '07a', '08a',
                 '08b', '08c', '09a', '10a', '11a', '12a'},
-    'evacuation': {'08b', '08c', '09a'},
+    'passage_liner': {'06a', '02a', '03a', '10', '05a', '09', '06b', '08b', '08c', '09a'},
+    'junction_hull': {'03a'},
     'doorway': {'02a', '03a', '04a', '05a', '09', '06a', '08a', '08b', '08c', '09a', '10a', '11a'},
-    'junction': {'03a', '05a', '06a', '06b', '08a', '09', '09a', '10'},
+    'junction': {'03a', '05a', '06a', '06b', '08a', '09', '10'},
     'watch': {'04a', '05a', '08a', '10a', '11a'},
-    'crossing': {'05a', '09'},
+    'crossing': {'06a', '05a', '09', '10', '06b', '08b', '08c', '09a'},
     'command': {'06a'},
+    'aft': {'08b'},
     'escape': {'10a', '11a', '12a'},
     'bridge': {'07a'},
+    'relay': {'08a'},
 }
 
 
@@ -86,7 +89,7 @@ def cabin(dest, args):
             'moving',
             {k: k for k in 'object01 object02 object03 object04 mesh01 mesh02 box18 mesh03'.split()},
         ),
-        ('story', 'story', {k: k for k in ('BerthKit', 'Cards', 'Watch')}),
+        ('story', 'story', {k: k for k in ('Cards', 'Watch')}),
     ]:
         folder = dest / directory
         folder.mkdir(exist_ok=True)
@@ -182,7 +185,8 @@ def build(args):
     for key, job in jobs.items():
         dest = root / key
         run('rooms', 'build', job, '--baker', args.baker, '--out', dest / 'baked')
-        ready.append(cook(dest, args.reducer, split=key in ('03a', '06a', '07a', '09a')))
+        # The pressed junction liners now fit the normal group budget.
+        ready.append(cook(dest, args.reducer, split=key in ('06a', '07a', '09a')))
     mode = '--bundle' if args.bundle else '--compact'
     options = ['--lz4'] if args.lz4 else []
     run('rooms', 'pack', *ready, mode, *options, '--out', root / 'preview')

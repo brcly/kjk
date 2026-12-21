@@ -53,7 +53,8 @@ const MAX_LIGHTS: usize = 32;
 const MAX_DIST: f32 = 36.0;
 const LOCAL_DENSITY: f32 = 0.0065;
 const SUN_DENSITY: f32 = 0.009;
-const UNIFORM_BYTES: usize = 1648;
+const UNIFORM_WORDS: usize = 7 + MAX_LIGHTS * 4;
+const UNIFORM_BYTES: usize = UNIFORM_WORDS * 16;
 
 /// Fitted lights of the active scene kept on CPU for volumetric selection (`scene.rs`).
 #[derive(Resource, Default)]
@@ -64,6 +65,8 @@ pub(crate) struct VolLight {
     pub(crate) pos_radius: Vec4,
     pub(crate) color_strength: Vec4,
     pub(crate) aim_cone: Vec4,
+    /// Fitted strip direction and half-length. Zero for point sources.
+    pub(crate) axis: Vec4,
 }
 
 /// Extracted frame parameters consumed by `volumetrics.wesl`.
@@ -258,43 +261,56 @@ fn gather_volumetric_lights(
         return;
     }
     let max_dist_sq = (MAX_DIST + 8.0) * (MAX_DIST + 8.0);
-    let push_candidate =
-        |list: &mut Vec<(f32, VolLight)>, pos: Vec3, radius: f32, rgb: Vec3, aim: Vec4| {
-            let luma = rgb.x * 0.299 + rgb.y * 0.587 + rgb.z * 0.114;
-            if luma <= 0.04 || radius <= 0.2 {
-                return;
-            }
-            let to_light = pos - cam_pos;
-            let forward_dist = to_light.dot(cam_fwd);
-            if forward_dist < -radius {
-                return;
-            }
-            let dist_sq = to_light.length_squared();
-            if dist_sq > max_dist_sq {
-                return;
-            }
-            let fwd_dot = if dist_sq > 1e-6 {
-                forward_dist / dist_sq.sqrt()
-            } else {
-                1.0
-            };
-            let view_weight = 0.35 + 0.65 * ((fwd_dot + 0.2) / 1.2).clamp(0.0, 1.0);
-            let score = (luma * radius.clamp(1.0, 14.0) * view_weight) / (1.0 + dist_sq * 0.06);
-            list.push((
-                score,
-                VolLight {
-                    pos_radius: pos.extend(radius),
-                    color_strength: rgb.extend(0.0),
-                    aim_cone: aim,
-                },
-            ));
+    let push_candidate = |list: &mut Vec<(f32, VolLight)>,
+                          pos: Vec3,
+                          radius: f32,
+                          rgb: Vec3,
+                          aim: Vec4,
+                          axis: Vec4| {
+        let luma = rgb.x * 0.299 + rgb.y * 0.587 + rgb.z * 0.114;
+        if luma <= 0.04 || radius <= 0.2 {
+            return;
+        }
+        // The conservative sphere covers both rounded ends of the strip.
+        let reach = radius + axis.w;
+        let to_light = pos - cam_pos;
+        let forward_dist = to_light.dot(cam_fwd);
+        if forward_dist < -reach {
+            return;
+        }
+        let dist_sq = to_light.length_squared();
+        if dist_sq > max_dist_sq && dist_sq > (MAX_DIST + reach).powi(2) {
+            return;
+        }
+        let fwd_dot = if dist_sq > 1e-6 {
+            forward_dist / dist_sq.sqrt()
+        } else {
+            1.0
         };
+        let view_weight = 0.35 + 0.65 * ((fwd_dot + 0.2) / 1.2).clamp(0.0, 1.0);
+        let score = (luma * radius.clamp(1.0, 14.0) * view_weight) / (1.0 + dist_sq * 0.06);
+        list.push((
+            score,
+            VolLight {
+                pos_radius: pos.extend(reach),
+                color_strength: rgb.extend(0.0),
+                aim_cone: aim,
+                axis,
+            },
+        ));
+    };
 
     for light in &fitted.0 {
         let pos = light.position_radius.truncate();
         let radius = light.position_radius.w;
         let lin_col = light.colour;
-        push_candidate(&mut candidates, pos, radius, lin_col, light.aim);
+        let axis =
+            if visual.volumetrics_quality == kjk_game::visual_settings::VolumetricsQuality::Ultra {
+                light.way
+            } else {
+                Vec4::ZERO
+            };
+        push_candidate(&mut candidates, pos, radius, lin_col, light.aim, axis);
     }
 
     if let Some(blades) = blades.as_ref() {
@@ -307,7 +323,14 @@ fn gather_volumetric_lights(
                 light.color_multiplier.y.max(0.0).powf(2.2),
                 light.color_multiplier.z.max(0.0).powf(2.2),
             ) * mult;
-            push_candidate(&mut candidates, pos, radius, lin_col, Vec4::ZERO);
+            push_candidate(
+                &mut candidates,
+                pos,
+                radius,
+                lin_col,
+                Vec4::ZERO,
+                Vec4::ZERO,
+            );
         }
     }
 
@@ -328,7 +351,14 @@ fn gather_volumetric_lights(
                     light.color_multiplier.y.max(0.0).powf(2.2),
                     light.color_multiplier.z.max(0.0).powf(2.2),
                 ) * (mult * 0.25);
-                push_candidate(&mut candidates, pos, radius, lin_col, Vec4::ZERO);
+                push_candidate(
+                    &mut candidates,
+                    pos,
+                    radius,
+                    lin_col,
+                    Vec4::ZERO,
+                    Vec4::ZERO,
+                );
             }
         }
     }
@@ -416,7 +446,7 @@ fn init(mut commands: Commands, cache: Res<PipelineCache>, fullscreen: Res<Fulls
             (
                 texture_depth_2d(),
                 uniform_buffer::<ViewUniform>(true),
-                uniform_buffer::<[Vec4; 103]>(false),
+                uniform_buffer::<[Vec4; UNIFORM_WORDS]>(false),
             ),
         ),
     );
@@ -428,7 +458,7 @@ fn init(mut commands: Commands, cache: Res<PipelineCache>, fullscreen: Res<Fulls
                 texture_2d(TextureSampleType::Float { filterable: false }),
                 texture_depth_2d(),
                 uniform_buffer::<ViewUniform>(true),
-                uniform_buffer::<[Vec4; 103]>(false),
+                uniform_buffer::<[Vec4; UNIFORM_WORDS]>(false),
             ),
         ),
     );
@@ -484,7 +514,7 @@ fn prepare(
                     (
                         texture_depth_2d(),
                         uniform_buffer::<ViewUniform>(true),
-                        uniform_buffer::<[Vec4; 103]>(false),
+                        uniform_buffer::<[Vec4; UNIFORM_WORDS]>(false),
                         acceleration_structure(),
                     ),
                 ),
@@ -786,6 +816,7 @@ fn pack_uniform(
             &mut at,
             light.aim_cone.to_array().map(f32::to_bits),
         );
+        write_words(&mut bytes, &mut at, light.axis.to_array().map(f32::to_bits));
     }
     bytes
 }
@@ -935,7 +966,11 @@ fn pass(
         bounds,
         frame.0,
         visual.volumetrics_strength,
-        visual.volumetrics_quality.as_u32(),
+        // The grid's numeric selector groups High and Ultra together.
+        match visual.volumetrics_quality {
+            kjk_game::visual_settings::VolumetricsQuality::Ultra => 3,
+            quality => quality.as_u32(),
+        },
     );
     queue.write_buffer(&entry.uniform_buf, 0, &uniform_bytes);
 

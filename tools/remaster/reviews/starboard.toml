@@ -16,7 +16,7 @@ aftseal = [42.28, 101.15, 1.54, 90, 0, 77]
 [[section]]
 module = "end_m01ab"
 title = "Escape deck"
-note = "Two turns, one warning light and a clear route down the central passage."
+note = "Follow the darkened rail past the first bend to the branch towards stores."
 [section.shots]
 first = [48.33, 120.14, 1.56, 0, 1, 77]
 bend = [56.21, 120.14, 1.57, -28, 0, 74]

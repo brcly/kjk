@@ -176,6 +176,9 @@ pub struct WindowLight {
 pub(super) struct Furniture {
     template: String,
     anchors: Vec<[f32; 3]>,
+    /// Keep the complete local probe on a fixture visible from a long way off.
+    #[serde(default)]
+    pub(super) probe_lit: bool,
     #[serde(default)]
     surfaces: Vec<Surface>,
     rig: Option<Rig>,
@@ -289,6 +292,7 @@ impl Rig {
 #[derive(Default)]
 pub struct Assets {
     pub(crate) bounce: Vec<Bounce>,
+    pub(crate) probe_lit: BTreeSet<usize>,
     pub detail: BTreeMap<usize, BTreeMap<usize, Detail>>,
     pub textures: BTreeSet<String>,
     /// The headless viewer can load before logging starts. Report failures

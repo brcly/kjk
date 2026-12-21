@@ -8,6 +8,7 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_headwall import Section, SWATCHES
+from cabin_layout import AISLE_HALF, BENCH_ORIGIN, DESK_Z, SEAT_PITCH, SEAT_RADIUS
 
 
 def group(parent, name, at=(0, 0, 0), angle=0):
@@ -175,20 +176,30 @@ def pazaak_card(game, x, y, angle, value=None, *, side=False, z=.0021):
 
 
 def watch_game(root):
-    # A folding travel set spans one cushion. Its felt base beds into the
-    # leather and its rigid playing surface sits above the highest stitch.
-    game = group(root, 'Unfinished hand', (.968, 3.136, -.719), -.43)
-    game.box('Felt base', 'web', 0, 0, -.037, .415, .381, .055, .021)
-    game.box('Travel board', 'oxide', 0, 0, -.012, .45, .408, .024, .011)
-    game.box('Baize', 'duvet', 0, 0, -.001, .42, .382, .006, .002)
+    # The two neighbours look along the bench, across the second cushion.
+    # Keep the draw pile towards the open floor, within reach of either hand.
+    angle = 1.5*SEAT_PITCH
+    r = SEAT_RADIUS-.047
+    at = (BENCH_ORIGIN[0]+AISLE_HALF+r*sin(angle), BENCH_ORIGIN[1]+r*cos(angle), -.713)
+    game = group(root, 'Unfinished hand', at, -pi/2-angle)
+    # Soft felt beds into the leather. Keep the rigid leaves clear of its crown.
+    game.box('Felt base', 'web', 0, 0, -.046, .408, .368, .048, .018)
     for s in (-1, 1):
-        game.box('Edge binding', 'rim', s*.215, 0, -.002, .011, .377, .012, .004)
+        game.box('Folding leaf', 'oxide', 0, s*.103, -.012, .45, .202, .024, .008)
+        game.box('Baize', 'duvet', 0, s*.099, -.001, .42, .182, .006, .002)
         game.box('Corner binding', 'band', 0, s*.187, .002, .396, .005, .003, .001)
-        for x in (-.179, .179):
-            disk(game, 'Stud', 'rim', x, s*.164, .001, .005, .006, 12)
-    game.box('Hinge', 'iron', 0, 0, .002, .406, .013, .006, .002)
-    for x in (-.137, .137):
-        game.box('Latch', 'rim', x, -.205, -.014, .042, .009, .016, .003)
+        for x in (-.215, .215):
+            game.box('Edge binding', 'rim', x, s*.100, -.002, .011, .177, .012, .004)
+            disk(game, 'Stud', 'rim', x, s*.165, .003, .005, .0035, 12)
+        for x in (-.137, .137):
+            game.box('Latch', 'rim', x, s*.205, -.014, .042, .009, .016, .003)
+    # Alternating knuckles around a single pin on the fold line.
+    game.box('Spine', 'seal', 0, 0, -.012, .435, .012, .020, .003)
+    for i in range(-3,4):
+        x = i*.061
+        cable(game, 'Hinge', 'rim' if i%2 else 'iron', [(x-.03,0,0), (x+.03,0,0)], .005)
+    for s in (-1,1):
+        disk(game, 'Pivot', 'alloy', s*.216, 0, -.005, .004, .006, 12)
 
     # Near player stands on 19 after the second draw. The far player draws
     # a third main card, plays -4 to get back under 20 and can still draw.
@@ -201,6 +212,9 @@ def watch_game(root):
     pazaak_card(game, -.044, .089, pi+.053, 8)
     pazaak_card(game, -.134, .082, pi-.117, -4, side=True)
 
+    # Two short sprung retainers leave the sides open to lift the next card.
+    for s in (-1, 1):
+        game.box('Deck stop', 'rim', .143, -.088+s*.056, .015, .049, .005, .027, .002)
     game.box('Main deck', 'alloy', .143, -.088, .016, .076, .103, .028, .003)
     for i in range(5):
         game.box('Deck edge', 'iron', .143, -.088, .006+i*.005, .078, .105, .0016, .0006)
@@ -215,7 +229,7 @@ def watch_game(root):
 
 
 def station(root):
-    phone = group(root, 'Watch headset', (1.173, 6.717, -.519), -.33)
+    phone = group(root, 'Watch headset', (1.173, 6.717, DESK_Z), -.33)
     # The earpads rest on the desk. The bow sits between the two yokes.
     for s in (-1, 1):
         x = .101*s
@@ -245,8 +259,82 @@ def station(root):
         phone.box('Watch stripe', 'bone', .062, y, .068, .011, .007, .003, .001)
 
 
+def watch_lead(root):
+    """Run from the outer ear shell to a right-angle plug on the return."""
+    desk = group(root, 'Comms lead', (0, 0, DESK_Z))
+    jack = group(desk, 'Recessed jack', (.604, 7.351, 0))
+    disk(jack, 'Rebate', 'iron', 0, 0, 0, .004, .034)
+    disk(jack, 'Ferrule', 'rim', 0, 0, .003, .007, .028, 12)
+    disk(jack, 'Socket', 'seal', 0, 0, .006, .009, .021)
+    disk(jack, 'Elbow', 'iron', 0, 0, .008, .037, .016, 16)
+    disk(jack, 'Cap', 'alloy', 0, 0, .036, .039, .012, 16)
+    jack.box('Angle', 'iron', 0, -.017, .023, .026, .036, .024, .006)
+    for i in range(5):
+        y = -.034 - .005*i
+        cable(jack, 'Boot', 'signal' if i == 0 else 'seal',
+              [(0, y, .023), (0, y-.004, .023)], .011-.001*i)
+
+    # Tangent joins, with the slack resting on the desk between the ends.
+    r = .0045
+    path = []
+    def bend(a, b, c, d):
+        a, b, c, d = map(Vector, (a, b, c, d))
+        for i in range(0 if not path else 1, 17):
+            t = i/16
+            u = 1-t
+            path.append(a*u**3 + b*(3*t*u*u) + c*(3*t*t*u) + d*t**3)
+
+    bend((1.306, 6.645, .042), (1.371, 6.623, .042),
+         (1.427, 6.631, r), (1.445, 6.724, r))
+    bend(path[-1], (1.481, 6.910, r), (1.238, 7.094, r), (1.005, 7.003, r))
+    bend(path[-1], (.772, 6.912, r), (.604, 7.041, r), (.604, 7.184, r))
+    bend(path[-1], (.604, 7.239, r), (.604, 7.261, .023), (.604, 7.295, .023))
+    cable(desk, 'Flexible lead', 'seal', path, r)
+    cable(desk, 'Ear strain relief', 'iron', path[:3], .009)
+    cable(desk, 'Crimp', 'rim', path[2:4], .007)
+
+
+def side_deck(root):
+    """Spare cards in a pocket case beside the other terminal."""
+    case = group(root, 'Side deck case', (-1.921, 6.865, DESK_Z), .21)
+    box = case.box
+    box('Shell', 'oxide', 0, 0, .005, .212, .139, .010, .004)
+    box('Lining', 'web', 0, 0, .010, .202, .130, .004, .001)
+    for side in (-1, 1):
+        box('Cheek', 'oxide', side*.102, 0, .022, .008, .139, .028, .002)
+        box('Lip', 'rim', 0, side*.066, .022, .197, .007, .028, .002)
+        box('Hinge', 'band', side*.069, .069, .040, .044, .013, .014, .005)
+        # Thin dividers keep a thumb gap either side of the stacks.
+        x = side*.046
+        for i in range(3):
+            box('Card edge', 'alloy', x, 0, .014+i*.004, .076, .103, .004, .0009)
+        face_up = side < 0
+        pazaak_card(case, x, 0, 0, -3 if face_up else None, side=face_up, z=.024)
+        # Webbing slips down the clearance at the sides of each stack.
+        path = [(-.041,.011,-.002,0), (-.041,.024,-.002,.001),
+                (-.038,.028,-.001,.002), (.038,.028,.001,.002),
+                (.041,.024,.002,.001), (.041,.011,.002,0)]
+        sweep(case, 'Deck strap', 'web',
+              [[(x+u, -.048, h), (x+u, -.033, h),
+                (x+u+dx, -.033, h+dz), (x+u+dx, -.048, h+dz)]
+               for u,h,dx,dz in path], .0005)
+    box('Divider', 'iron', 0, 0, .021, .004, .125, .021, .001)
+    box('Catch', 'band', 0, -.070, .024, .033, .010, .023, .003)
+    box('Release', 'seal', 0, -.075, .023, .019, .004, .009, .001)
+
+    # The lining clears the straps with the lid folded down. The hinge
+    # holds the cover partway open, leaving just one coloured face visible.
+    lid = group(case, 'Open lid', (0, .069, .041))
+    lid.frame @= Matrix.Rotation(1.90, 4, 'X')
+    lid.box('Cover', 'oxide', 0, .069, 0, .212, .138, .010, .004)
+    lid.box('Binding', 'rim', 0, .069, .005, .193, .122, .002, .0008)
+    lid.box('Padded lining', 'duvet', 0, .069, .007, .187, .116, .003, .001)
+    lid.box('Tongue', 'band', 0, .139, .008, .026, .009, .012, .002)
+
+
+
 def caf(root):
-    table = group(root, 'Spilled caf', (2.405, 6.886, -.519), -.52)
+    table = group(root, 'Spilled caf', (2.405, 6.886, DESK_Z), -.52)
     cup = group(table, 'Tipped beaker', (0, 0, .066))
     cup.frame @= Matrix.Rotation(pi/2, 4, 'X')
 
@@ -300,8 +388,9 @@ def build(path):
         surface = bpy.data.materials.new('rs_'+mat)
         surface.diffuse_color = (*[(v/255)**2.2 for v in bytes.fromhex(color)], 1.)
     for name, makers in [('BerthKit', [kitbag]), ('Cards', [watch_game]),
-                         ('Watch', [station, caf])]:
+                         ('Watch', [station, watch_lead, side_deck]), ('Spare props', [caf])]:
         collection = bpy.data.collections.new(name)
+        collection.hide_viewport = collection.hide_render = name == 'Spare props'
         scene.collection.children.link(collection)
         for make in makers:
             make(collection)

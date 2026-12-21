@@ -3,10 +3,12 @@
 import argparse
 from pathlib import Path
 
-from approach import alarm, liner
+from approach import passage, wall
 from room_job import Job
-from runs import PITCH, Run, tracks
-from watch import frame
+from runs import (
+    ACROSS, ALONG, LINER_PANEL, LINER_RIB, PITCH, SPUR_END, SPUR_START, THROAT_HALF,
+    Run, shutter_slot, tracks,
+)
 
 Z = 1.267
 
@@ -16,9 +18,14 @@ def passage_finish(job):
                            alloy=[4.54, 0.039], iron=[3.33, 0.081], ruby=[3.69, 0.083])
 
 
-def pressure_hatch(job, template, anchor):
+def pressure_hatch(job, template, anchor, *, probe_lit=False, bridge_side=None):
     """Bind one intact moving door at its surveyed room-local pivot."""
-    job.fixtures.append({'model': 'dor_lhr01', 'template': template, 'anchor': anchor})
+    fixture = {'model': 'dor_lhr01', 'template': template, 'anchor': anchor}
+    if probe_lit:
+        fixture['probe_lit'] = True
+    if bridge_side is not None:
+        fixture.update(model='bridge_hatch', pearl_side=bridge_side)
+    job.fixtures.append(fixture)
 
 
 def command(survey, path):
@@ -78,46 +85,76 @@ def command(survey, path):
         ]
     x, y = 6.77, 0.085
     trunk = Run(job, x, -14.29, 90, 28.75, z=Z)
-    trunk.branch_deck(14.375, 4.975, left=True)
-    trunk.row('Keel', 6)
-    for at, reverse in [(0, False), (trunk.length, True)]:
-        trunk.place('Sill', at, reverse)
-        trunk.place('Seal', at, reverse)
+    # The east rail continues uninterrupted through the fight. Only the
+    # west side turns away into the passage to the damaged hatch.
+    job.config['deck_datum'] = [x, y]
+    for start in (-14.29, y+ALONG):
+        run = Run(job, x, start, 90, trunk.length/2-ALONG, z=Z)
+        passage(run, 2, canopy='CanopySplit')
+        wall(run, 2, True)
+    wall(trunk, 6, damage={(1, 1): 'Ding', (3, -1): 'Spall'})
+    for part in ('DuelCeiling', 'DuelHull', 'DuelDeck'):
+        job.put(part, x, y, z=Z)
+    job.config['deck_paths'] += [[x, y-ALONG, x, y+ALONG, 0], [x-ACROSS, y, x, y, 0]]
+    job.config['light_pockets'] += [
+        [-9.22, y, 1.36, .78, 2.68, 1.53, 3.96, .21],
+        [x, y, 0., 1.83, 1.7, 1.36, 1.73, .28],
+        [x-ACROSS, y, 0., 1.56, 5.2, .84, 1.51, .1],
+    ]
+    for sign in (-1, 1):
+        job.config['light_pockets'] += [
+            [x-1.84, y+sign*1.84, Z+2.06, 3.12, 3.12, .72, 3.8, .67],
+            [x+1.12, y+sign*2.38, Z+2.06, 2.1, 2.6, .72, 2.9, .55],
+            [x-3.82, y+sign*3.82, Z+1.48, 2.15, 2.15, 1.22, 2.65, .24],
+        ]
+    job.config['air_pockets'] = [
+        [4.08, 3.57, 1.83, 1.92, 2.62, 1.01, .62],
+    ]
+    # The landing shares the uphill hatch. Keep its four pads level.
+    trunk.place('Bulkhead', 0)
+    trunk.place('Pads', 0)
+    trunk.place('Bulkhead', trunk.length, True)
+    trunk.place('Pads', trunk.length, True)
     tracks(job, x, -14.711, 0.428, 0.43, z=Z)
+    job.clearance['shutter'] = shutter_slot(x, -14.711, Z)
     tracks(job, x, 14.88, 0.427, 0.466, z=Z)
     tracks(job, -3.817, -5.503, 0, 0.251, z=Z, jammed=True)
     # Two live doors with the same model. The transverse door is a different,
     # damaged rig. Keep its arc emitters live.
-    for template, dy in [('end_door16', -14.711), ('end_door08', 14.88)]:
-        pressure_hatch(job, template, [6.7707, dy, -0.0408])
-    liner(trunk, ['Wall', 'Wall', 'Feed', 'Feed', 'Cold', 'Wall'])
-    alarm(trunk, 14.375, 6.8, 2.63)
-    for start, panels in [(-14.29, ['Wall', 'Cold']), (5.06, ['Breach', 'Wall'])]:
-        wall = Run(job, x, start, 90, 9.4, z=Z)
-        liner(wall, panels, reverse=True)
-    for at in (4.79, 23.96):
-        trunk.place('Keeper', at)
-    job.put('Turn', 1.73, -4.89, -90, z=Z)
-    job.put('FailedTurn', 1.73, 5.06, 180, z=Z)
-    job.put('Landing', 3.175, y, 180, z=Z)
-    arm = Run(job, -9.47, y, 0, 11.26, z=Z)
-    arm.row('Keel', 3)
-    Run(job, -9.47, y, 0, 11.20, z=Z).row('Deck', 3)
-    # The last two half-bays share a failed return with the damaged turn.
-    step = arm.length / 5
-    for i, part in enumerate(('Cold', 'Half', 'Cold')):
-        arm.place(part, (i + 0.5) * step, True, 2 * step / PITCH)
-    arm.place('Steam', 4 * step, True, 2 * step / PITCH)
-    arm.place('Frame', step, True)
-    arm.place('RecessedFrame', 3 * step, True)
-    for start, length in [(-9.47, 2.65), (-0.82, 2.61)]:
-        wall = Run(job, start, y, 0, length, z=Z)
-        wall.row('Half', 1)
-        wall.place('Frame', length * 0.5)
+    # The approach sees both leaves from beyond the reach of the local
+    # lamp list. Sample the return from the two lit faces of the jamb.
+    pressure_hatch(job, 'end_door16', [6.7707, -14.711, -0.0408], probe_lit=True)
+    job.config['bounce'] = [
+        [6.7707, -14.711 + side*.64, 1.40, 1.72, .68, .70, .72]
+        for side in (-1, 1)
+    ]
+    # The bridge-facing leaf shares its pale enamel with the exit opposite it.
+    pressure_hatch(job, 'end_door08', [6.7707, 14.88, -0.0408], bridge_side=1)
+    # The cap and hatch set the rib positions independently of the ceiling
+    # pitch. Terminate each pressing at the frame, including the short bays.
+    hatch = -3.82
+    start, end = hatch+SPUR_START, hatch+SPUR_END
+    arm = Run(job, start, y, 0, end-start, z=Z)
+    passage(arm, 3, deck='DuelSpur', canopy='CanopySplit')
+    edge = start
+    for rib in (-7.218, -2.714, None):
+        stop = end if rib is None else rib-LINER_RIB/2
+        count = round((stop-edge)/(2*LINER_PANEL))
+        span = (stop-edge)/count
+        for i in range(count):
+            arm.place('Half', edge-start+(i+.5)*span, True, span/(2*LINER_PANEL), family='Liner')
+        if rib is not None:
+            arm.place('Frame', rib-start, True, family='Liner')
+            edge = rib+LINER_RIB/2
+    for sign, limit in ((-1, start), (1, end)):
+        edge = hatch+sign*(THROAT_HALF+LINER_RIB)
+        arm.place('Frame', edge-start-sign*LINER_RIB/2, family='Liner')
+        arm.place('Half', (edge+limit)/2-start, False, abs(limit-edge)/(2*LINER_PANEL),
+                  family='Liner')
     job.clearance['shutter_crew'] = [[-8.755, 1.23, 0.032], [-8.02, 2.56, 0.314]]
-    job.put('Closure', -9.37, y, -90, z=Z)
-    job.put('EmergencyThroat', -3.82, -5.26, z=Z)
-    job.put('PassageSeal', -3.82, -5.26, 90, z=Z)
+    job.put('PassageBlind', -9.37, y, -90)
+    # The jamb lights and stops belong to the throat itself.
+    job.put('EmergencyThroat', hatch, -5.26, z=Z)
     job.write(path)
 
 
@@ -126,7 +163,8 @@ def forward(survey, path):
         'object' + str(i)
         for i in (94, 1179, 148, 1155, 149, 1169, 1164, 3158, 3180, 3159, 23, 3154, 3162, 3155, 285)
     ]
-    cuts.extend(['object01', 'object291'])
+    # plane08 carries the old red ceiling and end-wall fields across both bays.
+    cuts.extend(['object01', 'object291', 'plane08'])
     gate(survey, path, '08c', 'hc', cuts, 0.09, -4.67, 9.39)
 
 
@@ -134,7 +172,7 @@ def aft(survey, path):
     cuts = [
         'object' + str(i)
         for i in (5043, 5042, 5040, 5039, 5036, 5034, 5033, 5031, 5030, 5029, 5028, 5035)
-    ] + ['mesh10', 'mesh09', 'mesh11']
+    ] + ['mesh10', 'mesh09', 'mesh11', 'plane16', 'object20']
     gate(survey, path, '08b', 'hd', cuts, 0.135, -4.89, 9.39)
 
 
@@ -150,27 +188,76 @@ def gate(survey, path, room, prefix, cuts, x, y, length):
         [[x, 0.05, 1.52], [x - 4.87, y - 0.47, -0.05], [x + 4.87, y + length + 0.47, 3.41]],
         [0.747, 0.673],
     )
-    job.clearance['trunk'] = [[x - 1.32, y, 0.042], [x + 1.32, y + length, 2.38]]
+    # 08b has two raised areas in the stock walkmesh below the torn covers.
+    bottom = .25 if room == '08b' else .042
+    job.clearance['trunk'] = [[x - 1.32, y, bottom], [x + 1.32, y + length, 2.38]]
     hall = Run(job, x, y, 90, length, z=Z)
     passage_finish(job)
+    job.config['deck_datum'] = [x, y+length/2]
+    del job.reflections['walk']
+    # Both sides of the relay have two pairs of lozenges centred on
+    # the overhead bays (object1155 forward and object5028 aft).
+    passage(hall, 2, canopy='CanopySplit' if room == '08c' else 'AftRoof')
+    for reverse in (False, True):
+        wall(hall, 2, reverse)
+    for i in range(2):
+        centre = y + (i + .5) * hall.length / 2
+        for label, side in (('west', -1), ('east', 1)):
+            # The inset opal sits behind the bezel's 4.511 m front edge.
+            tip = x + side * 4.51
+            job.clearance[f'{label}_lens_{i}'] = [
+                [min(x, tip), centre-.12, Z-.13], [max(x, tip), centre+.12, Z+.74]
+            ]
+
     if room == '08c':
-        tracks(job, x, -5.096, 0.428, 0.435, z=Z)
-        tracks(job, x, 5.146, 0.433, 0.465, z=Z)
+        forward_link(hall)
     else:
-        tracks(job, x, -5.248, 0, 0.365, z=Z, jammed=True)
-        tracks(job, x, 4.925, 0.432, 0.437, z=Z)
-    # The bridge owns door 15. The far end of 08b has a damaged rig.
-    template, dy = ('end_door19', -5.096) if room == '08c' else ('end_door07', 4.925)
-    pressure_hatch(job, template, [x, dy, -0.0408])
-    job.config['bounce'] = [
-        [x, y + d, 1.63, 3.82, 0.48, 0.506, 0.54] for d in (1.56, length - 1.56)
-    ]
-    hall.line(2, frames=False)
-    hall.place('Web', length / 2)
-    for start, reverse in [(0, False), (length, True)]:
-        hall.place('Sill', start, reverse)
-        hall.place('Seal', start, reverse)
+        aft_link(hall)
     job.write(path)
+
+
+def aft_link(hall):
+    """The two bent skins and the damaged shutter are unique to the dead end."""
+    job = hall.job
+    x, y, z = hall.start
+    jam, relay = -5.248, 4.925
+    # Keep the jamb inside the shorter return and clear of the shutter pocket.
+    hall.place('AftEnd', 0, scale=(y-jam-.142)/.273)
+    hall.place('AftEnd', hall.length, True)
+    job.put('AftSheets', 0, 0)
+    tracks(job, x, jam, 0, y-jam, z=z, jammed=True)
+    tracks(job, x, relay, relay-(y+hall.length), .437, z=z)
+    pressure_hatch(job, 'end_door07', [x, relay, -.0408], probe_lit=True)
+    job.clearance.update(
+        relay_slot=shutter_slot(x, relay, z),
+        jam_slot=shutter_slot(x, jam, z),
+        landing=[[-1.37, 3.24, .035], [1.63, 4.45, 2.35]],
+        middle=[[-2, -2.07, .035], [2.26, .43, 2.35]],
+        footing=[[-.21, -4.49, .063], [.53, -3.70, 2.18]],
+    )
+    job.config['bounce'] = [
+        [x, relay+side*.64, 1.40, 1.72, .68, .70, .72] for side in (-1, 1)
+    ]
+
+
+def forward_link(hall):
+    """The bridge and relay share a bright two-bay pressure compartment."""
+    job = hall.job
+    x, y, z = hall.start
+    # Object3180 has seven clipped treads. The relay has one bare corner.
+    hall.place('Bulkhead', 0)
+    hall.place('RelayPads', 0)
+    hall.place('CabinSeal', hall.length, True)
+    relay, bridge = -5.096, 5.146
+    tracks(job, x, relay, .428, y-relay, z=z)
+    tracks(job, x, bridge, bridge-(y+hall.length), .465, z=z)
+    job.clearance['relay_slot'] = shutter_slot(x, relay, z)
+    job.clearance['bridge_slot'] = shutter_slot(x, bridge, z)
+    # Door 15 already belongs to the bridge. Only bind the relay leaf.
+    pressure_hatch(job, 'end_door19', [x, relay, -.0408], probe_lit=True)
+    job.config['bounce'] = [
+        [x, relay + side*.64, 1.40, 1.72, .68, .70, .72] for side in (-1, 1)
+    ]
 
 
 def relay(survey, path):
@@ -219,7 +306,8 @@ def relay(survey, path):
         [-6.36, -8.98, -0.56],
         [9.54, 7.18, 4.24],
         [[0.41, -1.11, 1.55], [-5.31, -8.98, -0.05], [9.27, 7.18, 3.55]],
-        [0.763, 0.681],
+        [.664, .61],
+        light_profile="cool_shadow",
     )
     job.clearance.update(
         east=[[1.55, -8.52, 0.048], [3.17, 4.36, 2.39]],
@@ -229,69 +317,61 @@ def relay(survey, path):
         side=[[3.05, 0.79, 0.048], [9.27, 3.08, 2.39]],
     )
     passage_finish(job)
+    job.reflections.pop('walk')
+    job.reflections.pop('ruby')
+    job.reflections['passdeck'] = [1.63, .119]
+    job.config['deck_datum'] = [.399, -.914]
+    job.config['deck_paths'] = [
+        [x, -7.98, x, 6.09, 0] for x in (-1.49, 2.41)
+    ] + [[2.4, 1.91, 6.32, 1.91, 0]]
+    job.config['light_pockets'] = [
+        [.399, -.88, 0, 10.5, 15.8, 3.1, .24, .27],
+        [.399, -.88, 2.03, 10.8, 14.4, 4, .52, .05],
+        [-2.403, -7.58, 0, 3.5, 2.47, 1.57, 3.5, 0],
+        [3.201, 5.84, 0, 3.5, 2.47, 1.57, 3.5, 0],
+        [.41, 1.67, .617, 1.48, 1.47, .74, 1.92, 0],
+    ]
     job.config['bounce'] = [
-        [-0.94, 4.92, 1.62, 3.79, 0.527, 0.537, 0.56],
-        [1.766, -6.81, 1.51, 3.82, 0.51, 0.527, 0.56],
-        [5.37, 1.91, 1.57, 3.95, 0.531, 0.55, 0.59],
-        [0.41, 1.67, 1.58, 3.85, 0.358, 0.285, 0.201],
+        [-2.403, -7.74, 1.51, 2.85, .57, .395, .114],
+        [3.201, 5.98, 1.51, 2.85, .57, .395, .114],
+        [5.37, 1.91, 1.57, 3.95, .26, .25, .24],
+        [.41, 1.64, .77, .91, .63, .391, .099],
     ]
     for template, dx in [('end_door011', 6.899), ('end_door013', 8.914)]:
-        pressure_hatch(job, template, [dx, 1.908, -0.0425])
-    tracks(job, 6.899, 1.908, 0.336, 0.409, yaw=0, z=Z)
-    tracks(job, 8.914, 1.908, 0.409, 0.333, yaw=0, z=Z)
-    for dx, dy, yaw in [(-0.945, 6.74, -90), (1.765, -8.56, 90), (6.569, 1.91, 180)]:
-        job.put('PassageSeal', dx, dy, yaw, z=Z)
-    x = 0.41
-    for i in range(4):
-        y = -0.91 + (i - 1.5) * 3.822
-        job.put('WatchFloor', x, y, z=Z)
-        job.put('TransferRoof', x, y, z=Z)
-        job.put('RelayWall', x, y, -90, z=Z)
-    for a, b in [(-8.56, -4.865), (-4.865, -1.17), (4.99, 6.74)]:
-        job.put('RelayWall', x, (a + b) * 0.5, 90, (b - a) / 3.822, Z)
-    first, second, last = -4.42, -1.94, 5.63
-    for y in (first, second, last):
-        frame(job, x, y, Z, illuminated=True)
-
-    # The lamp/plenum pitch is independent of the load-bearing ribs. Leave
-    # the narrow returns beside the cross-passage free of instruments.
-    widths = {'RelayConsole': 3.247, 'RelayPair': 2.265, 'RelayRaisedPair': 2.265, 'RelayMeter': 1.283, 'RelayDistribution': 3.193}
-
-    def fit_bay(side, lo, hi, *units):
-        raised = 'RelayRaisedPair' in units
-        span = hi - lo
-        yaw = 90 * side
-        # The port soldier and broken droid both rest on a 175 mm step.
-        # Recess the plinth and leave room under the two control panels.
-        setback = 0.34 if raised else 0
-        job.put('RelayPlinth', x + side * setback, (lo + hi) / 2, yaw, span, Z)
-        if raised:
-            job.put('RelayTread', x, (lo + hi) / 2, yaw, z=Z)
-            job.clearance['relay_crew'] = [[-4.78, -7.32, 0.19], [-3.85, -5.40, 0.322]]
-        gap = (span - sum(widths[u] for u in units)) / (len(units) + 1)
-        if gap < 0.02:
-            raise ValueError(f'Relay controls overrun frame clearance at {lo}..{hi}')
-        start = lo + gap
-        for unit in units:
-            end = start + widths[unit]
-            job.put(unit, x, (start + end) / 2, yaw, z=Z)
-            a, b = sorted((x + side * 3.54, x + side * 4.89))
-            job.clearance[f'console_{len(job.parts)}'] = [
-                [a, start, 0.21 if raised else 0.065], [b, end, 2.035],
-            ]
-            start = end + gap
-
-    # A shoe extends 494 mm either side of a frame centre, including its lamp.
-    margin = 0.51
-    for side in (-1, 1):
-        # The thermal shutters on the end wall project past the liner.
-        fit_bay(side, -7.79, first - margin, 'RelayRaisedPair' if side == -1 else 'RelayPair')
-        fit_bay(side, first + margin, second - margin, 'RelayMeter')
-    fit_bay(-1, second + margin, last - margin, 'RelayDistribution', 'RelayConsole')
+        pressure_hatch(job, template, [dx, 1.908, -.0425], probe_lit=True)
+    tracks(job, 6.899, 1.908, .336, .409, yaw=0, z=Z)
+    tracks(job, 8.914, 1.908, .409, .333, yaw=0, z=Z)
+    for dx, dy, yaw in [(-.945, 6.736, -90), (1.765, -8.564, 90), (6.56, 1.91, 180)]:
+        job.put('PassageTransferSeal', dx, dy, yaw, z=Z)
     job.put('Throat', 9.24, 1.91, 90, z=Z)
-    job.put('Relay', x, 0)
-    job.put('ThermalEnd', x, -8.56, z=Z)
-    job.put('WatchEnd', x, 6.74, 180, z=Z)
+    job.put('RelayJambs', 0, 0)
+    job.put('RelayRepeaters', -2.403, -8.564)
+    job.put('RelayRepeaters', 3.201, 6.736, 180)
+    job.put('RelayDeck', .349, -.822, z=1.275)
+    job.put('RelayDesk', .41, 0)
+    job.clearance.update(
+        signal=[[.31, 1.497, .708], [.51, 1.549, .85]],
+        casualty=[[-4.771, -7.31, .192], [-3.852, -5.41, .322]],
+        near_bank=[[-3.67, -8.43, .26], [-1.12, -7.41, 2.81]],
+        far_bank=[[1.93, 5.67, .26], [4.47, 6.60, 2.81]],
+    )
+
+    # The bay pitch matches 04a. Only the middle frame has a through route.
+    x = .399
+    for i, y in enumerate((-6.864, -1.764, 3.336)):
+        job.put('TransferAftCove' if i == 0 else 'TransferCove', x, y, z=1.275)
+        job.put('RelayBank' if i else 'TransferLiner', x, y, 180, z=1.275)
+        job.put(('TransferRib', 'RelayBranchRib', 'RelayEndRib')[i], x, y+2.55, z=1.275)
+    job.put('TransferLiner', x, -6.864, z=1.275)
+    job.put('RelayShortBank', x, -2.3355, z=1.275)
+    # object265 occupies four of the twelve overhead plates.
+    rows = [(-.641, 1.412, -7.746), (-.644, 1.405, -6.075),
+            (-.611, 1.405, -2.642), (-.611, 1.405, -.984),
+            (-.611, 1.462, 2.441), (-.611, 1.462, 4.163)]
+    for i, (left, right, y) in enumerate(rows):
+        for j, cx in enumerate((left, right)):
+            panel = (i, j) in {(1, 1), (2, 0), (3, 0), (4, 1)}
+            job.put('TransferPanel' if panel else 'TransferCover', cx, y, z=1.275)
     job.write(path)
 
 

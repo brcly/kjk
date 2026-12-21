@@ -1,0 +1,32 @@
+title = "Endar Spire · The inside turns"
+
+[[section]]
+module = "end_m01aa"
+title = "Ambush approach"
+note = "Trace the burgundy edge from the straight passage into the corner. Look past the soldiers at the opposite turn."
+[section.shots]
+battle = [43.81,74.36,0.18,125,-3,77]
+cross = [32.8,81.71,0.14,180,-20,78]
+turn = [42.21,80.04,-0.10,225,-23,85]
+elbow = [41.38,79.28,1.57,90,-89,97]
+bank = [40.21,81.52,-0.65,333,-14,83]
+
+[[section]]
+module = "end_m01aa"
+title = "Across the junction"
+note = "Inspect the run of the waist light and the drain at the base of the wall. Check the inside curve of the window passage from both directions."
+[section.shots]
+reverse = [16.21,83.44,-0.31,45,-20,82]
+west = [18.19,81.71,-0.57,157,-10,78]
+opposite = [14.48,88.27,0.16,-57,-6,76]
+shoulder = [29.19,81.75,0.03,45,-8,71]
+
+[[section]]
+module = "end_m01aa"
+title = "Uphill hatch"
+note = "Compare the hatch at the two positions, then check the light on the crew beneath the failed lamps."
+[section.shots]
+far = [29.18,81.9,0.17,90,0,57]
+nearer = [29.18,83.9,0.17,90,0,57]
+ramp = [29.18,90.16,0.52,90,-13,78]
+crown = [29.18,101.65,1.14,90,-12,78]

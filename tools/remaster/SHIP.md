@@ -49,7 +49,7 @@ The review also flags detail reads still pending at the time of the dump. Increa
 
 ### Republic colour check
 
-Run the matched review with `--plan tools/remaster/reviews/palette.toml` after changing [Republic finishes](styles/republic.toml) or their lighting. Use the original OFF frame on the left as the colour reference. Compare large areas of paint away from highlights and alarm spill. Check the pale liners and burgundy ribs in `wall`, the wine stripe under different lighting in `hatch` and `door`, and the lighter maroon arches in `cargo`. Strong orange-red belongs on the alarm glass. Keep the white strips distinct from their pale housings and the amber instruments readable.
+Run the matched review with `--plan tools/remaster/reviews/palette.toml` after changing [Republic finishes](styles/republic.toml) or their lighting. Use the original OFF frame on the left as the colour reference. Compare large areas of paint away from highlights and instrument spill. Check the pale liners and burgundy ribs in `wall`, the wine stripe under different lighting in `hatch` and `door`, and the lighter maroon arches in `cargo`. Keep the white strips distinct from their pale housings and the amber instruments readable.
 
 Republic rooms default to the `pearl` light profile. The bridge and escape passage use `light_profile='low_light'` to preserve shadow under the same paint. The ramp starts at the crossing's light level and fades to 32% of the incoming diffuse light over its first 5.85 m. Keep this fade in local floor coordinates. Compare both ends and the dark middle before accepting a palette change. The quarters keep their cool ambient light and separate floor map. Rebuild the textures, emitter lighting and reflection probes together.
 
@@ -57,7 +57,7 @@ Republic rooms default to the `pearl` light profile. The bridge and escape passa
 
 Use `--plan tools/remaster/reviews/duty.toml --settle 115` for the close views, reverse views, operator positions and shared fittings on both decks. Keep the red belt, hatch and original steam. The inferred maintenance crew can isolate the return lines from the access plates before removing a whole pressing.
 
-Build the failed bay from `pocket(opened=True)`. Leave the neighbouring panels, seams, catches and edge strips in place. The two central pressings uncover a recessed service channel. Use `lifted` to pivot the inspection plate and its hardware together. The lower break in `torn` starts on the same rolled profile. Check that the intact 55 mm cover could close over the line, ferrules and work strip. Follow the lines into the next panel from both ends. The centred alarm faces along the approach with its cage parallel to the crossbar.
+Build the failed bay from `pocket(opened=True)`. Leave the neighbouring panels, seams, catches and edge strips in place. The two central pressings uncover a recessed service channel. Use `lifted` to pivot the inspection plate and its hardware together. The lower break in `torn` starts on the same rolled profile. Check that the intact 55 mm cover could close over the line, ferrules and work strip. Follow the lines into the next panel from both ends. Keep the overhead rails and panels clear through the approach.
 
 Run `rooms.py check` with `--pose` from a corridor gameplay dump after moving either liner. The recipe reserves the central aisle, both hatch approaches, the conductor and its approach, and the droid. Inspect the left leg from above. The bent panel's backing projects farther than the painted face.
 
@@ -98,12 +98,18 @@ Short third-person walks before the leaf binding correction at 1920 × 1080 on a
 
 ### Crossing and scripted battle
 
+For the [29 ceiling views](reviews/approach-ceilings.toml), rebuild the Crossing library and all four connected rooms together. Use `approach.passage` for the eight runs. Straight spans take a framed pipe well per section. The two bends carry uninterrupted burgundy covers. Both use the same light and conduit positions. Follow the grade on the ramp and keep the return light inside each well. Check `eastjoin`, `westjoin`, `southjoin` and `rampjoin` from below, then `slope` at a grazing angle. The rail shoe divides the diffusers and a recessed seal backs the surveying offset at the ramp. Leave the deck and hatch positions fixed.
+
 Treat the east bend (`10`), crossing (`05a`), west gallery (`09`) and ramp (`06b`) as one camera sequence. Build all four from the command survey. The [crossing review](reviews/crossing.toml) has 20 matched cameras. Use `--settle 115` and inspect the original OFF view first. Check the event separately in third person.
 
-- Use `approach.liner` to fit the intact, dark and opened bays. A breached bay needs the full span for the suspended grille. Keep loose sheets away from the south camera and companions. These are static signs of prior damage. The original script supplies the explosions, smoke and actor movement.
-- Keep the red light over the deck access at the intersection of both axes. Its four white segments should read as a continuation of the longitudinal strips from either approach. The deck plate rises less than 30 mm. Keep the exit seal upright at the top of the grade.
+- Use the [34 wall views](reviews/approach-hull.toml) with the same four rooms. Rebuild the Passage, Liner, Crossing and Junction libraries together. The straight walls use `approach.wall`. Reserve a 420 mm rib, then fit the two pairs of pressings to the remaining space. Only the lower straps continue around the outside bends. The inside toe falls towards the deck to clear the party's route. Check `inner`, `bend` and `curve` at grazing angles.
+- At the crossing, `CrossHull` owns all four raised toes. `CrossDeck` ends at the drain. Check the eight ends of the belt and both rolls against the straight approaches. Use `heel` to check the corner and `cold` to check the low step beside the canister. Keep all four original protection volumes in the crossing, including the blast camera.
+- The damaged pressings carry local strikes. The original script supplies explosions, smoke and actor movement. Keep the upright white lamps legible in the dim section of the ramp. Check the spill in `unlit` and `down`.
+- Keep the quiet square of burgundy enamel above the open crossing. Four framed pipe banks meet it at right angles. The lights follow the corners into the straight runs. `CrossCeiling` owns this full span, so omit the straight keel and landing pieces underneath it. Keep the exit seal upright at the top of the grade.
 - Preserve `win_side01` and the action behind the twelve panes. Set each divider from the glazing pitch. The shorter floor panels accumulate visible error if used as a spacing guide.
 - Reuse the Watch drum on the live `end_explosion` instance. Only the tie-down belongs to the deck. Verify the closed drum, its death animation and the empty seat. Bind the damaged leaves to the original rig and preserve its effects. The illuminated surround is stationary.
+
+Use [the ceiling views](reviews/crossing-ceiling.toml) to check the four approaches, the central panel and the curved returns. The Blender export checks eight diffuser ends against the straight track and both ends of each line in the four bays. Use the fixed `rs_canopy` enamel here. The shutter texture carries circular wear marks that repeat across a square cover.
 
 To check the script, start facing the forward hatch at `43.82,65.71,-1.27,90` in the isolated transfer profile. Use the hatch. The review bypasses the opening, unlocks the earlier hatch and neutralizes the transfer station enemies. It leaves the crossing event active. Verify the fade, first skirmish, blast, uphill duel, crossfire, second blast and return of control. The two runs ended with the same camera and player state apart from render timing. A separate post-event free camera confirmed the empty seat. Normal campaign progression remains unverified.
 
@@ -118,11 +124,11 @@ For a short walking sample, start at `43.85,69.14,-1.27,90`, idle 1.6 s, walk fo
 
 ### Upper ramp and bridge approach
 
-The duel in `06a` takes place between the ramp hatch, the uninterrupted light belt opposite the side passage and the damaged transverse door. The bridge seal is visible down the long axis. This is a Republic command watch passage. The two linked power cabinets and the isolated feed at the turn are an inference about how the crew keep the route lit during damage. The game controls the combat, smoke and blast. The failed quadrant is static and visible before the explosion.
+The duel in `06a` takes place between the ramp hatch, the uninterrupted light belt opposite the side passage and the damaged transverse door. The bridge seal is visible down the long axis. The game controls combat, smoke and the blast. The marks on the curved wall are static and visible before the explosion.
 
-Use `--room 06a` with fresh Passage, Junction and Command libraries. Keep the two sliding doors bound to their own live instances. Use the Doorway library for the liners and the separate damaged side door rig. Build the jamb covers in the transverse assembly. Check both outer faces down the passage as well as the view straight into the door. Reuse the same transverse tie on the two sides of the junction, across joints between the keel panels. Keep the feeder cases behind camera 12. Use the shared rolled profile for the exposed ribs so a change to the shell also moves their seats.
+Rebuild with `--room 06a` and fresh Passage, Liner, Crossing, Doorway and Command exports. The three-way junction uses the crossing's swept corners on the west and an uninterrupted gallery on the east. Keep the sliding doors on their original instances. The transverse assembly owns the damaged hatch lighting. Its apron occupies the break in the south drain of `DuelSpur`. Check the illuminated rib faces on both sides of that opening from a low angle.
 
-The [command review](reviews/command.toml) has 20 matched views. Keep cameras 10–13 and 41, the reinforcement route, the blast origin and all three walking lanes clear. The bake checked those ten volumes. A separate bad pack with a mismatched `plane22` count kept the original room during the first pass.
+Use the [33-view duel plan](reviews/duel.toml) with `--settle 210` for matched stills. Check the ceiling strip in `bend_high` and `bend_reverse`, then follow both edges along the pipes in `bend_plan` and `bend_opposite`. Keep cameras 10–13 and 41, the reinforcement route, the blast origin and all three walking lanes clear. The [command review](reviews/command.toml) also covers the neighbouring rooms.
 
 For the scripted review use an isolated transfer profile with the ramp hatch unlocked. Preserve its OnOpen script. This profile skips the opening, unlocks earlier doors and neutralizes transfer station enemies. Start at `29.18,104.63,-0.07,90`, idle 1.8 s and use the door for 0.32 s. Check the duel from the side, the explosion, arrival of reinforcements and the return to third person. The bridge hatch remains subject to the stock progression check. Normal campaign progression through both doors still needs testing.
 
@@ -148,6 +154,203 @@ In `08a`, fit the controls between the frame shoes after reserving the thermal s
 In `07a`, the illuminated divider continues the offset chart island back to the hatch wall. The original deck routes pass around the island on either side. Check both approaches and the loose pack at the foot of the wall. The louvres at the two forward corners direct air up the glass. Check that both banks clear the angled sill, pilot lamps and trim wheels.
 
 ### Command bridge
+
+The current `07a` recipe covers the glazing, bulkhead faces, ceiling, supports,
+deck, grilles, command well surround, watch seating and control banks.
+Start with an independent stock launch and `reviews/bridge.toml`. Follow
+`entry`, `rear`, `through`, `helm`, `glass`, then `reverse`. The amber charts
+lead into a long watch floor. Keep the clear sightline through the single
+transverse frame to the bow and the original console height along both sides.
+Keep the original desk carcasses, lamp faces, live amber imagery and charts.
+The physical controls on the sloping faces are static.
+
+Use `watch_faces` in `bridge_aperture.py` to register the fourteen clear
+covers and their frames with object100. The wing task lamps meet the
+screens at 0.927 m. Keep their common edge open. Compare `wing_glass`
+with `pilot_orbit` and `pilot_crest` to check the different housings.
+Check `flight_plan` against `switch_eye` for mirrored indicator strips.
+Follow the dark compression bed through `wing_clamp`, `bank_clamp`,
+`bow_clamp` and `seal_skim` without changing the luminous glass outline.
+
+Generate `Bridge.blend` with `blender_bridge.py` in a clean library. Keep
+the six fixed assemblies and the six `bridge_*.npz` hatch parts together.
+Both the approach (`06a`) and bridge (`07a`) need the moving parts. Rebuild
+the rooms together and check `reviews/bridge-hatches.toml` from both sides.
+The approach owns the landing door and the bridge owns the exit. Keep the
+opposite local Y signs so the pale faces look into the same gallery.
+Generate `BridgeRoof.blend` and the four overhead collections
+with `blender_bridge_roof.py` in the same library. Generate `BridgeDeck.blend`
+and the four deck collections there with `blender_bridge_deck.py`. Add
+`BridgeWatch.blend` and its seven exports with `blender_bridge_watch.py`.
+Generate `BridgeFittings.blend` and its five exports with
+`blender_bridge_fittings.py` in that library. Use the same destination
+argument as for the watch furniture. Regenerate `BridgeJamb` with the
+fittings when checking the lower track.
+Run `bridge.py SURVEY 07a.toml` alongside those exports and check with
+`rooms.py check 07a.toml`. Replace `object174` for the window reveals,
+`object158` and `mesh43` for the deck, and `object152` for the inserts. Keep
+`object77` intact because it carries overhead faces and parents the live
+glass. The glass edge in `orbit.py` and the metal surround share the
+shoulder measurements in `bridge_aperture.py`. Rebuild the three window
+pressings, both frame cheeks, `BridgeLinings` and the `orb_helm` map together
+when changing an opening. Keep the passage kit for the moving `end_door15` fixture.
+
+Use `section_curves.fair_profile` for a rolled surface. Survey the long
+straights, tangent directions and extreme points first. The original
+polygon corners guide the bend. The default sampling limits the nominal
+curve's chord error to 0.35 mm and tangent change to 3 degrees per step
+before optimisation. Use normal offsets from those same samples for each
+skin. Use `fitted_profile` to anchor a run at both ends and `height_band`
+to cut it at measured joints. Keep actual folded seams sharp. Check the
+streamed silhouette and the lighting along it again at each viewing distance.
+
+Only cut `object84` when replacing the eight upper chart desk supports.
+Their sockets are part of `object164`. The wing and bow worktops change
+angle at the transverse frame. Fit their lower skins to the edge of each
+station and the footwell behind it. Check `island_foot`, `wing_lip` and
+`wing_to_bow` for daylight through the underside. The amber chart spans
+must stay clear between the deck and ceiling slots. A 55 mm lateral
+shift of GalleryReturns should fail a chart clearance. Check both hatch
+recesses because their pipe bays and inboard returns differ in width.
+
+Build `GalleryCheek` and `BridgeLinings` together. Use the lamp positions
+of object105 and the two distinct outlines of object162. The chart
+entrance has a wider opening than the next arch. Check `gallery_lamp`,
+`gallery_lamp_r` and `gallery_foot` from both aisles. Behind each chart,
+follow the stepped wall faces of object163 into the channels of object532.
+Check both `chart_recess` views for old paint showing on the curved lip.
+Keep the raised sector at the landing end and the three burgundy covers
+at the other. The forward trough already has pipes in cylinder07. Only
+the painted wing trough on object176 needs replacements.
+
+Check `wing_end`, `wing_return` and `bank_end` for exposed wall strips
+at the desks. Follow the flight console wrist edge around the end tray.
+Use `bank_corner`, `bank_corner_port`, `bow_shelf` and `bow_crown` to
+check the tapered jamb from the operator side. A 160 mm X shift of
+`BridgeLinings` in a disposable job should fail the bow clearance.
+
+Rebuild the adjoining ramp (`upper_deck.py`, 06a) alongside 07a. The ramp
+owns `end_door08`, whose bridge face uses the same pale enamel as the bridge
+exit. The two models face opposite ways. Check the reverse faces from both
+passages. Seat the fixed `BridgeJamb` lamps inside the reveals and keep the
+leaf tracks clear through the full travel. Measure the retained instrument
+faces again if the desk or chart layout changes. Their average light is
+baked into the receiving surfaces while the original displays keep playing.
+
+Compare the window section of the plan. Look along the jambs from both
+wings, at the lamp recess on each side and across the bow from pilot height.
+The glass should fade softly near the seal. Check the long straight runs,
+smooth jambs, narrow metal strips and fine cracks. Watch for a second bright
+rim, a straight strip across the sill or any clipping into the amber displays.
+Moving ships, display frames and the planet can differ between launches.
+
+Use the ceiling section to inspect the transverse frame from both directions.
+From `lamp_row` and `rear`, count two groups of three live light faces. Check
+`beam_port` and `beam_starboard` for the returns under the red beam. At
+`fore_joint` the second pole meets the centre rib below the ceiling skin.
+Use the visible contact heights in `bridge_roof.py`. The pole continues
+inside the rib to the roof. At `tray` and `bows` keep both amber displays visible
+between the pale rails. The crown slopes down 275 mm over 9.56 m, while the
+glass stays level. The seven knees on each side get progressively shorter.
+Check the last pair at `vent_end`. Keep the two slots in each housing running
+fore and aft and the transverse beam the dominant burgundy surface.
+
+Check `chart_canopy` and `starboard_canopy` from below, then `chart_skim`
+along the chart rail. Keep the casing heights of objects 171 and 687.
+The inner rows have different widths and offsets. Only the outer three
+rows mirror across X = 0.2436 m. Keep the channels between them open.
+In a disposable copy of the recipe, lowering `CommandGallery` by 40 mm
+should trip a gallery clearance. Inspect the access lids in `chart_louvre`
+for competing painted seams.
+
+Use `wing_shell`, `flight_shell`, `opposite_shell` and `bow_shell` to
+check the equipment from behind. The wing vents end before the luminous
+sill. The eight longer receivers have service lids on the rising desk
+behind them. Keep their side caps close to object553. Compare `bow_over`
+and `pilot_edge` to check the top and front edges against the live glass.
+
+Follow `aftdeck`, `middeck`, `landing`, `welldeck` and `bowdeck` to check
+the asymmetric chart lanes, the angled gap by the transverse station,
+the split grille and the seven pads on the approach to the forward glass.
+The metal and rubber use the same outlines for bake sampling. Check the
+exposed metal between pads from `pads` and `return_walk` for dark smears.
+Keep the mixed grille and light mesh `object172` in place.
+
+Inspect the mitres and the narrow retaining strip from both `well_port`
+and `well_starboard`. A trial set of steps hid the controls. Keep the
+lower screens, shoulder pockets and boot space clear. Inspect
+`ladder_side`, `lower_aft` and `lower_fore` after any
+change to this station. Preserve the opening and the original walkmesh.
+
+Build the two lower stations in `WatchHelm` in `blender_bridge_watch.py`.
+Leave the amber banks in `object100` visible, including the blank tubes.
+Follow the aft slope of 139.6 mm over 300.8 mm. Look for the two pairs of
+orange index marks and the three central slots at `aft_keys` and check
+the leading edge over the operator's knees at `aft_below`. Use
+`fore_port`, `fore_starboard` and `toe_plates` to check the return of
+the cream boards into the corners. The keys closest to the forward seat
+need less projection. Verify the thickness of the folded edges and the
+light across the enamel at both seat heights.
+
+Follow the opening in `object03` down to the ledge at z = −0.245 m.
+Check the wider shoulder pockets separately below the ledge, stopping
+at the step at y = 11.302 m. Keep the boot space clear of the
+kick plates. A 25 mm shift of `WatchHelm` towards positive X must fail
+the well clearance check.
+
+The watch seats use the original centres and headings. The well chairs have
+shorter pedestals. Only replace the isolated chair groups in `bridge.py`,
+including the separate first wing chair. The seat skins in `object11`
+share the roof and jambs. Keep them enclosed by the new cushions. The thin
+sloping displays below the cushions belong to `object100`. Check the mount
+under the leading edge before changing the seat height or lean.
+
+Use the watch section of the plan to compare the chair from front and side,
+then sit at both chart stations, both wings and the pilots. Keep the pale
+control plates flush at the edges of the maroon desk, with the original
+three-lamp strips clear. Check `pilot_edge` and `wing_lamp` at grazing
+angles. The two observers in the well need clear views beneath the lip.
+An upward shift of 90 mm on `WatchFlight` must fail a sightline check.
+
+Build the upper controls in `WatchGallery`, `WatchWings` and `WatchFlight`.
+Inspect `chart_face`, `transfer_keys`, `wing_hand`, `watch_eye` and
+`bow_levers` with the remaster off first. Follow the black registers,
+pale switch banks and ochre marks on each face of `object87`. Mind the
+reversed pilot controls and the different banks at opposite windows.
+Keep the animated images and status lamps on the original glass.
+Check the new housing height along `course_skim`, `wing_rail` and
+`bow_lip`. Compare both monitor shoulders at `receiver` and `receiver_r`.
+
+On the central island, read each bank from its own seat. Only the port
+panel nearest the hatch uses `chart_board`. The other three share
+`chart_course` with the aft face of the return. Check `command_port_high`
+and `command_star_high` for the stagger, then both `command_return` views
+for the orientation of the short bank. Keep the elbow of the desk clear.
+
+The four chart light trays replace the eight triangles of `object397`.
+Measure the two ends of each opening independently. Use `desk_lamps`
+for the glass, the light samples and the stepped clearances. Check the
+first and last lens on each side along both rails. An 18 mm lift of
+`WatchGallery` must fail a `chart_tray` clearance. Deleting a single
+lens must fail export even when the empty channel passes clearance.
+
+Use `reserve` for each separate control group on an insert. This checks
+the footprint and 2 mm of separation before applying the desk rake and
+mirror. Include the carrier and travel, with one reservation for nested
+parts. Check the final castings and joins separately. The common pilot
+insert sits between x = 0.031 and 0.456 m. Keep its palm rail behind
+y = 16.276 m. Moving `WatchFlight` 25 mm towards the aisle must fail
+the fore clearance check.
+
+Judge the result from `entry`, `through` and the opposite aisle as well
+as the inspection cameras. Compare the mass, light falloff and material
+separation of the whole assembly against the opening quarters. Record
+what still looks flat at walking distance before choosing the next pass.
+
+#### Archived bridge passes
+
+The notes and measurements below, up to “Articulated fixtures”, describe
+superseded builds. Their extra fittings and cuts are inactive in this recipe.
 
 For the window returns and chart desk, use `--plan tools/remaster/reviews/cockpit.toml`. Inspect the full grille from above and along each bank, including the service hatch below the shelf. The sloping desk and handrail stop at `RETURN_START`. The return follows the side desk angle and meets the forward plinth. Protect the open space above both grilles when changing the slope or window trim.
 
@@ -233,11 +436,11 @@ The cabin owns the first hatch. The corridor owns the one at the junction. The j
 
 Use `runs.tracks` once per door. Place the pocket at the surveyed door pivot. Measure each return from that pivot to the back of its light ring along the door normal, including the neighbour’s side at a room boundary. Leave 130 mm on either side of the pivot for the moving parts. Keep the inner arch and threshold size fixed while scaling the depth. Remove the original exposed trim only after checking both rooms. For `dor_lhr02` use the mirrored, damaged leaves in `blender_doorway.py` and preserve the original indicator and effects.
 
-Run the review above with `--plan tools/remaster/reviews/fit.toml --settle 122` for 37 matched close views across both modules. Inspect the cabin corners, locker bases, hatch lips and thresholds at grazing angles. Check that the emergency lamp and its light source share the corridor centreline. The bridge rail lamps sit between the sockets defined by `CHART_DROPS`. Also open a working hatch and walk through in both modes. Static views cannot verify shutter travel.
+Run the review above with `--plan tools/remaster/reviews/fit.toml --settle 122` for 37 matched close views across both modules. Inspect the cabin corners, locker bases, hatch lips and thresholds at grazing angles. Use `reviews/spire-ceilings.toml` to check the clear overhead runs on both decks. Look for stray mounts, red spill and gaps around the crossing’s centre cap. The bridge rail lamps sit between the sockets defined by `CHART_DROPS`. Also open a working hatch and walk through in both modes. Static views cannot verify shutter travel.
 
-Rebuild the cabin, `02a` and `03a` together for changes to the hatch lights. The two corridor rings and the junction reverse share `PassageSeal`. The cabin has its own inner arc in the `Collar` collection, under the alarm. Regenerate both Blender sources in fresh directories. The cool `rs_guide` glass wraps into the opening so that the jambs stay lit at an angle. Keep the black gasket behind the glass.
+Use `passage_bulkhead` for the recessed passage frames. The crossing has tread pads, the transfer rooms have a narrower burgundy field beside the lockers and `PodSeal` fits the lower ceiling and wider boarding aisle. All use `reveal_lights` with three central and two diagonal panes on each side. The cabin's `Collar` has a different radius and spacing. Keep the `rs_lens` glass facing across the opening, clear of the moving door. Export the passage and escape collections together when changing their shared profile. Run the [surround review](reviews/hatch-surrounds.toml) from both sides and check the three additional passage placements in `02a`, `06b` and `08a` before baking.
 
-The `PressureHatch` binding projects the moving enamel onto a 5.7 × 3 m plane in the closed pose. `rs_hatch` and `rs_wine` carry the pressed edge and wear across the six parts. Keep their registration in sync with the lock curve in `blender_props.py`. Both sides share the same base paint. Leave the warning reflection free to change through its 2.85 s cycle. Compare the corridor, reverse and cabin views before tuning either finish.
+The `PressureHatch` binding projects the moving enamel onto a 5.7 × 3 m plane in the closed pose. The standard finish uses `rs_leaf` and `rs_wine`. Keep their registration in sync with the lock curve in `blender_props.py`. The cabin and bridge use their own finishes. Leave the warning reflection free to change through its 2.85 s cycle. Compare the corridor, reverse and cabin views before tuning either finish.
 
 Regenerate the Passage library in a fresh directory for the two additional collections, `PassageHatch` and `PassageConductor`. When editing their child collections, keep the original node names. Only the casing and downleads of `plc_pwrcond` change. The game still controls both overlapping display meshes. Check the original blue lens at a grazing angle. The insulated elbows and amber witness lights are an interpretation of the original power fitting.
 
@@ -263,7 +466,7 @@ With the revised lights, both walks through the unlocked hatches matched the ori
 | 03a | Passage + Junction, junction.py | Isolator board, collapsed beam, east shutter, two conductors and forward hatch |
 | 04a | Passage + Watch, watch.py | Both aisles, animated cargo, load table and offset doors |
 | 10, 05a, 09, 06b | Passage + Junction, approach.py | Opposed bends, crossing, sightline through the original portlights, 1.234 m rise |
-| 06a | Passage + Junction + Command, upper_deck.py | Damaged hatch and service spur |
+| 06a | Passage + Liner + Crossing + Doorway + Command, upper_deck.py | Jedi duel, damaged hatch and sealed spur |
 | 07a | Bridge, bridge.py | Aft bays, chart desks and projections, recessed helm, banked consoles, deck grilles, ribbed vault, five pressure windows, course repeater and escape hatch |
 | 08b, 08c | Passage + Evacuation, upper_deck.py | Short galleries, centre webs and both faces of the hatch seals |
 | 08a | Watch + Junction + Passage, upper_deck.py | Live signal between the selector trays, four amber shutters and paired side doors |
@@ -271,10 +474,44 @@ With the revised lights, both walks through the unlocked hatches matched the ori
 | 10a, 11a | Watch + Escape, escape.py | Cargo, starfield and glass. Inspect both banks of jump seats, the side aisles, conduit and door offsets |
 | 12a | Passage + Escape, escape.py | Four shallow ramps, pod sleeves, original iris, terminal, signs and boarding scene |
 
+### Crossing hatches
+
+Review [both sides of each opening](reviews/approach-hatches.toml) with
+04a, 10, 05a, 09, 06b and 06a loaded together. The transfer station owns
+the moving hatch into the bend. The command passage owns the moving hatch
+at the top of the ramp. The two failed doors belong to the crossing and
+window gallery. Keep the track and the leaf in the owning room.
+
+`PassageBulkhead` shares the cabin passage's curved jamb and five inward
+lights per side. Place the wall upright and lay the pads separately on the
+deck grade. `PassageTransferSeal` fits the narrower opening beside the
+lockers and leaves the room's own header in place. The canister end has
+only 325 mm to the shutter axis. Its 183 mm return leaves 12 mm before
+the 130 mm shutter allowance. Scale along the passage only.
+
+Use `shutter_slot` in both rooms' local coordinates to protect each leaf.
+The Blender export checks glass radius, depth and projected area. Check
+`jamb`, `iron`, `rail` and `lip` for exposed edges, then open the transfer
+hatch in play to inspect the moving seam.
+
 ### Deck junctions
 
-Use the Junction library's `CrossDeck` at the four-way and
-`Run.branch_deck` at level T-junctions. The latter fits the two straight
+For the four approaches to the battle, rebuild Liner, Passage and Crossing
+together. Use the [deck cameras](reviews/approach-deck.toml) to check the
+four-way and both quarter turns. The Crossing library now owns `CrossDeck`
+and `BendDeck`. Remove the previous Junction export from the library before
+rebuilding. The centre stays level across both foot tracks. Keep the large
+circles as shallow pressings and leave the original impact mesh in place.
+
+Use `LinerTrack` on the straights and grade. Pair its drain slots with
+`drain_strips` on the curves. Count pairs at the middle of each channel.
+The inner and outer banks of a bend have different lengths. Reversing
+the entrance of a complete turn preserves their spacing. Check `elbow`,
+`inner`, `bend` and `foot` for gaps and crushed slots. The north and south
+arms change stamping direction at narrow expansion joints. Check `plan`
+for a continuous field of colour across the east and west room boundaries.
+
+Use `Run.branch_deck` at level T-junctions. This fits the two straight
 approaches and leaves the side arm to its room recipe. The landing carries
 overhead services. The junction deck carries the load strip, drain and
 lower wall on one ellipse. The elbow starts above the inspection strip.
@@ -284,7 +521,8 @@ at both ends of each bend from overhead. Rebuild Junction and Command together f
 return in 06a. Regenerate the room jobs when changing library versions.
 
 Each `deck_paths` entry gives start XY, end XY and the finished tread Z
-in room metres. Before baking, the checker slices the walk plates 61 cm
+in room metres. An optional sixth number gives the end Z on a slope.
+Before baking, the checker slices the walk plates 61 cm
 either side of each centreline. It allows 2 mm of height tolerance and
 35 mm for joints. Split checks around service covers and intentional
 thresholds. The check detected the former interrupted tread in 03a, 05a,
@@ -318,7 +556,7 @@ directions. Repeat this check whenever the shared wall profile changes.
 
 ### Starboard passage
 
-Use both module surveys with `ship.py --room 08a --room 08b --room 08c --room 09a` and the normal build options. Use `reviews/starboard.toml` for 24 matched views. The exterior of the pressure web follows the liner ellipse. Its tighter inside edge carries the lamps back to the shoe and transverse spar. Place one web across a **straight** run and omit the usual two half frames there. The reserve locker includes its own unlit wall bay. Leave a blank space in the frame sequence for it. The two empty cradles face the turn under the alarm. Deck markers continue towards cargo and stop on the route to the damaged hatch.
+Use both module surveys with `ship.py --room 08a --room 08b --room 08c --room 09a` and the normal build options. Use `reviews/starboard.toml` for 24 matched views. The exterior of the pressure web follows the liner ellipse. Its tighter inside edge carries the lamps back to the shoe and transverse spar. Place one web across a **straight** run and omit the usual two half frames there. The reserve locker includes its own unlit wall bay. Leave a blank space in the frame sequence for it. The two empty cradles face the turn. Deck markers continue towards cargo and stop on the route to the damaged hatch.
 
 Each intact moving door has one owner. The bridge already carries door 15. The short galleries carry 19 and 07, the relay carries 011 and 013, and the escape deck has its own 07 and 002. Anchors are local to the owner. Keep the two damaged 06 doors on their native models. Inspect both sides of the relay threshold with the door open. For an isolated walk test, bypass its scripted event only in the test profile. Avoid starting inside the Carth or explosion triggers when measuring camera stability. Check the actual story scenes separately.
 
@@ -511,13 +749,13 @@ export KJK_GPU_TIMES=1 KJK_LIGHTING=enhanced KJK_AA=taa KJK_SSR=full KJK_PBR=1
 moves='1.6s;1.6s w walk;1.6s s walk;1.6s a walk;1.6s d walk;1.6s w walk;1.6s s walk;1.6s a walk;1.6s d walk;3s'
 measure='dump warm;wait 600f;dump measure;wait 70f;dump finish;screenshot end;quit'
 target/release/kjk play --stage end_m01aa --at 15.5,21.1,-1.27,180 --camera third \
-    --headless --size 1920x1080 --moves "$moves" --cmds "wait 50f;dump start;wait 103f;$measure"
+    --headless --size 1920x1080 --moves "$moves" --cmds "wait world;dump start;wait 153f;$measure"
 
 # In the standard view, advance the opening radio lines before the walk.
 intro='0.6s;'
 for i in $(seq 1 14); do intro="${intro}0.1s skip;0.2s;"; done
 target/release/kjk play --stage end_m01ab --at 49.88,120.26,0,0 --camera third \
-    --headless --size 1920x1080 --moves "$intro$moves" --cmds "wait 50f;dump start;wait 388f;$measure"
+    --headless --size 1920x1080 --moves "$intro$moves" --cmds "wait world;dump start;wait 438f;$measure"
 
 # Supply each module's reported run directories separately.
 python3 -B tools/remaster/walk.py --off "$original1" "$original2" --on "$preview1" "$preview2"

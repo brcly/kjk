@@ -1,0 +1,27 @@
+title = "Endar Spire · Cabin hatchway"
+[[section]]
+module = "end_m01aa"
+title = "Hatchway"
+note = "Follow the lights into the opening from the cabin, across the sill and back from the corridor."
+[section.shots]
+exit = [17.21,20.71,0.01,0,0,71]
+jamb = [18.77,21.52,0.18,-20,1,77]
+port = [20.49,19.38,0.08,-76,1,68]
+starboard = [20.65,21.8,0.14,77,3,72]
+reveal = [20.94,20.67,0.04,-89,1,76]
+crown = [20.57,19.98,0.37,-70,32,62]
+sill = [20.43,21.49,-0.45,67,-23,65]
+side = [19.64,17.16,0.08,61,1,84]
+hall = [24.28,20.73,0.13,180,-2,71]
+approach = [15.44,21.81,0.05,-26,9,80]
+
+[[section]]
+module = "end_m01aa"
+title = "Corridor side"
+note = "Check the reverse face of the same opening, up to the moving hatch."
+[section.shots]
+hallside = [21.38,20.26,0.08,88,2,71]
+hallnear = [21.66,21.65,0.12,106,3,73]
+halllow = [21.81,19.75,-0.4,-117,-11,71]
+returning = [23.38,21.47,0.03,-150,1,72]
+glance = [22.14,23.98,0.19,-120,-4,73]

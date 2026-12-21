@@ -35,7 +35,11 @@ pub fn update(
             && let Some(bank) = &scene.window_light
         {
             if binding.nodes.is_none() {
+                let cell = shown.cell();
                 binding.nodes = models.iter().find_map(|model| {
+                    if Some(model.cell) != cell {
+                        return None;
+                    }
                     let ir = &scene.models.get(model.index)?.ir;
                     if !ir.name.eq_ignore_ascii_case(&bank.model) {
                         return None;

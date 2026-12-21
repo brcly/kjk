@@ -132,6 +132,8 @@ struct ShadowRaysState {
     has_combat: bool,
     rt_direct_on: bool,
     rt_gi_on: bool,
+    /// Rooms keep their lightmaps under ray traced direct light.
+    keeps_lightmaps: bool,
     contact_kept: f32,
 }
 
@@ -386,6 +388,7 @@ fn update_state(
     state.rt_direct_on =
         any_on && rt_direct_active_for(lighting_mode, baked, traced, visual.rt_direct);
     state.rt_gi_on = any_on && rt_gi_enabled() && visual.rt_gi;
+    state.keeps_lightmaps = crate::rt_direct::keeps_lightmaps(lighting_mode, baked);
     state.contact_kept = if active_ssao {
         kjk_game::ambient_occlusion::contact_share()
     } else {
@@ -868,7 +871,8 @@ fn pass(
     let flags = 1u32
         | if state.rt_direct_on { 2u32 } else { 0u32 }
         | if state.rt_gi_on { 4u32 } else { 0u32 }
-        | if state.has_combat { 8u32 } else { 0u32 };
+        | if state.has_combat { 8u32 } else { 0u32 }
+        | if state.keeps_lightmaps { 16u32 } else { 0u32 };
     let mut params = [0u8; PARAMS_BYTES];
     let mut at = 0usize;
     write_words(&mut params, &mut at, vp_bounds.to_array().map(f32::to_bits));

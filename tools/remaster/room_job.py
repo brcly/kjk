@@ -33,6 +33,7 @@ class Job:
             origin=model['position'],
             prefix=prefix,
             style=style,
+            service_wear=True,
             low=low,
             high=high,
             probe=probe,

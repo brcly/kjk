@@ -1,0 +1,22 @@
+title = "Endar Spire · Overhead services"
+
+[[section]]
+module = "end_m01aa"
+title = "First corridor"
+note = "Follow the services in both directions. Check the hatch, the unlit lamp, the beacon and the intact runs."
+[section.shots]
+entry = [23.1,20.72,0.12,0,1,78]
+ceiling = [25.4,20.71,-0.46,0,50,86]
+reverse = [37.9,20.72,0.13,180,0,78]
+return = [35.95,20.71,0.08,180,44,77]
+
+[[section]]
+module = "end_m01aa"
+title = "Fittings and joins"
+note = "Compare bore changes, the retaining straps and couplings. Check highlights across the hangers and module ends."
+[section.shots]
+well = [28.58,20.713,0.32,0,86,79]
+second = [33.35,20.713,0.32,180,86,79]
+rail = [26.42,22.52,1.02,0,25,71]
+bracket = [31.4,19,0.99,180,42,74]
+edge = [36.3,22.12,0.95,0,18,74]

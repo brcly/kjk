@@ -4922,7 +4922,11 @@ pub fn module_scene_with(
                                 matches!(&own.plays, Plays::Look { clips, .. }
                                     if own.fx.emitters.is_empty() && clips.len() == 1 && clips.contains_key("default"))
                             });
-                        prop.replace(&mut visual, allow_static)
+                        let applied = prop.replace(&mut visual, allow_static);
+                        if applied && prop.probe_lit {
+                            room_assets.probe_lit.insert(models.len());
+                        }
+                        applied
                     });
                 if replaced && live_art {
                     original_art.insert(

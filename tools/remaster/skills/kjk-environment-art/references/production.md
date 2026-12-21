@@ -1,6 +1,6 @@
 # KJK environment production practice
 
-Use the current checkout for command lines, job fields and the measured review.
+Before authoring, complete the [location brief](fidelity.md) and check the sources for this game and scene. Use the current checkout for commands, job fields and measurements. Reuse fittings only when the source supports them.
 
 ## Decide what to carry forward
 
@@ -60,10 +60,12 @@ Copy these fields into the area's working notes. Keep source data, images, runs 
 
 | Record | Required detail |
 | --- | --- |
-| Identity | Module and rooms, three original landmarks, owner, means, recent event and what is inferred |
+| Research | Game, build, scene state, sources and open questions. Separate observation, script evidence and inference. |
+| Identity | Module and rooms, operators, purpose, emotional beat, three original landmarks, colour and light relationships, intentional quiet space and a local quirk |
+| Changes | For each proposed edit, record the source, visible limitation, purpose, what stays intact and a comparison that could disprove it |
 | Constraints | Entry, exit, protected geometry, animations, actor paths and camera positions |
 | Reuse | Family, palette, shared parts, dimensions, pivots, variants and reason for bespoke work |
 | Build | Source revision, Blender collections, job, cut expectations, probe and local outputs |
 | Evidence | Matched stills, walking comparison, interactions, route, negative test and remaining gaps |
 | Budget | Geometry, resources, frame time, memory and load versus original, with hardware and conditions |
-| Decision | Keep, revise or investigate, with the next smallest change and how to verify it |
+| Decision | Keep, revise or unverified for visual fidelity. Record technical readiness separately, with the smallest next test and missing evidence. |

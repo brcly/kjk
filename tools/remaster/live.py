@@ -6,16 +6,23 @@ import re
 import subprocess
 from pathlib import Path
 
+from preview import configure
+
 SAMPLES = 41
 
 
-def sequence():
+def sequence(switched):
     # Stop the timeline explicitly. Otherwise the next cue fires during the dumps.
-    commands = ['wait world', 'wait 175f', 'dump prior']
+    # Give the camera time to settle even on uncapped launches.
+    commands = ['wait world', 'wait 3000ms', 'dump prior']
     for side, seconds in [('off', 1.45), ('on', 1.8)]:
         film = 'show' if side == 'on' else 'hide'
         commands.extend((f'film {seconds}s {film} 30fps', 'path off'))
-        commands.extend(f'wait 5f;dump {side}{i}' for i in range(SAMPLES))
+        # Two fixed cadences can repeatedly land on adjacent simulation
+        # ticks. Vary the control spacing while keeping the same mean.
+        intervals = (5,) if switched else (2, 5, 3, 6, 2, 4, 5, 6, 3)
+        for i in range(SAMPLES):
+            commands.append(f'wait {intervals[i % len(intervals)]}f;dump {side}{i}')
         commands.append(f'screenshot {side}')
     return ';'.join(commands + ['quit'])
 
@@ -25,17 +32,17 @@ def launch(args, switched):
     env = os.environ.copy()
     env.pop('KJK_ROOM_SURVEY', None)
     env.pop('KJK_ROOM_ART_CUES', None)
-    env.update(KJK_ROOM_ART=str(args.bundle.resolve()), KJK_ROOM_ART_LIVE='1',
-               KJK_AA='taa', KJK_SSR='full', KJK_PBR='1')
-    if args.check_rays:
-        env['KJK_RAYS'] = 'on'
+    env.update(KJK_ROOM_ART=str(args.bundle.resolve()), KJK_ROOM_ART_LIVE='1')
+    configure(env)
+    if args.check_rays and env['KJK_RAYS'] != 'on':
+        raise ValueError('--check-rays requires a ray-traced preview')
     if switched:
         env['KJK_ROOM_ART_CUES'] = '0,0.2,0.4,0.6,0.8,1.0,1.2,1.6'
     log = args.out / f'{label}.log'
     with log.open('w') as output:
         subprocess.run(
             [str(args.binary.resolve()), '--load', args.save, '--no-splash', '--lighting',
-             'enhanced', '--headless', '--size', '960x540', '--cmds', sequence()],
+             'enhanced', '--headless', '--size', '960x540', '--cmds', sequence(switched)],
             env=env, stdout=output, stderr=subprocess.STDOUT, check=True,
         )
     match = re.search(r'^run folder: (.+)$', log.read_text(), re.MULTILINE)

@@ -27,6 +27,11 @@ def blackout(parent, ceiling=False):
     for x in (-0.5885, 0.5885):
         for z in (0.24, 0.30, 0.36):
             s.box('Cold filament', 'iron', x, -4.707, z, 1.008, 0.014, 0.015, 0.002)
+    reserve_lamp(parent)
+
+
+def reserve_lamp(parent):
+    s = Section(parent, 'Reserve pilot')
     s.box('Pilot recess', 'seal', 0, -4.673, 0.278, 0.45, 0.093, 0.174, 0.012)
     for x in (-0.083, 0.083):
         s.box('Battery lamp', 'lamp', x, -4.625, 0.278, 0.143, 0.036, 0.063, 0.007)
@@ -129,14 +134,14 @@ def rupture(parent):
         b('Sight glass', 'seal', x, 0.77, 0.104, 0.229, 0.061, 0.822, 0.02)
         for j in range(7):
             lit = (i in (2, 3) and j < 6) or (i == 1 and j < 2)
-            b('Heat tell-tale', 'lamp' if lit else 'belt', x, 0.802, -0.179 + 0.094 * j,
+            b('Heat tell-tale', 'reserve' if lit else 'belt', x, 0.802, -0.179 + 0.094 * j,
               0.132, 0.021, 0.062, 0.007)
     b('Fractured header', 'iron', 0, 0.798, 1.564, 4.137, 0.51, 0.392, 0.024)
-    b('Emergency wash', 'lamp', 0.52, 0.935, 1.353, 1.891, 0.29, 0.056, 0.011)
+    b('Emergency wash', 'reserve', 0.52, 0.935, 1.353, 1.891, 0.29, 0.056, 0.011)
     for x in (-1.69, 1.69):
         b('Header flange', 'iron', x, 0.96, 0.254, 0.251, 0.262, 2.419, 0.019)
         for i in range(4):
-            b('Emergency wash', 'lamp', x, 1.095, i * 0.319, 0.116, 0.065, 0.239, 0.013)
+            b('Emergency wash', 'reserve', x, 1.095, i * 0.319, 0.116, 0.065, 0.239, 0.013)
     for i in range(4):
         z = i * 0.084
         tube(s, 'Stripped loom', ('seal', 'band', 'oxide', 'iron')[i], [
@@ -156,7 +161,7 @@ def rupture(parent):
     for i in range(8):
         x = (i - 3.5) * 0.684
         brace.box('Cradle', 'seal', x, 0.187, 0, 0.552, 0.037, 0.115, 0.009)
-        brace.box('Broken strip', 'read' if i in (1, 2, 6) else 'plate', x, 0.208, 0,
+        brace.box('Broken strip', 'reserve' if i in (1, 2, 6) else 'plate', x, 0.208, 0,
                   0.482, 0.017, 0.062, 0.004)
     b('Hanger', 'iron', -2.436, 2.08, 1.622, 0.292, 0.4, 0.528, 0.023)
     for x, path in [
@@ -189,7 +194,7 @@ def shutters(parent):
         for i in range(7):
             b('Louvre', 'alloy', side * 3.38, 0.665, -0.578 + i * 0.093,
               0.303, 0.069, 0.038, 0.006)
-        b('Reserve light', 'read', side * 3.38, 0.662, 0.533, 0.213, 0.061, 0.813, 0.013)
+        b('Reserve light', 'reserve', side * 3.38, 0.662, 0.533, 0.213, 0.061, 0.813, 0.013)
         for i in range(4):
             b('Cage', 'iron', side * 3.38, 0.708, 0.239 + i * 0.196,
               0.41, 0.097, 0.026, 0.004)
@@ -220,7 +225,7 @@ def shutters(parent):
     for i in range(5):
         b('Vent', 'iron', (i - 2) * 0.129, 1.209, -0.551, 0.064, 0.022, 0.253, 0.005)
     b('Headbox', 'iron', 0, 0.511, 1.547, 4.032, 0.486, 0.343, 0.021)
-    b('Safety wash', 'lamp', 0, 0.614, 1.359, 2.593, 0.201, 0.063, 0.009)
+    b('Safety wash', 'reserve', 0, 0.614, 1.359, 2.593, 0.201, 0.063, 0.009)
     for i in range(3):
         tube(s, 'Pulled lead', ('iron', 'seal', 'band')[i], [
             (-3.169, 0.228, 1.472), (-2.118, 0.706, 1.368 - i * 0.083),

@@ -1,0 +1,52 @@
+title = "Endar Spire · The damaged junction"
+
+[[section]]
+module = "end_m01aa"
+title = "Across from the second hatch"
+note = "Check the uninterrupted curved pressings and the light belt opposite the hatch."
+[section.shots]
+entry = [42.46,20.71,0.13,0,0,78]
+manifold = [45.9,21.85,0.12,0,-6,71]
+hull = [46.93,20.69,0.11,0,1,73]
+floor = [48.2,20.12,-0.12,13,-29,78]
+top = [48.55,21.2,-0.14,-11,27,80]
+along = [48.16,16.66,0.06,54,-7,79]
+back = [48.41,24.53,0.12,-51,2,76]
+side = [46.5,20.71,0.16,180,1,75]
+south = [46.57,19.33,0.14,-90,0,76]
+end = [46.61,11.4,0.12,-90,-6,84]
+approach = [46.57,15.33,0.18,90,16,73]
+
+[[section]]
+module = "end_m01aa"
+title = "Ceiling and branch"
+note = "Follow the pipe bundles, lighting and overhead rails through the turn and into the two dark ends."
+[section.shots]
+advance = [46.6,25.34,0.18,90,0,76]
+crown = [46.55,26.4,-0.45,90,49,79]
+crossing = [46.58,31.77,0.14,60,24,80]
+junction = [46.56,34.9,-0.33,40,48,87]
+turn = [46.6,35.87,0.18,0,0,76]
+returning = [46.56,42.01,0.17,-90,12,75]
+feed = [54.68,35.91,-0.09,89,-22,72]
+shoe = [54.99,35.97,-0.08,-90,-19,73]
+overhead = [53.28,35.98,-0.34,-81,24,72]
+west = [54.54,36.1,0.17,180,12,79]
+exit = [46.59,46.14,0.15,90,1,73]
+
+[[section]]
+module = "end_m01aa"
+title = "Failed circuits"
+note = "Check both directions at the boundary of the working lights and along the damaged runs."
+[section.shots]
+fracture = [46.58,14.07,0.12,-90,12,83]
+port = [46.61,11.36,0.07,-147,1,83]
+starboard = [46.58,10.68,0.08,-24,5,84]
+buckled = [46.58,8.86,0.01,180,0,82]
+fallen = [46.58,10.8,0.04,85,4,77]
+stays = [54.44,36.13,0.01,0,19,86]
+arm = [56.44,35.97,0.01,0,0,79]
+armleft = [56.56,35.91,0.04,56,8,83]
+armright = [56.56,35.91,0.04,-56,8,83]
+bend = [47.13,35.94,0.16,3,55,89]
+rise = [50.45,36.03,-0.1,166,66,84]

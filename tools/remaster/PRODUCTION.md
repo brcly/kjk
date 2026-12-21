@@ -1,8 +1,14 @@
 # Environment production in KJK
 
-The crew quarters establish a quality bar. The next unit of work is a **family of environments**. Survey neighbouring rooms as a set, build a small common library, then give each room its own layout, lighting and evidence of use. A room number belongs in a recipe or a capture plan. Repeated work belongs in a shared tool. Keep the archived Taris experiment separate.
+Before authoring, complete the [location brief](skills/kjk-environment-art/references/fidelity.md). The crew quarters demonstrate construction and testing techniques. Each family of environments takes its design from its own game, location and moment. Survey neighbouring rooms together, then build shared parts where the evidence supports them. Keep room-specific decisions in recipes and capture plans.
 
 Read [the art study](ART-DIRECTION.md) for period references, [the cabin build](README.md) for the full specialist recipe and [the gameplay record](REVIEW.md) for measurements and open issues.
+
+## Work through one room at a time
+
+For the Endar Spire, keep one room under review until the player has seen it and its open issues have been addressed. Compare with the opening quarters and corridors for craft quality. Use the room's own original views for shape, colour, equipment and atmosphere. Inspect adjacent thresholds from both sides. Check the scope of a shared edit against the staged package before replacing the preview.
+
+Record each landmark's verdict separately. Mark the hull, ceiling, deck, working fixtures, lighting and gameplay checks still outstanding. An overview tour can help find issues but cannot clear a room.
 
 ## Decide what to carry forward
 
@@ -40,7 +46,7 @@ do
 done
 ```
 
-`ServicePort` faces +Y. Allow ±0.171 m across, ±0.438 m vertically, 0.016 m into the panel and 0.29 m forward before hand clearance. `AirReturn` fits below the ceiling, spans 1.26 m and drops 0.172 m. The cabin calls these same builders from `blender_openings.py` and `blender_lining.py`. Preserve edited sources. Regenerate into a fresh path, compare and re-export only the affected collections.
+`ServicePort` is a standalone kit example. Leave it off the Endar Spire hatch walls. It faces +Y and needs ±0.171 m across, ±0.438 m vertically, 0.016 m into the panel and 0.29 m forward before hand clearance. `AirReturn` fits below the ceiling, spans 1.26 m and drops 0.172 m. Preserve edited sources. Regenerate into a fresh path, compare and re-export only the affected collections.
 
 Each NPZ key is a material slot. Each triangle has three corners of XYZ metres, normal XYZ and UV. The importer preserves different normals or UVs at a common position. Pack each reusable piece around its own local origin. Apply scale before export. `styles/republic.toml` gives base sRGB bytes, roughness, metalness and glow per slot, then cool and warm power per square metre for actual lights. A new family can supply a relative TOML path with its own values. Keep internal `rs_` slot names for the finish generators. Screen artwork, animated rigs and hand-painted finish sources still use specialist builds.
 
@@ -65,6 +71,10 @@ python3 -B tools/remaster/rooms.py plan "$run/survey.json" m01aa_02a \
 - `origin` is the stock module translation. All other geometric values are room-local, in metres, Z up. The baker adds the origin once for shader coordinates.
 - `low` and `high` constrain replacements and cuts. `cuts` records expected triangle counts by name. The runtime counts faces with all three corners in the box. Split nodes, partial replacements and animated parts need individual review. Never lower validation to silence a mismatch.
 - `probe` contains centre, lower corner, upper corner. `fill` gives broad illumination and cool fraction. Inspect indirect color, reflections and contacts in game. Only submitted geometry participates in this bake. A single strip cannot reproduce shadows or reflection coverage of an entire hall.
+- Use `light_panels` for retained luminous faces missing from the bake geometry. Each entry is `[x, y, z, yaw, tilt, width, height, cool, warm]` in room metres and degrees. Start facing +Z, tilt about X, then rotate about Z. Cool and warm power are per square metre. The bake divides each face into cells at most 180 mm across, conserving total power. It adds no visible surface or occluder. Use a steady average for animated displays, avoid double counting emissive meshes and check for spill through missing geometry in game.
+- Use `instrument_glass` for rectangular cover plates over existing live screens. Each entry gives `[x, y, z, yaw, tilt, width, height]` with the same axes as `light_panels`. Measure the glass plane independently of the lit area. Allow for animated overlays and tuck the edge into the trim. The covers share one additive surface outside the shadow and reflection bake. Set `pane = [gain, blur]` under `[reflections]` to control their response. Compare the darkest and brightest phases head-on and at an angle. Verify every light along the edges remains visible.
+- For an intact moving hatch, `pearl_side` selects the local Y face (+1 or -1) for pale enamel. Leave it out to retain the normal finish. Verify both approaches and the open track whenever a room shares its fixture with a neighbour.
+- Use `model = "bridge_hatch"` for the two dished bridge doors. This keeps the `dor_lhr01` rig and requires `pearl_side`. Use +1 for `end_door08` in 06a and −1 for `end_door15` in 07a. Both use the same six Blender collections. Keep the 47 mm well bottoms and 59 mm vent bed in sync with the contact projection in `fixtures.py`. Check the upper arch, lower web and four vents from ordinary camera height as well as along the moving edge.
 - Each `[[parts]]` has a `file` relative to the job, an `offset` and optional `yaw` in degrees about +Z, applied before translation. Repeat the table for repeated placements. These are baked copies. The renderer does not instance them. Use a unique two-character lowercase prefix beginning with a letter. `rs` belongs to the original cabin.
 
 For example, the following placement is for a wall with a compatible cut volume and clearance. It will not fit the narrow strip example.
@@ -118,10 +128,12 @@ Copy these fields into the area's working notes. Keep source data, images, runs 
 
 | Record | Required detail |
 | --- | --- |
-| Identity | Module and rooms, three original landmarks, owner, means, recent event and what is inferred |
+| Research | Game, build, scene state, sources and open questions. Separate observation, script evidence and inference. |
+| Identity | Module and rooms, operators, purpose, emotional beat, three original landmarks, colour and light relationships, intentional quiet space and a local quirk |
+| Changes | For each proposed edit, record the source, visible limitation, purpose, what stays intact and a comparison that could disprove it |
 | Constraints | Entry, exit, protected geometry, animations, actor paths and camera positions |
 | Reuse | Family, palette, shared parts, dimensions, pivots, variants and reason for bespoke work |
 | Build | Source revision, Blender collections, job, cut expectations, probe and local outputs |
 | Evidence | Matched stills, walking comparison, interactions, route, negative test and remaining gaps |
 | Budget | Geometry, resources, frame time, memory and load versus original, with hardware and conditions |
-| Decision | Keep, revise or investigate, with the next smallest change and how to verify it |
+| Decision | Keep, revise or unverified for visual fidelity. Record technical readiness separately, with the smallest next test and missing evidence. |

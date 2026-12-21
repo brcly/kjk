@@ -8,11 +8,9 @@ from mathutils import Matrix
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_headwall import Section, SWATCHES
-from blender_republic import service_port
+from cabin_layout import (HATCH_Y as CY, HATCH_Z as CZ, JAMB_OFFSET,
+                          LENS_ANGLES, LENS_HALF_ANGLE, LENS_RADIUS, LENS_WIDTH, LENS_X)
 from hull import PORT_BAYS
-
-CY = -1.522
-CZ = .084
 
 
 def sweep(part, name, mat, rows, edge, closed=False, lens=False):
@@ -45,75 +43,94 @@ def socket(part,x,y,z,side,r=.018):
         part.profile(name,mat,profile,a,b,.0008,across=True)
 
 
+def reveal_lights(part, vertex, center, radius, *, angles=LENS_ANGLES, half=LENS_HALF_ANGLE):
+    """Inward lighting for one jamb, between the shutter track and wall lip."""
+    def band(name, mat, x, depth, inner, width, start, end, bevel):
+        steps = max(2, ceil((end-start)*inner/.041))
+        # Sweep with V across the reveal. Bevelled edges catch a little
+        # light while the front of the surrounding bulkhead stays dark.
+        section = [(x,inner+width), (x+depth,inner+width), (x+depth,inner), (x,inner)]
+        rows = [[vertex(dx,dr,start+(end-start)*i/steps) for dx,dr in section]
+                for i in range(steps+1)]
+        obj = sweep(part,name,mat,rows,bevel,lens=mat=='lens')
+        if mat == 'lens':
+            # The gasket supplies the dark border. Use the brighter central
+            # portion of the existing ribbed glass across the whole pane.
+            for loop in obj.data.uv_layers.active.data:
+                u,v = loop.uv
+                loop.uv = (.05+.90*u, .262+.476*v)
+
+    # Run a single carrier past both terminal slots. The edge strips seat
+    # in that carrier, covering the feet of all ten panes on this face.
+    end = 1.18 if radius < 1.38 else 1.24
+    band('Channel','alloy',center-.126,.252,radius+.008,.021,-end,end,.003)
+    for sign in (-1,1):
+        band('Retainer','rim',center+sign*.108-.018,.036,radius-.001,.02,-end,end,.002)
+    for t in angles:
+        a,b = t-half,t+half
+        band('Glass edge','cove',center-.09,.18,radius+.003,.012,a-.004,b+.004,.002)
+        band('Prism','lens',center-LENS_WIDTH/2,LENS_WIDTH,radius,.009,a,b,.002)
+    # Leave the same dark seam on either side of the diagonal lamp.
+    # Shorten the terminal spacer where it meets the shoe.
+    mid = (angles[-2]+angles[-1])/2
+    outer = angles[-1] + (angles[-1]-angles[-2])/2
+    for sign in (-1,1):
+        for t in (mid, outer):
+            a,b = sorted((sign*(t-half), sign*min(t+half, end-.006)))
+            band('Spacer','alloy',center-.09,.18,radius+.002,.013,a,b,.002)
+            for offset,width in ((-.063,.012),(0,.036),(.063,.012)):
+                band('Slot','iron',center+offset-width/2,width,radius,.005,
+                     a+.016,b-.016,.001)
+
+
 def jamb(parent, side):
     part = Section(parent,'Forward jamb' if side<0 else 'Aft jamb')
     def vertex(x,r,t):
-        return x,CY+side*(1.21+r*cos(t)),CZ+r*sin(t)
+        return x,CY+side*(JAMB_OFFSET+r*cos(t)),CZ+r*sin(t)
 
     def arc(name,mat,x,depth,r,w,start,end,edge):
-        n = max(2,ceil((end-start)*r/.068))
-        rows = [[vertex(dx,dr,start+(end-start)*i/n) for dx,dr in
-                 [(x,r-w/2),(x,r+w/2),(x+depth,r+w/2),(x+depth,r-w/2)]]
+        n = max(2,ceil((end-start)*r/.041))
+        section = [(x,r-w/2),(x,r+w/2),(x+depth,r+w/2),(x+depth,r-w/2)]
+        rows = [[vertex(dx,dr,start+(end-start)*i/n) for dx,dr in section]
                 for i in range(n+1)]
-        sweep(part,name,mat,rows,edge,lens=mat in ('lens', 'guide'))
+        sweep(part,name,mat,rows,edge)
 
     # Transition from the straight wall to the capsule opening. The back
     # seats on the original door track, behind the visible rolled rim.
     rows = []
     for i in range(65):
         z = -1.298+i*2.804/64
-        d = 1.21+sqrt(1.427**2-(z-CZ)**2)
+        d = JAMB_OFFSET+sqrt(1.427**2-(z-CZ)**2)
         rows.append([(x,CY+side*v,z) for x,v in
                      [(4.95,d),(4.95,3.128),(5.28,3.128),(5.28,d)]])
     sweep(part,'Curved throat','alloy',rows,.006)
-    arc('Inner gasket','seal',4.879,.161,1.468,.078,-1.156,1.194,.012)
-    arc('Backing','iron',4.838,.168,1.568,.206,-1.016,1.048,.023)
-    arc('Rolled edge','rim',4.812,.085,1.458,.051,-1.164,1.192,.011)
-    # Continue the corridor guide on the cabin-side rolled edge, inside
-    # the original alternating lamp and cooling cassettes.
-    for a in (-.75, -.25, .25, .75):
-        arc('Guide lens','guide',4.755,.073,1.464,.082,a-.243,a+.243,.006)
-    for a in (-1., -.5, 0., .5, 1.):
-        arc('Keeper','alloy',4.749,.081,1.464,.097,a-.009,a+.009,.003)
-    arc('Red outer flange','frame',4.79,.109,1.657,.085,-.919,.967,.015)
-    for j in range(-3,4):
-        t = j*.298
-        arc('Segment','hull',4.765,.096,1.558,.161,t-.143,t+.143,.018)
-        if j%2 == 0:
-            arc('Gasket','seal',4.746,.034,1.554,.121,t-.122,t+.122,.011)
-            arc('Reflector','rim',4.733,.025,1.554,.10,t-.116,t+.116,.007)
-            arc('Prism','lens',4.724,.023,1.554,.074,t-.11,t+.11,.005)
-        else:
-            arc('Access insert','alloy',4.751,.027,1.559,.105,t-.073,t+.073,.009)
-            for k in range(4):
-                h = t+(k-1.5)*.029
-                arc('Cooling slot','iron',4.744,.014,1.56,.063,h-.008,h+.008,.004)
-            for a in (t-.103,t+.103):
-                socket(part,*vertex(4.765,1.558,a),-1,.022)
+    # Plain maroon spandrel and a narrow pale lip on the cabin wall.
+    arc('Rolled edge','hull',4.807,.153,1.455,.053,-1.22,1.22,.004)
+    arc('Enamel return','pearl',4.95,.05,1.438,.045,-1.224,1.224,.004)
+    arc('Track seal','seal',5.251,.029,1.429,.043,-1.23,1.23,.003)
+    reveal_lights(part,vertex,LENS_X,LENS_RADIUS)
     # Each end lands on a shoe between the arch and the straight sill.
     box = part.box
     for sign in (-1,1):
-        z = 1.437 if sign>0 else -1.24
-        box('Shoulder','iron',4.889,CY+side*2.06,z,.212,.421,.129,.022)
-        box('Clamp','oxide',4.792,CY+side*2.051,z,.102,.297,.098,.016)
-        for i in range(3):
-            dist = 2.517+.088*i
-            h = CZ+sign*(1.244-.126*i)
-            box('Corner brace','iron',4.917,CY+side*dist,h,.079,.395,.088,.015)
-            box('Rib','alloy',4.876,CY+side*dist,h,.025,.342,.035,.007)
+        z = 1.456 if sign>0 else -1.268
+        box('Channel end','alloy',5.044,CY+side*1.846,z,.468,.377,.076,.006)
+    # The original maroon corners extend all the way to the ring.
+    rows = []
+    for i in range(57):
+        z = -1.267+i*2.747/56
+        d = JAMB_OFFSET+sqrt(1.473**2-(z-CZ)**2)
+        rows.append([(x,CY+side*v,z) for x,v in
+                     [(4.81,d),(4.81,2.971),(4.969,2.971),(4.969,d)]])
+    sweep(part,'Enamel spandrel','frame',rows,.005)
     y = CY+side*2.973
     box('Stanchion','frame',4.948,y,.118,.226,.268,2.838,.038)
-    box('Facing','oxide',4.831,y,.123,.065,.168,2.659,.018)
-    box('Wear rail','rim',4.787,y,.121,.061,.069,2.538,.019)
-    for z in (-.955,-.519,.745,1.181):
-        box('Clip','iron',4.778,y,z,.072,.174,.086,.012)
-        socket(part,4.742,y,z,-1,.022)
+    box('Wear rail','pearl',4.788,y,.107,.082,.092,2.775,.009)
+    box('Stripe','pearl',4.796,CY+side*2.885,.107,.044,.406,.348,.006)
 
 
 def collar(parent):
     for side in (-1,1):
         jamb(parent,side)
-    service_port(parent, (4.802, CY+2.95, .083), pi/2)
     head = Section(parent,'Lintel and top return')
     box = head.box
     # Return the flat header onto the rolled hull at both ends. Carry
@@ -134,43 +151,17 @@ def collar(parent):
     box('Fascia','frame',4.843,CY,1.675,.147,6.117,.161,.031)
     box('Top seal','seal',4.853,CY,1.545,.158,3.825,.147,.021)
     box('Top rail','rim',4.792,CY,1.495,.099,3.802,.047,.011)
-    # A guarded alarm on the fixed lintel, with the lower edge above the
-    # clearance arc. The two thick casting ends take the cage bars.
-    box('Alarm shoe','iron',4.731,CY,1.614,.161,1.086,.269,.033)
-    box('Alarm reflector','rim',4.647,CY,1.609,.071,.891,.225,.021)
-    box('Alarm gasket','seal',4.609,CY,1.61,.051,.838,.189,.015)
-    # Turn the local XZ artwork toward the aisle to wrap the fluted glass
-    # over the full width of the lens, including its rounded ends.
-    lamp = Section(parent,'Guarded alarm',(4.556,CY,1.607))
-    lamp.frame @= Matrix.Rotation(pi/2, 4, 'Z')
-    lamp.box('Warning lens','alarm',0,0,0,.75,.117,.146,.044,True)
-    for side in (-1,1):
-        box('Cast lamp end','alloy',4.595,CY+side*.428,1.61,.269,.127,.241,.029)
-        socket(head,4.46,CY+side*.428,1.61,-1,.024)
-        box('Lens guard','iron',4.469,CY,1.61+side*.089,.027,.847,.022,.007)
-        for j in range(2):
-            box('Guard stay','iron',4.469,CY+side*(.124+.17*j),1.61,.024,.019,.185,.006)
+    # Keep the fixed pale surround clear of the two travelling shutters.
+    box('Header moulding','pearl',4.735,CY,1.569,.148,6.011,.115,.01)
+    box('Lintel gasket','seal',4.723,CY,1.656,.112,6.01,.059,.006)
     sill = Section(parent,'Threshold')
     sill.box('Guide bed','alloy',5.126,CY,-1.32,.308,6.215,.087,.008)
     box('Header liner','alloy',5.125,CY,1.52,.309,3.192,.096,.006)
     sill.box('Track bed','iron',4.94,CY,-1.343,.142,6.247,.091,.014)
     for side in (-1,1):
-        # The forward rib lands on the header between 0.88 and 1.67 m
-        # from the opening center. End the grille before its mounting shoe.
-        end = .837 if side<0 else 1.852
-        box('Insert','hull',4.765,CY+side*(.506+end)/2,1.565,.109,end-.506,.104,.019)
-        slots = (.629,.709) if side<0 else tuple(.83+.128*j for j in range(6))
-        for offset in slots:
-            box('Header slot','iron',4.707,CY+side*offset,1.564,.024,
-                .046 if side<0 else .075,.031,.007)
-        for y in ((.551,.792) if side<0 else (.608,1.747)):
-            socket(head,4.711,CY+side*y,1.565,-1,.02)
-        for x in (4.659,4.841):
-            sill.box('Runner','rim',x,CY+side*.911,-1.273,.051,1.816,.023,.006)
-        sill.box('Indicator bezel','iron',4.743,CY+side*1.923,-1.27,.268,.198,.026,.009)
-        for j in (-1,0,1):
-            sill.box('Amber marker','lamp',4.743+j*.067,CY+side*1.923,-1.255,
-                     .038,.122,.016,.004)
+        sill.box('Runner','rim',5.021,CY+side*.948,-1.269,.056,1.89,.023,.005)
+        sill.box('Threshold trim','pearl',4.981,CY+side*2.328,-1.267,
+                 .092,.857,.026,.006)
 
 
 def pane_point(center, y, z, depth, reach):
@@ -187,54 +178,51 @@ def pane_point(center, y, z, depth, reach):
 
 def window(parent, center, y, reach):
     part = Section(parent,'Window insert')
-    def bezel(name,mat,width,height,rounding,lip,front,back,edge):
-        def sample(u,v,depth):
-            return pane_point(center,y+u,1.066+v,depth,reach)
-        # All layers use a rounded rectangle in developed space. Sample the
-        # straight sides too, so the recess follows the changing hull slope.
-        w,h = width/2-rounding,height/2-rounding
-        rows = []
-        for i,(sx,sy) in enumerate([(1,1),(-1,1),(-1,-1),(1,-1)]):
-            def corners(a,b,t):
-                return [sample(a+r*cos(t),b+r*sin(t),d) for r,d in
-                        [(rounding,front),(rounding-lip,front),
-                         (rounding-lip,back),(rounding,back)]]
-            for j in range(9):
-                rows.append(corners(sx*w,sy*h,(i+j/8)*pi/2))
-            for j in range(1,16):
-                u,v = sx*w,sy*h
-                if i%2:
-                    v *= 1-j/8
-                else:
-                    u *= 1-j/8
-                rows.append(corners(u,v,(i+1)*pi/2))
+    def bezel(name, mat, outer, inner, back, edge, *, throat=None):
+        # Develop both edges separately. The lower corners have a short
+        # diagonal flat, while the top corners roll into the crown.
+        def contour(w, h, radius, depth):
+            points = []
+            def point(u, v):
+                return pane_point(center, y+u, 1.066+v, depth, reach)
+            for i,(sx,sy) in enumerate([(1,1),(-1,1),(-1,-1),(1,-1)]):
+                r = radius if sy < 0 else radius*.58
+                a,b = sx*(w-r),sy*(h-r)
+                start = i*pi/2
+                end = start+pi/2
+                for j in range(9):
+                    t = j/8
+                    def arc(f):
+                        curve = f(start+t*pi/2)
+                        if sy > 0:
+                            return curve
+                        chord = (1-t)*f(start)+t*f(end)
+                        return .15*curve+.85*chord
+                    points.append(point(a+r*arc(cos), b+r*arc(sin)))
+                for j in range(1,16):
+                    t = j/16
+                    if i%2:
+                        other = radius if sy > 0 else radius*.58
+                        points.append(point(sx*w, b*(1-t)-sy*(h-other)*t))
+                    else:
+                        points.append(point(a*(1-2*t), sy*h))
+            return points
+        rows = list(zip(contour(*outer), contour(*inner),
+                        contour(*(throat or inner[:3]),back), contour(*outer[:3],back)))
         sweep(part,name,mat,rows,edge,closed=True)
 
-    bezel('Flared reveal','iron',1.624,1.069,.184,.108,.008,-reach,.007)
-    bezel('Inner rebate','seal',1.507,.965,.137,.061,.042,-.061,.007)
-    bezel('Glazing bead','rim',1.455,.922,.124,.031,.075,.023,.005)
-    bezel('Ceramic surround','hull',1.631,1.072,.197,.069,.123,-.014,.012)
-    bezel('Window trim','alloy',1.574,1.012,.169,.048,.136,.057,.007)
-    bezel('Dark seal','seal',1.519,.958,.146,.026,.118,.047,.005)
+    # Half width, half height, corner cut and stand-off in developed metres.
+    # The return steps down into a gasket, then a narrow bead at the glass.
+    # Splay the deep forward tunnel towards the glass to retain the view
+    # from the opposite bunk. Keep the outer skin within the arch returns.
+    bezel('Flared reveal','iron',(.829,.536,.117,.010),(.687,.410,.080,.010),-reach,.006,
+          throat=(.802,.509,.106) if reach > 1 else None)
+    bezel('Ceramic surround','hull',(.840,.551,.119,.097),(.798,.508,.110,.125),-.018,.006)
+    bezel('Sloped return','pearl',(.803,.513,.112,.127),(.733,.450,.094,.063),.018,.005)
+    bezel('Pressure seal','seal',(.741,.459,.101,.069),(.710,.428,.085,.058),-.043,.004)
+    bezel('Glazing bead','frit',(.713,.431,.085,.055),(.682,.405,.076,.025),-.025,.003)
     if reach > 1:
-        bezel('Return stiffener','alloy',1.453,.9,.102,.061,-.564,-.603,.006)
-    # A louvered heater and a shielded lamp below each pane.
-    box = part.box
-    box('Lower sill','iron',-5.412,y,.421,.283,1.621,.191,.038)
-    box('Sill pad','frame',-5.312,y,.433,.142,1.52,.109,.019)
-    box('Brushed cap','rim',-5.29,y,.49,.131,1.456,.032,.01)
-    box('Recess','seal',-5.422,y,.223,.228,1.598,.234,.029)
-    box('Lamp casing','alloy',-5.308,y,.339,.118,1.194,.052,.009)
-    box('Warm lens','read',-5.246,y,.335,.027,1.067,.022,.005)
-    for i in range(4):
-        z = .145+i*.043
-        slat = box('Canted blade','alloy',-5.303,y,z,.079,1.443,.016,.004)
-        slat.rotation_euler.y = -.238
-    for j in (-1,0,1):
-        box('Blade support','iron',-5.282,y+j*.684,.21,.053,.026,.17,.005)
-    for sign in (-1,1):
-        socket(part,-5.241,y+sign*.664,.433,1,.02)
-        box('Stop','oxide',-5.286,y+sign*.774,.231,.113,.067,.219,.012)
+        bezel('Return stiffener','alloy',(.777,.489,.102,-.564),(.733,.446,.092,-.564),-.603,.005)
 
 
 def windows(parent):
@@ -244,18 +232,18 @@ def windows(parent):
         parent.children.link(bay)
         for sign in (-1,1):
             window(bay,center,center+sign*.86,reach)
-        part = Section(bay,'Center mullion')
+        part = Section(bay,'Paired window frame')
+        # One continuous sill carries both panes and the centre post.
+        part.box('Sill bed','iron',-5.458,center,.481,.233,3.34,.085,.008)
+        part.box('Sill facing','pearl',-5.342,center,.478,.033,3.316,.066,.006)
+        for dy in (-1.537,-.183,.183,1.537):
+            socket(part,-5.326,center+dy,.478,1,.012)
         for name,mat,width,low,high,front,back in [
-                ('Divider','iron',.193,.479,1.605,.14,-reach),
-                ('End cap','hull',.131,.513,1.603,.193,.116),
-                ('Spine','rim',.056,.568,1.559,.21,.179)]:
+                ('Divider','iron',.188,.518,1.605,.090,-reach),
+                ('Mullion cap','pearl',.144,.531,1.603,.132,.072)]:
             rows = [[pane_point(center,center+s*width/2,low+(high-low)*k/22,d,reach)
                      for s,d in [(-1,front),(1,front),(1,back),(-1,back)]] for k in range(23)]
-            sweep(part,name,mat,rows,.009)
-        for z in (.668,1.423):
-            x,y0,z0 = pane_point(center,center,z,.209,reach)
-            part.box('Mullion ferrule','iron',x,y0,z0,.064,.117,.064,.011)
-            socket(part,x+.032,y0,z0,1,.019)
+            sweep(part,name,mat,rows,.008)
 
 
 def build(path):
@@ -265,7 +253,7 @@ def build(path):
     scene = bpy.context.scene
     scene.name = 'Crew quarters'
     scene.unit_settings.system = 'METRIC'
-    for mat, color in SWATCHES.items():
+    for mat, color in dict(SWATCHES, frit='aec5e6').items():
         surface = bpy.data.materials.new('rs_'+mat)
         surface.diffuse_color = (*[(v/255)**2.2 for v in bytes.fromhex(color)],1.)
     for name,generate in [('Collar',collar),('Windows',windows)]:

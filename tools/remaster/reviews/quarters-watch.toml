@@ -1,0 +1,56 @@
+title = "Endar Spire · Crew quarters"
+
+[[section]]
+module = "end_m01aa"
+title = "Hull lights"
+note = "Trace the inset glass, the waist stripe and the lower stripes at both ends."
+[section.shots]
+glass = [13.65,19.44,0.02,180,0,65]
+grazing = [11.6,20.73,0.1,238,1,69]
+reverse = [19.07,23.18,0.14,56,0,71]
+far = [17.8,28.17,0.09,39,0,75]
+hull = [15.51,23.02,0.03,175,0,81]
+
+[[section]]
+module = "end_m01aa"
+title = "Crew seats"
+note = "Check the centre and end seats against the desk edge, floor and working surface."
+[section.shots]
+chair = [14.52,27.49,-0.22,54,-13,58]
+end = [13.62,27.12,-0.25,132,-14,61]
+pedestal = [16.38,28.25,-0.55,141,-2,73]
+front = [15.43,25.3,0.18,90,-3,68]
+work = [18.91,27.77,-0.11,106,-12,70]
+
+[[section]]
+module = "end_m01aa"
+title = "Sleeping berths"
+note = "Compare the mattresses, their supports, the shared centre panel and each sleeping recess."
+[section.shots]
+bunks = [15.43,21,0.12,-90,-4,78]
+port = [13.54,19.02,0.03,-109,-13,76]
+other = [17.55,18.96,0.1,-73,-14,75]
+head = [15.42,17.8,0.18,-90,1,68]
+bedside = [14.28,16.91,-0.3,-145,1,84]
+
+[[section]]
+module = "end_m01aa"
+title = "Hatch and threshold"
+note = "Follow the split seam, the jamb, the controls and sill into the connecting hall."
+[section.shots]
+exit = [17.21,20.71,0.01,0,0,71]
+jamb = [18.77,21.52,0.18,-20,1,77]
+sill = [18.44,19.78,-0.55,21,-13,71]
+hall = [24.28,20.73,0.13,180,-2,71]
+door = [15.44,21.81,0.05,-26,9,80]
+
+[[section]]
+module = "end_m01aa"
+title = "Circulation"
+note = "Check the storage chest, approach to the hatch, sightlines and room as a whole."
+[section.shots]
+locker = [12.54,21.85,-0.24,180,-25,61]
+lid = [12.06,20.82,-0.23,133,-22,71]
+view = [15.44,17.99,0.13,90,0,68]
+back = [15.43,28.46,0.15,-90,3,66]
+cross = [12.24,24.1,0.17,-33,2,83]

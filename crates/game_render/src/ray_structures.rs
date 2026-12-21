@@ -38,7 +38,8 @@
 //! - An area's room meshes that write depth share merged structures too,
 //!   with a geometry for each mesh (`RayRoom`, `MergedRooms`). Skies,
 //!   backdrops and see-through meshes are left out (`scene`'s
-//!   `Spawner::walled`). The merged structures are built again only once
+//!   `Spawner::walled`). The first complete set can build during loading.
+//!   The merged structures are built again only once
 //!   the list of room meshes has stayed the same for `STABLE_FRAMES`
 //!   frames. The old ones are traced meanwhile. When no mesh of the old ones
 //!   is listed any more, the area was left, and they are dropped at once.
@@ -873,6 +874,9 @@ struct SlotMergedRooms {
     /// Whether the driver refused a chunk of the build in progress, so that
     /// the slot is built again instead of counting as built (`finish_chunks`).
     refused: bool,
+    /// Whether the last finished build was refused, so that the next one waits
+    /// the full `STABLE_FRAMES` frames.
+    wait: bool,
 }
 
 impl SlotMergedRooms {
@@ -880,7 +884,8 @@ impl SlotMergedRooms {
     /// refused does not count as built, so that the slot is built again
     /// `STABLE_FRAMES` frames after `frame`, once memory may be free.
     fn finish(&mut self, built: Option<(u64, usize)>, frame: u32) {
-        if std::mem::take(&mut self.refused) {
+        self.wait = std::mem::take(&mut self.refused);
+        if self.wait {
             self.built = None;
             self.since = frame;
         } else {
@@ -2013,7 +2018,8 @@ fn one_layer(rooms: &[RoomDraw], most: usize) -> usize {
 /// Untouched slots are never rebuilt when another slot loads or unloads (`H5`).
 /// Non-primary streaming slots build at most `max_non_primary_chunks` (1)
 /// chunk per frame; the primary slot builds all of its chunks once settled so
-/// single-area shadow latency has zero regression.
+/// single-area shadow latency has zero regression. The primary slot's first
+/// complete set needs only two frames that agree, not `STABLE_FRAMES`.
 #[allow(clippy::too_many_arguments)]
 fn settle_rooms(
     merged: &mut MergedRooms,
@@ -2144,7 +2150,15 @@ fn settle_rooms(
             entry.since = frame;
         }
         entry.unfit = rooms.len() - inputs.len();
-        if entry.built == Some(wanted) || frame.wrapping_sub(entry.since) < STABLE_FRAMES {
+        // With cached pipelines, warm-up can finish in just a few frames.
+        // Confirm the primary slot's first complete list on two consecutive
+        // frames, so that the surface records are uploaded before play. Keep
+        // the longer wait for partial uploads, for changes to an existing set
+        // (moving fans, for example) and after a refused build.
+        let first_complete =
+            is_primary && entry.parts.is_empty() && entry.unfit == 0 && !entry.wait;
+        let settle = if first_complete { 1 } else { STABLE_FRAMES };
+        if entry.built == Some(wanted) || frame.wrapping_sub(entry.since) < settle {
             continue;
         }
         // M4.2: Check the non-primary per-frame build cap BEFORE clearing the
@@ -2340,6 +2354,17 @@ fn settle_rooms(
     built_entries
 }
 
+/// The builds of the rooms' structures that `settle_rooms` made this frame.
+fn room_entries<'a>(
+    rooms: &'a MergedRooms,
+    built: &'a [(StreamSlot, usize, Vec<Input>)],
+) -> impl Iterator<Item = BlasBuildEntry<'a>> {
+    built.iter().filter_map(|(slot, part, inputs)| {
+        let part = rooms.slots.get(slot)?.parts.get(*part)?;
+        Some(one_part_entry(part, inputs))
+    })
+}
+
 /// Builds the structures for this frame, after the tile pass has placed
 /// the characters' vertices (`shadow_tiles::draw`). A character's
 /// structure is built anew only on a frame in which the skin-once pass
@@ -2369,7 +2394,7 @@ pub(crate) fn build(
     };
     let build_started = Instant::now();
     let structures = &mut *structures;
-    if !queries.traced || queries.held {
+    if !queries.traced || (queries.held && structures.rooms.values().all(|l| l.list.is_empty())) {
         forget(structures, &mut ctx);
         return;
     }
@@ -2377,6 +2402,40 @@ pub(crate) fn build(
     let frame = structures.frame;
     let per = geometries_per(&device);
     let buffers = (&*meshes, &*allocator);
+    // A held camera sees only pipeline stand-ins. Keep the TLAS empty, but
+    // use the same stability window to prepare static room geometry behind
+    // the loading screen. No posed or simulated vertices are needed here.
+    if queries.held && structures.used != 0 {
+        forget(structures, &mut ctx);
+    }
+    let primary_slot = structures.primary_slot;
+    let max_non_primary_chunks =
+        kjk_game::hardware_budget::HardwareBudget::current().rt_room_chunks_per_frame;
+    let room_inputs = settle_rooms(
+        &mut structures.merged_rooms,
+        &structures.rooms,
+        primary_slot,
+        max_non_primary_chunks,
+        (frame, per, queries.metal),
+        buffers,
+        (&device, &queue),
+        (
+            &structures.room_geoms,
+            &mut structures.room_tris,
+            &mut structures.room_tris_cap,
+        ),
+    );
+    if queries.held {
+        if !room_inputs.is_empty() {
+            let entries: Vec<_> = room_entries(&structures.merged_rooms, &room_inputs).collect();
+            ctx.command_encoder()
+                .build_acceleration_structures(entries.iter(), &[]);
+            let build_us = build_started.elapsed().as_micros() as u64;
+            BUILD_CPU_US.fetch_add(build_us, Ordering::Relaxed);
+            BUILD_CPU_MAX_US.fetch_max(build_us, Ordering::Relaxed);
+        }
+        return;
+    }
     let skinned = skin
         .as_deref()
         .and_then(SkinOnce::skinned)
@@ -2404,7 +2463,6 @@ pub(crate) fn build(
         Props(usize, usize),
         Rooms(StreamSlot, usize),
     }
-    let primary_slot = structures.primary_slot;
     let mut candidates: Vec<TlasCandidate<(Of, [f32; 12], u32)>> = Vec::new();
     let mut seq = 0u64;
     let mut push_cand = |slot: StreamSlot, kind: TlasKind, item: (Of, [f32; 12], u32)| {
@@ -2686,23 +2744,6 @@ pub(crate) fn build(
     let structures_props = props.len();
     structures.props = props;
     // The rooms come last (primary slot strictly before neighbor slots).
-    let rooms = std::mem::take(&mut structures.rooms);
-    let max_non_primary_chunks =
-        kjk_game::hardware_budget::HardwareBudget::current().rt_room_chunks_per_frame;
-    let room_inputs = settle_rooms(
-        &mut structures.merged_rooms,
-        &rooms,
-        primary_slot,
-        max_non_primary_chunks,
-        (frame, per, queries.metal),
-        buffers,
-        (&device, &queue),
-        (
-            &structures.room_geoms,
-            &mut structures.room_tris,
-            &mut structures.room_tris_cap,
-        ),
-    );
     let shown = structures.shown;
     for (&slot, slot_merged) in &structures.merged_rooms.slots {
         let origin = structures.slot_origin(slot);
@@ -2722,8 +2763,7 @@ pub(crate) fn build(
             );
         }
     }
-    let room_meshes: usize = rooms.values().map(|l| l.list.len()).sum();
-    structures.rooms = rooms;
+    let room_meshes: usize = structures.rooms.values().map(|l| l.list.len()).sum();
     let (instances, dropped) = pack_tlas_instances(primary_slot, candidates, INSTANCES);
     // What the instances hold, and which structures they still use.
     let mut triangles = 0u64;
@@ -2946,15 +2986,7 @@ pub(crate) fn build(
             }
         }
     }
-    for (slot, part_idx, inputs) in &room_inputs {
-        if let Some(part) = merged_rooms
-            .slots
-            .get(slot)
-            .and_then(|s| s.parts.get(*part_idx))
-        {
-            all_blas.push(one_part_entry(part, inputs));
-        }
-    }
+    all_blas.extend(room_entries(merged_rooms, &room_inputs));
 
     let built_characters = !valid_char_builds.is_empty() || !valid_swayed_builds.is_empty();
     let diagnostics = ctx.diagnostic_recorder();

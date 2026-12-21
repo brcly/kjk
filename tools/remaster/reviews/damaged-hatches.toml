@@ -1,0 +1,45 @@
+title = "Endar Spire · Failed hatch plating"
+
+[[section]]
+module = "end_m01aa"
+title = "Canister end of the crossing"
+note = "Compare the two torn edges, the heat stains and the punctures from the aisle and at grazing angles."
+[section.shots]
+blast = [29.18,74.37,0.12,-90,-3,76]
+drum = [29.19,71.75,0.07,-90,0,84]
+face = [29.18,70.16,0.06,-90,0,85]
+lower = [29.82,68.54,-0.46,-90,0,68]
+torn = [28.74,68.03,-0.22,-33,-10,68]
+upper = [27.77,68.42,0.74,-90,0,65]
+edge = [28.85,68.12,0.53,-143,10,68]
+back = [28.89,69.15,0.31,90,0,83]
+
+[[section]]
+module = "end_m01aa"
+title = "Window gallery"
+note = "Check the same door behind the droid and the service equipment."
+[section.shots]
+gallery = [14.51,94.62,0.16,90,0,78]
+west = [14.51,96.71,0.04,90,0,84]
+glass = [14.65,99.06,0.14,145,5,83]
+rail = [13.05,99.27,0.08,65,0,87]
+strike = [13.91,100.05,-0.35,90,-5,74]
+
+[[section]]
+module = "end_m01aa"
+title = "Command passage and short gallery"
+note = "Check the two elevated hatches, including the light falloff against the smaller tear."
+[section.shots]
+spur = [18.60,119.15,1.3,-90,0,84]
+close = [19.21,116.67,0.74,-90,0,76]
+short = [42.27,103.1,1.39,-90,0,80]
+right = [40.96,100.48,1.94,-98,1,72]
+
+[[section]]
+module = "end_m01ab"
+title = "Starboard passage"
+note = "Confirm the failed state and its dark centre band survive the module transition."
+[section.shots]
+starboard = [62.21,86.45,1.36,-90,0,77]
+end = [62.2,84.94,1.34,-90,0,81]
+low = [62.46,82.72,0.84,-74,-2,76]

@@ -3167,18 +3167,21 @@ pub fn phase5_probes() -> sim::probe::Checks {
             pos_radius: Vec4::new(1.0, 0.0, -20.0, 2.0),
             color_strength: Vec4::ONE,
             aim_cone: Vec4::ZERO,
+            axis: Vec4::ZERO,
         };
         // Light 1: off-frustum far right (x=80, z=-10, r=2 -> culled)
         state.lights[1] = crate::volumetrics::VolLight {
             pos_radius: Vec4::new(80.0, 0.0, -10.0, 2.0),
             color_strength: Vec4::ONE,
             aim_cone: Vec4::ZERO,
+            axis: Vec4::ZERO,
         };
         // Light 2: near in-frustum (z=-10, r=2 -> min_dist=8, sorted first!)
         state.lights[2] = crate::volumetrics::VolLight {
             pos_radius: Vec4::new(0.5, 0.0, -10.0, 2.0),
             color_strength: Vec4::ONE,
             aim_cone: Vec4::ZERO,
+            axis: Vec4::ZERO,
         };
         let culled = crate::volumetrics::cull_volumetrics(
             &state,

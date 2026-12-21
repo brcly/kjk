@@ -1,0 +1,42 @@
+title = "Endar Spire · Cabin approach and exposed services"
+
+[[section]]
+module = "end_m01aa"
+title = "Back to the quarters"
+note = "Read the recessed rim, animated hatch, guard and threshold from the passage and check the cabin side."
+[section.shots]
+aft = [26.89,20.36,-0.06,176,-23,73]
+level = [26.21,20.72,0.11,180,-5,73]
+port = [24.35,19.75,-0.01,161,-6,72]
+starboard = [24.35,21.74,0.03,199,-6,72]
+rim = [22.28,19.29,0.15,125,-8,83]
+threshold = [24.88,20.88,-0.72,189,-17,65]
+arch = [23.67,21.17,-0.71,184,30,74]
+cabin = [17.74,20.71,0.04,0,-5,75]
+
+[[section]]
+module = "end_m01aa"
+title = "Repair bay"
+note = "Keep the conductor and the droid clear. Compare the lifted sheet with the intact pressings and check both ends of the failed run."
+[section.shots]
+entry = [22.82,20.71,0.19,0,-17,75]
+returning = [38.64,20.71,0.08,180,-18,76]
+droid = [28.12,20.13,0.03,29,-23,76]
+cross = [30.25,18.92,-0.1,66,-6,82]
+steam = [28.28,21.19,0.23,-46,-11,86]
+tear = [30.95,21.46,-0.25,90,-20,65]
+service = [32.1,21.65,-0.48,127,-7,66]
+opposite = [31.06,19.52,-0.18,-116,-22,74]
+
+
+[[section]]
+module = "end_m01aa"
+title = "Inside the torn liners"
+note = "Check both upper and lower pipe runs and their junctions with the surviving skin."
+[section.shots]
+tab = [30.86,21.96,-0.29,88,-33,58]
+lower = [30.94,22.18,0.44,90,-30,60]
+lower2 = [29.94,19.36,0.36,-90,-31,65]
+upper = [30.96,21.88,-0.35,90,33,60]
+upper2 = [29.96,19.44,-0.31,-90,34,62]
+skim = [31.83,19.06,-0.21,-156,-18,65]

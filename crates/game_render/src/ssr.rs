@@ -99,6 +99,7 @@ pub struct SsrPlugin;
 
 impl Plugin for SsrPlugin {
     fn build(&self, app: &mut App) {
+        crate::shaders::RT_SURFACE.load(app);
         crate::shaders::SSR.load(app);
         app.add_plugins(ExtractComponentPlugin::<SsrEnabled>::default())
             .add_systems(
@@ -167,6 +168,7 @@ struct Pipeline {
     layout: BindGroupLayoutDescriptor,
     rt_layout: Option<BindGroupLayoutDescriptor>,
     composite_layout: BindGroupLayoutDescriptor,
+    history_layout: BindGroupLayoutDescriptor,
     /// Group 1 of the trace: what the main pass knows of each pixel's
     /// surface, its shading normal (`detail_normals`).
     surface_layout: BindGroupLayoutDescriptor,
@@ -177,14 +179,14 @@ struct Pipeline {
     fullscreen: FullscreenShader,
     /// The trace pipelines (`TraceKey`).
     trace_ids: HashMap<TraceKey, CachedRenderPipelineId>,
-    half_composite_ids: HashMap<TextureFormat, CachedRenderPipelineId>,
+    composite_ids: HashMap<(TextureFormat, bool), CachedRenderPipelineId>,
 }
 
 /// What a trace pipeline is built for.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct TraceKey {
     /// The view's format for a full-size trace, which writes the frame.
-    /// None for a half-size trace, which writes `ssr_half`.
+    /// None chooses the cheaper half-resolution march. RT also writes an intermediate at full size.
     format: Option<TextureFormat>,
     /// Whether the reflections that miss are ray traced.
     rt: bool,
@@ -198,27 +200,76 @@ struct TraceKey {
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 struct PipelineId {
     full: Option<CachedRenderPipelineId>,
-    half_trace: Option<CachedRenderPipelineId>,
-    half_composite: Option<CachedRenderPipelineId>,
+    trace: Option<CachedRenderPipelineId>,
+    composite: Option<CachedRenderPipelineId>,
+    temporal: bool,
 }
 
-type SsrTraceBindKey = ([TextureViewId; 4], BufferId, Option<BufferId>, bool);
-type SsrCompBindKey = [TextureViewId; 2];
+type SsrTraceBindKey = ([TextureViewId; 4], BufferId, Option<[BufferId; 4]>);
+type SsrCompBindKey = [TextureViewId; 3];
 /// The shading normal's view and the surroundings' view, if any.
 type SsrSurfaceBindKey = (TextureViewId, Option<TextureViewId>);
 
 struct ViewSsrCache {
     param_buf: Buffer,
-    half_target: Option<(Texture, TextureView, UVec2)>,
+    trace_target: Option<(Texture, TextureView, UVec2)>,
+    history: Option<ReflectionHistory>,
     trace_bind_groups: Vec<(SsrTraceBindKey, BindGroup)>,
     comp_bind_groups: Vec<(SsrCompBindKey, BindGroup)>,
     surface_bind_group: Option<(SsrSurfaceBindKey, BindGroup)>,
 }
 
-fn create_half_target(device: &RenderDevice, size: UVec2) -> (Texture, TextureView, UVec2) {
+// The composite writes only the denoised reflection to history, never the scene colour.
+// Keep the two ping-pong targets local to their view. An in-flight material switch,
+// a skipped frame, or a camera viewport change must not sample stale pixels.
+struct ReflectionHistory {
+    views: [TextureView; 2],
+    bindings: [BindGroup; 2],
+    size: UVec2,
+    motion: TextureViewId,
+    last: Option<(u32, UVec4, u32)>,
+}
+
+const HISTORY_FORMAT: TextureFormat = TextureFormat::Rg32Uint;
+
+impl ReflectionHistory {
+    fn new(
+        device: &RenderDevice,
+        cache: &PipelineCache,
+        pipeline: &Pipeline,
+        motion: &TextureView,
+        size: UVec2,
+    ) -> Self {
+        let views = std::array::from_fn(|_| {
+            reflection_target(device, size, HISTORY_FORMAT, "ssr_history").1
+        });
+        let layout = cache.get_bind_group_layout(&pipeline.history_layout);
+        let bindings = std::array::from_fn(|i| {
+            device.create_bind_group(
+                "ssr_history",
+                &layout,
+                &BindGroupEntries::sequential((&views[i], motion)),
+            )
+        });
+        Self {
+            views,
+            bindings,
+            size,
+            motion: motion.id(),
+            last: None,
+        }
+    }
+}
+
+fn reflection_target(
+    device: &RenderDevice,
+    size: UVec2,
+    format: TextureFormat,
+    label: &'static str,
+) -> (Texture, TextureView, UVec2) {
     let clamped = UVec2::new(size.x.max(1), size.y.max(1));
     let tex = device.create_texture(&TextureDescriptor {
-        label: Some("ssr_half"),
+        label: Some(label),
         size: Extent3d {
             width: clamped.x,
             height: clamped.y,
@@ -227,7 +278,7 @@ fn create_half_target(device: &RenderDevice, size: UVec2) -> (Texture, TextureVi
         mip_level_count: 1,
         sample_count: 1,
         dimension: TextureDimension::D2,
-        format: TextureFormat::Rgba16Float,
+        format,
         usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
     });
@@ -269,12 +320,14 @@ fn init(mut commands: Commands, device: Res<RenderDevice>, fullscreen: Res<Fulls
                     acceleration_structure(),
                     storage_buffer_read_only_sized(false, NonZero::new(crate::rt_gi::VOLUME_BYTES)),
                     storage_buffer_read_only::<LightList>(false),
+                    storage_buffer_read_only::<UVec2>(false),
+                    storage_buffer_read_only::<[u32; 3]>(false),
                 ),
             ),
         )
     });
     let composite_layout = BindGroupLayoutDescriptor::new(
-        "ssr_half_composite",
+        "ssr_composite",
         &BindGroupLayoutEntries::sequential(
             ShaderStages::FRAGMENT,
             (
@@ -282,6 +335,17 @@ fn init(mut commands: Commands, device: Res<RenderDevice>, fullscreen: Res<Fulls
                 texture_2d(TextureSampleType::Float { filterable: true }),
                 sampler(SamplerBindingType::Filtering),
                 uniform_buffer::<SsrParams>(false),
+                texture_depth_2d(),
+            ),
+        ),
+    );
+    let history_layout = BindGroupLayoutDescriptor::new(
+        "ssr_history",
+        &BindGroupLayoutEntries::sequential(
+            ShaderStages::FRAGMENT,
+            (
+                texture_2d(TextureSampleType::Uint),
+                texture_2d(TextureSampleType::Float { filterable: false }),
             ),
         ),
     );
@@ -312,12 +376,13 @@ fn init(mut commands: Commands, device: Res<RenderDevice>, fullscreen: Res<Fulls
         layout,
         rt_layout,
         composite_layout,
+        history_layout,
         surface_layout,
         surroundings_layout,
         sampler,
         fullscreen: fullscreen.clone(),
         trace_ids: HashMap::new(),
-        half_composite_ids: HashMap::new(),
+        composite_ids: HashMap::new(),
     });
 }
 
@@ -348,7 +413,11 @@ fn trace_pipeline(
         shader_defs.push(ShaderDefVal::from("SS_OPT"));
     }
     let (label, entry_point, format) = match key.format {
-        Some(format) => (if key.rt { "ssr_rt" } else { "ssr" }, None, format),
+        Some(_) if key.rt => {
+            shader_defs.push(ShaderDefVal::from("SSR_FULL_TRACE_RT"));
+            ("ssr_rt", None, TextureFormat::Rgba16Float)
+        }
+        Some(format) => ("ssr", None, format),
         None => {
             shader_defs.push(ShaderDefVal::from("SSR_HALF_TRACE"));
             (
@@ -394,6 +463,13 @@ fn surroundings_on_gpu<'a>(
         .and_then(|image| gpu_images.get(image))
 }
 
+type SsrPrepareView = (
+    Entity,
+    &'static ExtractedView,
+    Has<TemporalJitter>,
+    Option<&'static PipelineId>,
+);
+
 #[allow(clippy::too_many_arguments)]
 fn prepare(
     mut commands: Commands,
@@ -406,7 +482,7 @@ fn prepare(
     ),
     gpu_images: Res<RenderAssets<GpuImage>>,
     mut pipeline: ResMut<Pipeline>,
-    views: Query<(Entity, &ExtractedView, Option<&PipelineId>), With<SsrEnabled>>,
+    views: Query<SsrPrepareView, With<SsrEnabled>>,
 ) {
     let pipeline = &mut *pipeline;
     let env = surroundings_on_gpu(surroundings.as_deref(), &gpu_images).is_some();
@@ -420,7 +496,7 @@ fn prepare(
     // In an area with rain, the puddles' reflections bend with it
     // (`RAIN_RINGS`). Every other area keeps the shader without it.
     let rings = rain.is_some_and(|rain| rain.0);
-    for (entity, view, existing) in &views {
+    for (entity, view, jittered, existing) in &views {
         let format = view.target_format;
         // Pre-compile the RT trace pipeline during `q.held` without selecting
         // it for active rendering (preserving bind-group compatibility until
@@ -458,43 +534,57 @@ fn prepare(
             rain: rings,
         };
         let trace = trace_pipeline(pipeline, &cache, trace, ss_opt);
-        let next = if half_mode {
-            let half_composite = *pipeline
-                .half_composite_ids
-                .entry(format)
+        let next = if half_mode || use_rt {
+            let temporal = use_rt && jittered && !half_mode;
+            let composite = *pipeline
+                .composite_ids
+                .entry((format, temporal))
                 .or_insert_with(|| {
                     let mut shader_defs = vec![ShaderDefVal::from("SSR_HALF_COMPOSITE")];
                     if ss_opt {
                         shader_defs.push(ShaderDefVal::from("SS_OPT"));
                     }
+                    let mut layout = vec![pipeline.composite_layout.clone()];
+                    let mut targets = vec![Some(ColorTargetState {
+                        format,
+                        blend: None,
+                        write_mask: ColorWrites::ALL,
+                    })];
+                    if temporal {
+                        shader_defs.push(ShaderDefVal::from("SSR_HISTORY"));
+                        layout.push(pipeline.history_layout.clone());
+                        targets.push(Some(ColorTargetState {
+                            format: HISTORY_FORMAT,
+                            blend: None,
+                            write_mask: ColorWrites::ALL,
+                        }));
+                    }
                     cache.queue_render_pipeline(RenderPipelineDescriptor {
-                        label: Some("ssr_half_composite".into()),
-                        layout: vec![pipeline.composite_layout.clone()],
+                        label: Some("ssr_composite".into()),
+                        layout,
                         vertex: pipeline.fullscreen.to_vertex_state(),
                         fragment: Some(FragmentState {
                             constants: Vec::new(),
                             shader: SHADER,
                             shader_defs,
                             entry_point: Some("composite_half".into()),
-                            targets: vec![Some(ColorTargetState {
-                                format,
-                                blend: None,
-                                write_mask: ColorWrites::ALL,
-                            })],
+                            targets,
                         }),
                         ..default()
                     })
                 });
             PipelineId {
                 full: None,
-                half_trace: Some(trace),
-                half_composite: Some(half_composite),
+                trace: Some(trace),
+                composite: Some(composite),
+                temporal,
             }
         } else {
             PipelineId {
                 full: Some(trace),
-                half_trace: None,
-                half_composite: None,
+                trace: None,
+                composite: None,
+                temporal: false,
             }
         };
         if existing != Some(&next) {
@@ -562,8 +652,8 @@ fn pass(
     let render = |id: Option<CachedRenderPipelineId>| id.and_then(|id| compiled.render(&cache, id));
     // The pipelines are looked up first, so the loading screen waits for
     // them whatever else this frame lacks.
-    let (full_render, half_trace_render, half_comp_render) = if half_mode {
-        let (Some(ht), Some(hc)) = (render(id.half_trace), render(id.half_composite)) else {
+    let (full_render, trace_render, comp_render) = if id.trace.is_some() {
+        let (Some(ht), Some(hc)) = (render(id.trace), render(id.composite)) else {
             return;
         };
         (None, Some(ht), Some(hc))
@@ -619,6 +709,46 @@ fn pass(
         ),
         None => UVec4::new(0, 0, tex_size.width, tex_size.height),
     };
+    let entry = view_cache
+        .entry(extracted.retained_view_entity)
+        .or_insert_with(|| ViewSsrCache {
+            param_buf: device.create_buffer(&BufferDescriptor {
+                label: Some("ssr_params"),
+                size: PARAMS_BYTES as u64,
+                usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
+            trace_target: None,
+            history: None,
+            trace_bind_groups: Vec::with_capacity(4),
+            comp_bind_groups: Vec::with_capacity(4),
+            surface_bind_group: None,
+        });
+    let mut reuse = false;
+    if id.temporal {
+        // The motion prepass can be absent during a pipeline transition. Use an
+        // existing float view for the unused binding and skip history in that case.
+        let motion = prepass.motion_vectors.as_ref();
+        let vectors = motion.map_or(&normal.texture.default_view, |m| &m.texture.default_view);
+        let size = UVec2::new(tex_size.width, tex_size.height);
+        if entry
+            .history
+            .as_ref()
+            .is_none_or(|h| h.size != size || h.motion != vectors.id())
+        {
+            entry.history = Some(ReflectionHistory::new(
+                &device, &cache, &pipeline, vectors, size,
+            ));
+        }
+        if let Some(history) = &mut entry.history {
+            let generation = rt_gi.as_ref().map_or(0, |gi| gi.generation);
+            reuse = motion.is_some()
+                && history.last == Some((frame.0.wrapping_sub(1), bounds, generation));
+            history.last = motion.map(|_| (frame.0, bounds, generation));
+        }
+    } else {
+        entry.history = None;
+    }
     let params = SsrParams {
         bounds,
         frame_debug: UVec4::new(
@@ -635,7 +765,7 @@ fn pass(
             if jittered { 1.0 } else { 0.0 },
             rain.map_or(0.0, |rain| rain.0),
         ),
-        surroundings: Vec4::new(surroundings_strength, 0.0, 0.0, 0.0),
+        surroundings: Vec4::new(surroundings_strength, f32::from(reuse), 0.0, 0.0),
         surroundings_sphere,
     };
     let mut param_bytes = [0u8; PARAMS_BYTES];
@@ -649,33 +779,31 @@ fn pass(
     {
         param_bytes[idx * 4..(idx + 1) * 4].copy_from_slice(&word.to_le_bytes());
     }
-    let entry = view_cache
-        .entry(extracted.retained_view_entity)
-        .or_insert_with(|| ViewSsrCache {
-            param_buf: device.create_buffer(&BufferDescriptor {
-                label: Some("ssr_params"),
-                size: PARAMS_BYTES as u64,
-                usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            }),
-            half_target: None,
-            trace_bind_groups: Vec::with_capacity(4),
-            comp_bind_groups: Vec::with_capacity(4),
-            surface_bind_group: None,
-        });
     queue.write_buffer(&entry.param_buf, 0, &param_bytes);
 
-    if half_mode {
+    if id.trace.is_some() {
         let vp_w = bounds.z.saturating_sub(bounds.x).max(1);
         let vp_h = bounds.w.saturating_sub(bounds.y).max(1);
-        let half_size = half_target_size(vp_w, vp_h, ss_opt);
+        let trace_size = if half_mode {
+            half_target_size(vp_w, vp_h, ss_opt)
+        } else {
+            UVec2::new(vp_w, vp_h)
+        };
         if entry
-            .half_target
+            .trace_target
             .as_ref()
-            .is_none_or(|(_, _, sz)| *sz != half_size)
+            .is_none_or(|(_, _, sz)| *sz != trace_size)
         {
-            entry.half_target = Some(create_half_target(&device, half_size));
+            entry.comp_bind_groups.clear();
+            entry.trace_target = Some(reflection_target(
+                &device,
+                trace_size,
+                TextureFormat::Rgba16Float,
+                "ssr_reflections",
+            ));
         }
+    } else if entry.trace_target.take().is_some() {
+        entry.comp_bind_groups.clear();
     }
 
     let post = target.post_process_write();
@@ -688,8 +816,17 @@ fn pass(
             spectrum.texture_view.id(),
         ],
         view_buf_id,
-        lights_buf.map(|b| b.buffer.id()),
-        rt_refl_on,
+        lights_buf
+            .zip(rt_gi.as_deref())
+            .zip(structures.as_deref())
+            .map(|((lights, gi), scene)| {
+                [
+                    lights.buffer.id(),
+                    gi.volume().id(),
+                    scene.room_geoms().id(),
+                    scene.room_tris().id(),
+                ]
+            }),
     );
     if let Some(pos) = entry
         .trace_bind_groups
@@ -726,6 +863,8 @@ fn pass(
                     structures.tlas().as_binding(),
                     rt_gi.volume().as_entire_binding(),
                     lights_buf.buffer.as_entire_binding(),
+                    structures.room_geoms().as_entire_binding(),
+                    structures.room_tris().as_entire_binding(),
                 )),
             )
         } else {
@@ -776,12 +915,14 @@ fn pass(
     let diagnostics = diagnostics.as_deref();
     let time_span = diagnostics.time_span(ctx.command_encoder(), "ssr");
 
-    if let (Some(ht_render), Some(hc_render), Some((_, half_view, _))) = (
-        half_trace_render,
-        half_comp_render,
-        entry.half_target.as_ref(),
-    ) {
-        let comp_key = [post.source.id(), half_view.id()];
+    if let (Some(ht_render), Some(hc_render), Some((_, trace_view, _))) =
+        (trace_render, comp_render, entry.trace_target.as_ref())
+    {
+        let comp_key = [
+            post.source.id(),
+            trace_view.id(),
+            depth.texture.default_view.id(),
+        ];
         if let Some(pos) = entry
             .comp_bind_groups
             .iter()
@@ -798,13 +939,14 @@ fn pass(
             entry.comp_bind_groups.push((
                 comp_key,
                 device.create_bind_group(
-                    "ssr_half_composite",
+                    "ssr_composite",
                     &cache.get_bind_group_layout(&pipeline.composite_layout),
                     &BindGroupEntries::sequential((
                         post.source,
-                        half_view,
+                        trace_view,
                         &pipeline.sampler,
                         entry.param_buf.as_entire_binding(),
+                        &depth.texture.default_view,
                     )),
                 ),
             ));
@@ -814,9 +956,9 @@ fn pass(
             let mut pass = ctx
                 .command_encoder()
                 .begin_render_pass(&RenderPassDescriptor {
-                    label: Some("ssr_trace_half"),
+                    label: Some("ssr_trace"),
                     color_attachments: &[Some(RenderPassColorAttachment {
-                        view: half_view,
+                        view: trace_view,
                         depth_slice: None,
                         resolve_target: None,
                         ops: Operations {
@@ -835,16 +977,27 @@ fn pass(
             pass.draw(0..3, 0..1);
         }
         {
+            let parity = (frame.0 & 1) as usize;
+            let attachment = |view| {
+                Some(RenderPassColorAttachment {
+                    view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: Operations::default(),
+                })
+            };
+            let attachments = [
+                attachment(post.destination),
+                entry
+                    .history
+                    .as_ref()
+                    .and_then(|h| attachment(&h.views[parity])),
+            ];
             let mut pass = ctx
                 .command_encoder()
                 .begin_render_pass(&RenderPassDescriptor {
-                    label: Some("ssr_composite_half"),
-                    color_attachments: &[Some(RenderPassColorAttachment {
-                        view: post.destination,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: Operations::default(),
-                    })],
+                    label: Some("ssr_composite"),
+                    color_attachments: &attachments[..1 + usize::from(id.temporal)],
                     depth_stencil_attachment: None,
                     timestamp_writes: None,
                     occlusion_query_set: None,
@@ -852,6 +1005,9 @@ fn pass(
                 });
             pass.set_pipeline(hc_render);
             pass.set_bind_group(0, comp_bindings, &[]);
+            if let Some(history) = &entry.history {
+                pass.set_bind_group(1, &history.bindings[parity ^ 1], &[]);
+            }
             pass.draw(0..3, 0..1);
         }
     } else if let Some(render) = full_render {

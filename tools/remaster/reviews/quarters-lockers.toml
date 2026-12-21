@@ -1,0 +1,23 @@
+title = "Endar Spire · Lower hull lockers"
+
+[[section]]
+module = "end_m01aa"
+title = "Window wall"
+note = "Compare the pale locker panels with the curved shell below the pipe run. Follow the edge at both ends."
+[section.shots]
+centre = [13.25,22.0,-0.23,180,-22,66]
+forward = [12.17,20.69,-0.18,138,-28,74]
+reverse = [12.24,23.59,-0.32,222,-21,75]
+low = [12.02,21.09,-0.81,150,0,69]
+lip = [11.62,21.02,-0.46,117,-17,70]
+
+[[section]]
+module = "end_m01aa"
+title = "Across the room"
+note = "Check the ends of the room, the footlocker and the opposite wall."
+[section.shots]
+bunk = [12.55,19.09,-0.18,211,-23,76]
+chest = [12.61,25.62,-0.13,140,-26,77]
+other = [18.02,25.91,-0.17,24,-19,70]
+wide = [15.44,19.18,0.12,119,-9,79]
+back = [15.48,27.68,0.12,-121,-9,79]

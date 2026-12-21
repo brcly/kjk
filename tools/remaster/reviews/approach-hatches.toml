@@ -1,0 +1,49 @@
+title = "Endar Spire · Hatches and bulkheads"
+
+[[section]]
+module = "end_m01aa"
+title = "Return to the forward passage"
+note = "Check the sliding leaves, the horizontal stripe and where the light sits inside the opening."
+[section.shots]
+entry = [43.85,73.15,0.14,-90,0,79]
+face = [43.85,71.25,0.06,-90,0,81]
+jamb = [42.25,68.66,0.08,-60,0,78]
+sweep = [45.63,68.86,-0.42,-130,28,87]
+track = [44.26,69.06,-0.58,-81,-19,82]
+dispatch = [43.85,62.89,0.17,90,-2,82]
+reverse = [43.82,65.06,0.11,90,0,88]
+
+[[section]]
+module = "end_m01aa"
+title = "Failed hatch and canister"
+note = "Look along both corners and make sure the charge and the scorched door remain legible."
+[section.shots]
+blast = [29.18,74.37,0.12,-90,-3,76]
+drum = [29.19,71.75,0.07,-90,0,84]
+iron = [27.67,69.03,0.09,-55,5,89]
+opposite = [30.86,69.88,0.1,-116,0,82]
+stop = [28.55,69.27,-0.58,-100,-19,86]
+
+[[section]]
+module = "end_m01aa"
+title = "Window gallery"
+note = "Trace the junction with the glazing and inspect the shorter wall behind the damaged hatch."
+[section.shots]
+gallery = [14.51,94.62,0.16,90,0,78]
+west = [14.51,96.71,0.04,90,0,84]
+glass = [14.65,99.06,0.14,145,5,83]
+rail = [13.05,99.27,0.08,65,0,87]
+marker = [16.14,99.43,-0.55,117,-12,87]
+
+[[section]]
+module = "end_m01aa"
+title = "Uphill exit"
+note = "Check the fixed frame against the grade, including the return face on the far side."
+[section.shots]
+climb = [29.18,98.21,0.91,90,3,79]
+exit = [29.18,101.41,1.27,90,0,82]
+lip = [30.76,104.15,1.24,127,5,83]
+guide = [27.62,104.11,0.91,53,20,89]
+sill = [28.89,103.68,0.6,85,-17,86]
+landing = [29.19,111.41,1.33,-90,0,80]
+beyond = [29.19,108.96,1.27,-90,0,85]

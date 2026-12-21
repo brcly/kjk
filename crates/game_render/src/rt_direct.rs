@@ -55,11 +55,14 @@ pub const RT_DI_FULL_PIXELS: u32 = 2560 * 1440;
 const HEADER_BYTES: u64 = 64;
 const TEXEL_BYTES: u64 = 16;
 const RESERVOIR_BYTES: u64 = 32;
-const HISTORY_BYTES: u64 = 32;
-const HALF_OUTPUT_BYTES: u64 = (RT_DI_PIXELS as u64) * TEXEL_BYTES;
-pub(crate) const OUTPUT_BYTES: u64 = HEADER_BYTES + (RT_DI_FULL_PIXELS as u64) * TEXEL_BYTES;
+const HISTORY_BYTES: u64 = 64;
+/// The colour and contact of the nearest surface (`near_hits` in the shaders).
+const NEAR_BYTES: u64 = 8;
+const HALF_OUTPUT_BYTES: u64 = (RT_DI_PIXELS as u64) * (TEXEL_BYTES + NEAR_BYTES);
+pub(crate) const OUTPUT_BYTES: u64 =
+    HEADER_BYTES + (RT_DI_FULL_PIXELS as u64) * (TEXEL_BYTES + NEAR_BYTES);
 const RESERVOIRS_BYTES: u64 = (RT_DI_PIXELS as u64) * RESERVOIR_BYTES;
-const IRRAD_HIST_BYTES: u64 = (RT_DI_PIXELS as u64) * HISTORY_BYTES;
+const HIST_BYTES: u64 = (RT_DI_PIXELS as u64) * HISTORY_BYTES;
 const PARAMS_BYTES: usize = 128;
 
 fn tiled_pixels(w: u32, h: u32) -> u64 {
@@ -76,14 +79,13 @@ fn debug_mode() -> u32 {
     })
 }
 
-type RtDirectBindKey = (usize, [TextureViewId; 3], [BufferId; 2]);
+type RtDirectBindKey = (usize, [TextureViewId; 3], [BufferId; 4]);
 
 /// Lazily allocated temporal reservoir and irradiance history buffers (~83 MiB),
 /// created only while ReSTIR DI is actually active on an unbaked or forced area.
 struct RtDirectHistory {
     res_temp: Buffer,
-    res_history: [Buffer; 2],
-    irrad_history: [Buffer; 2],
+    frames: [Buffer; 2],
     half_grid: Buffer,
 }
 
@@ -95,34 +97,16 @@ impl RtDirectHistory {
             usage: BufferUsages::STORAGE | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let res_history = [
+        // Keep the reservoir and filtered light together. This frees two
+        // storage bindings for the room hit tables at the same memory cost.
+        let frames = ["rt_direct_a", "rt_direct_b"].map(|label| {
             device.create_buffer(&BufferDescriptor {
-                label: Some("rt_direct_res_a"),
-                size: RESERVOIRS_BYTES,
+                label: Some(label),
+                size: HIST_BYTES,
                 usage: BufferUsages::STORAGE | BufferUsages::COPY_DST,
                 mapped_at_creation: false,
-            }),
-            device.create_buffer(&BufferDescriptor {
-                label: Some("rt_direct_res_b"),
-                size: RESERVOIRS_BYTES,
-                usage: BufferUsages::STORAGE | BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            }),
-        ];
-        let irrad_history = [
-            device.create_buffer(&BufferDescriptor {
-                label: Some("rt_direct_irrad_a"),
-                size: IRRAD_HIST_BYTES,
-                usage: BufferUsages::STORAGE | BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            }),
-            device.create_buffer(&BufferDescriptor {
-                label: Some("rt_direct_irrad_b"),
-                size: IRRAD_HIST_BYTES,
-                usage: BufferUsages::STORAGE | BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            }),
-        ];
+            })
+        });
         let half_grid = device.create_buffer(&BufferDescriptor {
             label: Some("rt_direct_half_grid"),
             size: HALF_OUTPUT_BYTES,
@@ -131,8 +115,7 @@ impl RtDirectHistory {
         });
         Self {
             res_temp,
-            res_history,
-            irrad_history,
+            frames,
             half_grid,
         }
     }
@@ -166,7 +149,8 @@ impl RtDirectResources {
 #[extract_app(bevy::render::RenderApp)]
 struct RtDirectState {
     active: bool,
-    force_baked: bool,
+    preserve_lightmaps: bool,
+    local_bounce: bool,
     debug: u32,
     generation: u32,
     sun1_dir_on: Vec4,
@@ -191,6 +175,7 @@ impl Plugin for RtDirectPlugin {
         if !kjk_game::render_options::available() {
             return;
         }
+        crate::shaders::RT_SURFACE.load(app);
         crate::shaders::RT_DIRECT.load(app);
 
         let Some(render_app) = app.get_sub_app_mut(RenderApp) else {
@@ -210,6 +195,7 @@ fn update_state(
     visual: Option<Res<kjk_game::visual_settings::VisualSettings>>,
     queries: Option<Res<RayQueries>>,
     primary: PrimaryScene,
+    preview: Option<Res<kjk_game::scene::room_switch::Preview>>,
     scene_lights: Option<Res<SceneLights>>,
     cameras: Query<(Entity, Has<bevy::camera::Hdr>, &Msaa, Has<RtDirectEnabled>), SceneCamera>,
     mut last_gen: Local<(u32, bool, u64)>,
@@ -238,10 +224,14 @@ fn update_state(
         }
     }
 
+    let local_bounce = visual.rt_gi && visual.rt_gi_strength > 0.0;
     let rev = primary.rev();
     let rev_changed = last_gen.2 != rev;
     last_gen.2 = rev;
-    if rev_changed || (any_on && !last_gen.1) {
+    if rev_changed
+        || preview.as_ref().is_some_and(DetectChanges::is_changed)
+        || (any_on && (!last_gen.1 || state.local_bounce != local_bounce))
+    {
         last_gen.0 = last_gen.0.wrapping_add(1);
     }
     last_gen.1 = any_on;
@@ -283,7 +273,8 @@ fn update_state(
     };
 
     state.active = true;
-    state.force_baked = baked;
+    state.preserve_lightmaps = keeps_lightmaps(lighting_mode, baked);
+    state.local_bounce = local_bounce;
     state.debug = debug_mode();
     state.generation = last_gen.0;
     state.sun1_dir_on = sun1_dir_on;
@@ -311,21 +302,21 @@ fn init(mut commands: Commands, device: Res<RenderDevice>, cache: Res<PipelineCa
                 texture_2d(TextureSampleType::Float { filterable: false }),
                 acceleration_structure(),
                 storage_buffer_read_only::<Vec4>(false),
-                storage_buffer_read_only::<[Vec4; 2]>(false),
+                storage_buffer_read_only::<[Vec4; 4]>(false),
                 storage_buffer::<[Vec4; 2]>(false),
-                storage_buffer::<[Vec4; 2]>(false),
+                storage_buffer::<[Vec4; 4]>(false),
                 storage_buffer_sized(false, NonZero::new(OUTPUT_BYTES)),
-                storage_buffer_read_only::<[Vec4; 2]>(false),
-                storage_buffer::<[Vec4; 2]>(false),
+                storage_buffer_read_only::<UVec2>(false),
+                storage_buffer_read_only::<[u32; 3]>(false),
                 storage_buffer_sized(false, NonZero::new(HALF_OUTPUT_BYTES)),
             ),
         ),
     );
-    let shader_defs = if kjk_game::visual_settings::ss_opt_enabled() {
-        vec![bevy::shader::ShaderDefVal::from("SS_OPT")]
-    } else {
-        Vec::new()
-    };
+    // Use the reflection pass layout of rt_surface (bindings 11 and 12).
+    let mut shader_defs = vec![bevy::shader::ShaderDefVal::from("RAY_QUERIES")];
+    if kjk_game::visual_settings::ss_opt_enabled() {
+        shader_defs.push(bevy::shader::ShaderDefVal::from("SS_OPT"));
+    }
     let initial_pipeline = cache.queue_compute_pipeline(ComputePipelineDescriptor {
         label: Some("rt_direct_initial_temporal".into()),
         layout: vec![layout.clone()],
@@ -379,6 +370,12 @@ fn write_words(bytes: &mut [u8], at: &mut usize, words: [u32; 4]) {
     }
 }
 
+/// Whether rooms keep their lightmaps under ray traced direct light. Enhanced
+/// uses the original lightmaps even without an external bake.
+pub(crate) fn keeps_lightmaps(mode: LightingMode, baked: bool) -> bool {
+    baked || mode == LightingMode::Enhanced
+}
+
 #[allow(clippy::too_many_arguments)]
 fn pack_params(
     state: &RtDirectState,
@@ -392,7 +389,10 @@ fn pack_params(
 ) -> [u8; PARAMS_BYTES] {
     let mut out = [0u8; PARAMS_BYTES];
     let mut at = 0usize;
-    let flags = 1u32 | (u32::from(state.force_baked) << 1) | ((state.debug & 7u32) << 2);
+    let flags = 1u32
+        | (u32::from(state.preserve_lightmaps) << 1)
+        | ((state.debug & 7u32) << 2)
+        | (u32::from(state.local_bounce) << 6);
     write_words(
         &mut out,
         &mut at,
@@ -572,7 +572,12 @@ fn pass(
             normal.texture.default_view.id(),
             motion.texture.default_view.id(),
         ],
-        [view_buf.id(), fitted_buf.buffer.id()],
+        [
+            view_buf.id(),
+            fitted_buf.buffer.id(),
+            structures.room_geoms().id(),
+            structures.room_tris().id(),
+        ],
     );
     let bind_group = if let Some(pos) = res.bind_groups.iter().position(|(k, _)| *k == key) {
         let last = res.bind_groups.len() - 1;
@@ -597,12 +602,12 @@ fn pass(
                     &motion.texture.default_view,
                     structures.tlas().as_binding(),
                     fitted_buf.buffer.as_entire_binding(),
-                    history.res_history[prev_idx].as_entire_binding(),
+                    history.frames[prev_idx].as_entire_binding(),
                     history.res_temp.as_entire_binding(),
-                    history.res_history[next_idx].as_entire_binding(),
+                    history.frames[next_idx].as_entire_binding(),
                     res.output.as_entire_binding(),
-                    history.irrad_history[prev_idx].as_entire_binding(),
-                    history.irrad_history[next_idx].as_entire_binding(),
+                    structures.room_geoms().as_entire_binding(),
+                    structures.room_tris().as_entire_binding(),
                     history.half_grid.as_entire_binding(),
                 )),
             ),
@@ -710,10 +715,10 @@ pub fn probes() -> sim::probe::Checks {
         && (spatial_big_w - 1.0).abs() < 1e-5
         && spatial_big_w <= 4.0;
 
-    let size_ok = HALF_OUTPUT_BYTES == 522240 * 16
-        && OUTPUT_BYTES == 64 + 3686400 * 16
+    let size_ok = HALF_OUTPUT_BYTES == 522240 * 24
+        && OUTPUT_BYTES == 64 + 3686400 * 24
         && RESERVOIRS_BYTES == 522240 * 32
-        && IRRAD_HIST_BYTES == 522240 * 32;
+        && HIST_BYTES == 522240 * 64;
 
     vec![
         (

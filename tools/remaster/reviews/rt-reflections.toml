@@ -1,0 +1,27 @@
+title = "Endar Spire · Hardware reflections"
+[[section]]
+module = "end_m01aa"
+title = "Crew quarters"
+note = "Look along the deck, bunk trims and seating toward the instruments."
+[section.shots]
+quarters = [18.52,20.9,0.1,158,1,76]
+watch = [15.36,18.29,0.23,89,1,57]
+floor = [15.36,18.29,-0.78,89,-10,77]
+
+[[section]]
+module = "end_m01aa"
+title = "Crossing"
+note = "Check the strip lighting and grazing reflections along the deck."
+[section.shots]
+cross = [32.8,81.71,0.14,180,-20,78]
+bend = [43.81,74.36,0.18,125,-3,77]
+ramp = [29.18,90.16,0.52,90,-13,78]
+
+[[section]]
+module = "end_m01aa"
+title = "Bridge"
+note = "Keep the orange instruments, dark windows and open view across the helm."
+[section.shots]
+bridge = [34.11,146.7,1.58,89,0,80]
+helm = [34.29,150.23,1.57,90,-5,77]
+reverse = [34.48,160.16,1.55,-88,0,76]

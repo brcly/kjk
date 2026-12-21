@@ -3,10 +3,12 @@
 import argparse
 import json
 from functools import partial
+from itertools import pairwise
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
+from bridge_aperture import BANK, BOW, WING, shoulder
 from glazing import fractures
 from packed import store_blob
 from PIL import Image, ImageDraw
@@ -202,6 +204,30 @@ PANES = {
 }
 
 
+def bridge_scatter(x, y, index):
+    """Light scattered in the glass close to the seal, before surface damage."""
+    # The connected panes alternate long and short, ending at the bow.
+    # panel_uv in room_art/finishes.rs reserves 1/64 on each edge.
+    span = (BANK, WING, BANK, WING, BOW)[index]
+    width, height = {BANK: (9.852, 2.03), WING: (7.02, 2.03), BOW: (5.83, 1.975)}[span]
+    u = np.abs(x * width * (16 / 31) - (0 if span == BOW else 0.035))
+    z = 1.964 - y * height * (16 / 31)
+    # Distance to the head, sill and the nearer of the two pressed ends.
+    # The scatter follows the opening even though the pane is rectangular.
+    end = shoulder(span)
+    distance = np.minimum(z - end[0][1], end[-1][1] - z)
+    for (a, za), (b, zb) in pairwise(end):
+        rise = zb - za
+        run = b - a
+        d = ((span / 2 - a - u) * rise - (z - za) * run) / np.hypot(run, rise)
+        distance = np.minimum(distance, d)
+    # The bright outer sleeve shows through the glass. Limit the additive
+    # layer on the metal and feather its reflection into the clear pane.
+    depth = np.maximum(distance, 0)
+    halo = np.exp(-((depth - 0.046) / 0.129) ** 2)
+    return 0.74 * halo * (0.22 + 0.78 * unit(depth / 0.072))
+
+
 def glass(name):
     """Keep the centre clear as the animated sky moves behind the glass."""
     cols, rows, w, h, seed = PANES[name]
@@ -217,7 +243,12 @@ def glass(name):
         dust = unit(0.08 + frost * 0.15) * 0.14
         glint = np.exp(-12 * (1 - d)) * unit(0.63 + 0.105 * frost)
         plate = rgb(glint + dust + 0.08 * reflection, (64, 84, 99))
+        if name == 'orb_helm':
+            scatter = bridge_scatter(x, y, i) * (1 + 0.09 * frost)
+            plate += rgb(scatter, (151, 147, 143))
         cracks = fractures(w, h, i, seed + i, bridge=name == 'orb_helm')
+        if name == 'orb_helm':
+            cracks = cracks * 0.64
         pane = image(plate + rgb(cracks, (0.954, 0.983, 1)))
         sheet.paste(pane, (i % cols * w, i // cols * h))
     return sheet

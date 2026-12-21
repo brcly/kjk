@@ -1276,6 +1276,13 @@ impl Plugin for ShadowsPlugin {
             .init_resource::<PlaceablePoseEpoch>()
             .add_systems(
                 PostUpdate,
+                viewer_casters
+                    .run_if(not(resource_exists::<crate::play_view::PlayViewAdded>))
+                    .in_set(crate::play_view::ShadowsCast)
+                    .after(bevy::transform::TransformSystems::Propagate),
+            )
+            .add_systems(
+                PostUpdate,
                 (place_boxes, upload.in_set(Uploaded))
                     .chain()
                     .after(bevy::transform::TransformSystems::Propagate)
@@ -1287,6 +1294,68 @@ impl Plugin for ShadowsPlugin {
 /// The casters and the tile plan are written for this frame.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Uploaded;
+
+/// The module viewer has placed bodies but no simulation cast. Supply the
+/// same coarse bounds as a body without a ragdoll in play. Ultra uses
+/// these to select nearby models and traces their actual posed meshes.
+fn viewer_casters(
+    scene: crate::scene::PrimaryScene,
+    rays: Option<Res<crate::render_options::RayQueries>>,
+    models: Query<(
+        Entity,
+        &crate::scene::SceneModel,
+        &GlobalTransform,
+        &InheritedVisibility,
+    )>,
+    mut bodies: Local<HashMap<usize, (Vec3, Vec3, f32)>>,
+    mut casters: ResMut<Casters>,
+) {
+    casters.bodies.clear();
+    let Some(content) = scene.get() else {
+        bodies.clear();
+        return;
+    };
+    if scene.is_changed() {
+        bodies.clear();
+        for creature in &content.creature_views {
+            let Some(body) = content.models.get(creature.body) else {
+                continue;
+            };
+            if let Some((low, high)) = crate::scene::local_bounds(body) {
+                let capsule = capsule_of(&ragdoll::Solid::Cuboid {
+                    centre: (low + high) * 0.5,
+                    turn: Quat::IDENTITY,
+                    half: (high - low) * 0.5,
+                });
+                bodies.insert(creature.body, capsule);
+            }
+        }
+    }
+    if bodies.is_empty() || !rays.is_some_and(|r| r.traced) {
+        return;
+    }
+    let cell = scene.cell();
+    for (root, model, placed, shown) in &models {
+        if Some(model.cell) != cell {
+            continue;
+        }
+        let Some(&(a, b, radius)) = bodies.get(&model.index) else {
+            continue;
+        };
+        if shown.get() {
+            casters.bodies.push(Caster {
+                root,
+                model: model.index,
+                capsules: vec![(
+                    placed.transform_point(a),
+                    placed.transform_point(b),
+                    radius * placed.affine().matrix3.x_axis.length(),
+                )],
+                limb: false,
+            });
+        }
+    }
+}
 
 fn is_sun(light: &GpuLight) -> bool {
     light.position_radius.w >= SUN_RADIUS
