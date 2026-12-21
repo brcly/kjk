@@ -1,0 +1,41 @@
+title = "Endar Spire · Surface response"
+
+[[section]]
+module = "end_m01aa"
+title = "Crew quarters"
+note = "Start at the bunks and read the ceiling and the bank of lockers."
+[section.shots]
+wake = [16.83,17.76,-0.29,104,7,76]
+back = [15.43,28.46,0.15,-90,3,66]
+bunks = [15.43,21,0.12,-90,-4,78]
+front = [15.43,25.3,0.18,90,-3,68]
+hand = [16.38,25.53,-0.35,-28,-47,58]
+register = [15.16,20.44,0.25,81,42,64]
+rib = [15.73,23.86,0.18,147,32,74]
+windows = [18.08,22.25,0.07,180,3,80]
+access = [12.86,23.87,-0.16,183,-12,50]
+panel = [11.94,21.72,-0.09,167,-24,62]
+
+[[section]]
+module = "end_m01aa"
+title = "Station and hatch"
+note = "Check chair and work surfaces, the footlocker, floor and the two faces of the hatch."
+[section.shots]
+chair = [11.99,29.08,-0.03,8,-12,82]
+lid = [12.06,20.82,-0.23,133,-22,71]
+low = [12.02,21.09,-0.81,150,0,69]
+grazing = [15.46,19.19,-0.93,83,-7,71]
+exit = [17.21,20.71,0.01,0,0,71]
+port = [24.35,19.75,-0.01,161,-6,72]
+
+[[section]]
+module = "end_m01aa"
+title = "First passage"
+note = "Compare the same ship finishes on the brighter passage, including the exposed services."
+[section.shots]
+entry = [22.82,20.71,0.19,0,-17,75]
+returning = [38.64,20.71,0.08,180,-18,76]
+droid = [28.12,20.13,0.03,29,-23,76]
+lower2 = [29.94,19.36,0.36,-90,-31,65]
+upper = [30.96,21.88,-0.35,90,33,60]
+skim = [31.83,19.06,-0.21,-156,-18,65]

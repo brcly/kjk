@@ -15,7 +15,7 @@ def flange(s, name, mat, r, bore, z, height, sides=40):
     s.rim(name, mat, circle(r, sides), circle(bore, sides), z, z + height, 0.003)
 
 
-def segment(parent, name, x, y, angle, span, radius, z, plate):
+def segment(parent, name, x, y, angle, span, radius, z, plate, *, cross=False):
     """Each blade drops below the next. Keep the raised grip inside the stroke."""
     s = Section(parent, name, (x, y, 0), 90)
     s.frame @= Matrix.Rotation(angle, 4, 'Y')
@@ -27,7 +27,17 @@ def segment(parent, name, x, y, angle, span, radius, z, plate):
 
     s.profile('Shutter', 'iron', wedge(0.056, radius, 0.006), z - 0.014, z, 0.002)
     s.profile('Pressed cover', plate, wedge(0.071, radius - 0.014, 0.028), z - 0.001, z + 0.007, 0.002)
-    s.profile('Index', 'rim', wedge(radius - 0.062, radius - 0.04, 0.084), z + 0.005, z + 0.01, 0.001)
+    if cross:
+        # Half the cross on each adjoining shutter. Keep the original
+        # 10 mm travel allowance when the moving sectors stack.
+        for side in (0, 1):
+            rail = [(.068, -.004), (radius-.011, -.008),
+                    (radius-.011, -.027), (.068, -.027)]
+            if side:
+                rail = [(-v, -u) for u, v in rail]
+            s.profile('Index bar', 'bandcoat', rail, z+.005, z+.01, .001)
+    else:
+        s.profile('Index', 'rim', wedge(radius - 0.062, radius - 0.04, 0.084), z + 0.005, z + 0.01, 0.001)
 
 
 def drum(parent):
@@ -59,41 +69,111 @@ def drum(parent):
 
 
 def canister(parent):
-    """Octagonal locking trunk. Leave a deep open well below the sliding leaves."""
-    s = Section(parent, 'cylinder21', (0, 0.02, 0), 90)
-    s.knob('Bumper', 'iron', 0, -0.008, 0, 0.357, 0.081, 16)
-    s.knob('Bed', 'seal', 0, 0.071, 0, 0.317, 0.038, 16)
-    flange(s, 'Liner', 'iron', 0.326, 0.303, 0.041, 0.586, 32)
-    for z in (0.06, 0.504, 0.597):
-        flange(s, 'Chine', 'belt', 0.36, 0.32, z, 0.057, 16)
-        flange(s, 'Binding', 'rim', 0.365, 0.353, z + 0.013, 0.014, 16)
-    flange(s, 'Identifier', 'ruby', 0.349, 0.321, 0.558, 0.048, 16)
-    flange(s, 'Coaming', 'alloy', 0.352, 0.301, 0.645, 0.032, 32)
+    """The worn eight-sided cargo case with a deep well for the sliding leaves."""
+    s = Section(parent, 'cylinder21', (0, .02, 0), 90)
+
+    def octagon(radius):
+        return [(radius*cos(i*pi/4+pi/8), radius*sin(i*pi/4+pi/8)) for i in range(8)]
+
+    s.knob('Skid', 'iron', 0, -.008, 0, .318, .057, 16)
+    s.knob('Bed', 'seal', 0, .044, 0, .317, .038, 16)
+    flange(s, 'Liner', 'stowage', .321, .303, .078, .57, 32)
+    # Drop tray below all four nested shutter layers. Leave the rotating
+    # shaft clear, with a shallow grille on either side of the hub.
+    flange(s, 'Tray', 'stowage', .31, .054, .493, .022, 32)
+    for side in (-1, 1):
+        for i in range(3):
+            s.box('Intake', 'bakelite', side*.165, .515, (i-1)*.04, .143, .006, .021, .002)
+    for z, h, radius in ((.038, .072, .353), (.106, .43, .365), (.534, .091, .357)):
+        s.rim('Folded shell', 'stowage', octagon(radius), octagon(.342), z, z+h, .005)
+    for z in (.085, .536):
+        s.rim('Fold', 'stowage', octagon(.369), octagon(.35), z, z+.019, .003)
+    # The apothem, not the corner radius, must clear a 299 mm moving blade.
+    s.rim('Shoulder', 'stowage', octagon(.354), octagon(.330), .613, .653, .004)
+    flange(s, 'Sealing lip', 'rim', .331, .301, .642, .024, 32)
     for i in range(8):
-        s.frame @= Matrix.Rotation(pi / 4, 4, 'Y')
-        s.box('Moulding', 'plate', 0, 0.308, 0.311, 0.249, 0.418, 0.046, 0.012)
-        s.box('Face', 'kick', 0, 0.304, 0.334, 0.201, 0.344, 0.015, 0.006)
+        face = Section(s.parts, 'Recessed detail', (0, .02, 0))
+        face.frame @= Matrix.Rotation(i*pi/4, 4, 'Z')
+        face.box('Pressed face', 'stowage', 0, .337, .319, .253, .009, .402, .004)
         if i % 2:
-            s.box('Hand well', 'iron', 0, 0.396, 0.343, 0.156, 0.102, 0.021, 0.008)
-            s.box('Grab', 'rim', 0, 0.402, 0.355, 0.167, 0.031, 0.019, 0.006)
-            for k in (-1, 0, 1):
-                s.box('Louvre', 'belt', k * 0.044, 0.231, 0.342, 0.017, 0.118, 0.007, 0.002)
+            face.box('Grab socket', 'bakelite', 0, .342, .447, .132, .007, .054, .003)
+            face.box('Handle', 'stowage', 0, .347, .457, .151, .013, .025, .003)
         else:
-            s.box('Runner', 'alloy', 0, 0.293, 0.343, 0.071, 0.397, 0.015, 0.004)
-            s.box('Clip', 'ruby', 0, 0.465, 0.35, 0.104, 0.101, 0.021, 0.006)
-        s.knob('Fastener', 'iron', 0, 0.674, 0.326, 0.012, 0.008, 10)
-    c = Section(parent, 'cylinder23', (0, 0.02, 0), 90)
-    c.knob('Post', 'iron', 0, 0.091, 0, 0.048, 0.58, 24)
-    c.knob('Lock', 'alloy', 0, 0.668, 0, 0.067, 0.022, 12)
-    c.knob('Release', 'ruby', 0, 0.688, 0, 0.042, 0.014, 12)
-    # Opposed vanes move together. Only the last pair have independent pivots.
+            for j in (-1, 0, 1):
+                face.box('Return', 'bakelite', j*.042, .341, .294, .026, .009, .144, .003)
+                face.box('Baffle', 'rim', j*.042-.007, .346, .294, .006, .004, .129, 0)
+        for side in (-1, 1):
+            face.knob('Rivet', 'rim', side*.097, .34, .15, .009, .004, 8)
+    c = Section(parent, 'cylinder23', (0, .02, 0), 90)
+    c.knob('Post', 'iron', 0, .091, 0, .048, .58, 24)
+    c.knob('Lock', 'bakelite', 0, .668, 0, .067, .022, 12)
+    c.knob('Release', 'rim', 0, .688, 0, .042, .011, 12)
+    c.box('Slot', 'seal', 0, .699, 0, .048, .004, .012, .001)
     # The shallower pair starts next to the fixed leaves. Swapping these
     # two pairs fits the closed lid but prevents the open leaves nesting.
     for name, sectors in [('object10', [0]), ('mesh35', [1, 5]), ('object11', [2, 6]),
                           ('mesh04', [3, 7]), ('object13', [4])]:
         group = Section(parent, name)
         for a in sectors:
-            segment(group.parts, 'Vane', 0, 0.02, a * pi / 4, pi / 4, 0.299, 0.665, 'pearl')
+            segment(group.parts, 'Vane', 0, .02, a*pi/4, pi/4, .299, .665, 'stowage')
+
+
+def load_drum(parent):
+    """White freight drum with a broad insulated band and cross-parting cap."""
+    s = Section(parent, 'load_cylinder42', (.01, .01, 0), 90)
+    s.knob('Foot', 'iron', 0, -.009, 0, .302, .046, 32)
+    flange(s, 'Insulation', 'pearl', .315, .27, .025, .41)
+    flange(s, 'Jacket', 'bandcoat', .313, .27, .426, .326)
+    for z, mat in ((.032, 'hull'), (.385, 'bandcoat'), (.43, 'pearl'), (.746, 'pearl')):
+        flange(s, 'Rolled binding', mat, .323, .293, z, .033, 32)
+    flange(s, 'Seating', 'iron', .309, .253, .764, .037)
+    flange(s, 'Porcelain lip', 'pearl', .32, .257, .789, .028)
+    for i in range(4):
+        s.frame @= Matrix.Rotation(pi/2, 4, 'Y')
+        s.box('Closure', 'bakelite', 0, .599, .313, .059, .28, .009, .003)
+        for j in range(9):
+            s.box('Crimp', 'rim', 0, .486+j*.028, .318, .073, .01, .007, .001)
+    c = Section(parent, 'load_cylinder43', (.01, .01, 0), 90)
+    c.knob('Pin', 'iron', 0, .026, 0, .052, .79, 20)
+    c.knob('Plug', 'bandcoat', 0, .809, 0, .06, .011, 16)
+    for i, name in enumerate(('object18', 'mesh13', 'object16', 'object17')):
+        segment(parent, 'load_'+name, .01, .01, i*pi/2, pi/2, .251, .799, 'pearl', cross=True)
+
+
+def vent_case(parent):
+    """Fixed ribbed case. The grille, side pressings and top tracks wrap the shell."""
+    s = Section(parent, 'Freight case')
+    s.box('Outer shell', 'hull', 0, 0, .337, .322, .896, .67, .014)
+    for side in (-1, 1):
+        face = Section(parent, 'End guards')
+        if side < 0:
+            face.frame @= Matrix.Rotation(pi, 4, 'Z')
+        face.box('Well', 'seal', 0, .447, .337, .296, .013, .61, .005)
+        for i in range(6):
+            z = .104+i*.094
+            face.box('Vent', 'bone' if i != 3 else 'rim', 0, .454, z, .278, .014, .064, .004)
+            face.box('Lip', 'alloy', 0, .461, z+.026, .278, .006, .009, .001)
+        # The two curved shoulders frame the round centre of the side plate.
+        face.frame @= Matrix.Rotation(pi/2, 4, 'Z')
+        face.box('Side panel', 'bone', 0, .16, .337, .818, .009, .612, .004)
+        for sign in (-1, 1):
+            arc = [(sign*.212*cos(a*pi/24), .337+.206*sin(a*pi/24)) for a in range(-9, 10)]
+            contour = [(sign*x, .337+z) for x,z in
+                       ((.105, .278), (.383, .278), (.383, .246), (.286, .246),
+                        (.39, .081), (.39, -.081), (.286, -.246), (.383, -.246),
+                        (.383, -.278), (.105, -.278))]
+            face.profile('Pressed cheek', 'frame', contour+arc, .164, .169, .002)
+            face.box('Clip', 'iron', sign*.066, .166, .556, .028, .008, .079, .002)
+            face.knob('Pin', 'rim', sign*.066, .17, .567, .01, .004, 8)
+        face.box('Air return', 'bakelite', 0, .166, .163, .155, .01, .242, .004)
+        for i in range(5):
+            face.box('Louvre', 'rim', 0, .171, .071+i*.044, .141, .009, .009, .001)
+    for i in (-1, 0, 1):
+        s.box('Track', 'alloy', i*.076, 0, .671, .038, .777, .006, .002)
+        s.box('Stripe', 'frame', i*.076, .187, .674, .027, .368, .004, .001)
+        s.box('Slide', 'bone', i*.076, -.19, .674, .027, .373, .004, .001)
+    for x in (-.133, .133):
+        s.box('Runner', 'iron', x, 0, .004, .045, .822, .022, .004)
 
 
 def cassette(parent):

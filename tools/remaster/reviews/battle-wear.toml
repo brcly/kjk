@@ -1,0 +1,41 @@
+title = "Endar Spire · Battle damage"
+
+[[section]]
+module = "end_m01aa"
+title = "Forward bend"
+note = "Check the marks above the lamp belt, below it and around the dry deck at the turn."
+[section.shots]
+battle = [43.81,74.36,0.18,125,-3,77]
+straight = [43.84,70.78,0.04,12,-8,78]
+sweep = [42.23,80.05,0.11,42,2,85]
+breach = [40.22,81.41,0.02,82,0,74]
+crown = [40.6,83.45,0.32,79,21,79]
+returning = [43.86,74.92,0.12,-90,-1,76]
+join = [36.25,81.7,0.12,171,-26,80]
+strikes = [36.32,81.7,1.55,0,-89,89]
+
+[[section]]
+module = "end_m01aa"
+title = "Crossing"
+note = "Follow the original pattern across the three room boundaries. Keep the large central shadow separate from the isolated strikes."
+[section.shots]
+cross = [32.8,81.71,0.14,180,-20,78]
+plan = [29.2,81.76,1.7,90,-89,110]
+near = [29.33,79.91,-0.24,148,-61,64]
+rake = [30.55,80.51,-1.03,193,-8,64]
+port = [24.55,81.35,1.48,90,-86,89]
+back = [21.9,81.7,0.1,1,-20,76]
+gallery = [14.51,87.7,0.12,-60,-10,78]
+
+[[section]]
+module = "end_m01aa"
+title = "Canister arm"
+note = "Check the paired strikes, curved hull above the canister, opposite shell and the sealed hatch."
+[section.shots]
+blast = [29.22,77.89,0.12,-96,-18,74]
+paired = [29.18,76.66,0.56,-90,-68,82]
+drum = [29.16,71.87,0.11,189,2,78]
+high = [26.32,70.32,0.05,186,28,92]
+opposite = [29.23,70.13,0.12,4,7,86]
+low = [27.48,69.25,-0.24,192,-16,76]
+aft = [29.23,71.32,0.12,90,-21,82]

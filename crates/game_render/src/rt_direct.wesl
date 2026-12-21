@@ -9,6 +9,7 @@
 //   light + twin sun visibility rays, writing bilateral-ready `RtDirectGrid`.
 
 import bevy_render::view::View;
+import kjk::rt_surface::lookup_hit_surface;
 
 enable wgpu_ray_query;
 
@@ -24,6 +25,11 @@ const FITTED_COLOUR_MOST: f32 = 4.0;
 const FIGHT_CORE: f32 = 0.45;
 const RAY_WALLS: u32 = 3u;
 const NONE_LIGHT: u32 = 0xffffffffu;
+// The ranges of `near_hits`, the same in `rt_direct.wesl` and `odyssey_ray_gi.wesl`.
+// Zero bits mean no tint, no glow and no contact.
+const NEAR_TINT_MOST: f32 = 8.0;
+const NEAR_GLOW_MOST: f32 = 4.5;
+const NEAR_NO_TINT: u32 = 0x1ff7fdffu;
 const SUN_RADIUS: f32 = 100.0;
 const SUN_REACH: f32 = 42.0;
 // Upper bound for a reservoir's unbiased contribution weight. The weight is the sum of the
@@ -48,6 +54,12 @@ struct RtDirectHeader {
 struct RtDirectGrid {
     header: RtDirectHeader,
     texels: array<vec4<u32>, 3686400>,
+    near_hits: array<vec2<u32>, 3686400>,
+}
+
+struct RtDirectHalfGrid {
+    texels: array<vec4<u32>, 522240>,
+    near_hits: array<vec2<u32>, 522240>,
 }
 
 struct RtReservoir {
@@ -55,9 +67,15 @@ struct RtReservoir {
     weights: vec4<f32>,
 }
 
-struct RtIrradHistory {
+// Only weight and visibility survive reservoir reuse. Keep the reclaimed
+// lanes for the local diffuse response alongside the direct light history.
+struct RtHistory {
+    light_data: vec4<u32>,
+    weight: f32,
+    visibility: f32,
+    tint: vec2<u32>,
     irrad_hist: vec4<f32>,
-    dom_suns: vec4<f32>,
+    dom_glow: vec4<u32>,
 }
 
 struct RtDirectParams {
@@ -75,13 +93,12 @@ struct RtDirectParams {
 @group(0) @binding(4) var motion_tex: texture_2d<f32>;
 @group(0) @binding(5) var scene_rays: acceleration_structure;
 @group(0) @binding(6) var<storage, read> fitted: array<vec4<u32>>;
-@group(0) @binding(7) var<storage, read> res_prev: array<RtReservoir>;
+@group(0) @binding(7) var<storage, read> previous: array<RtHistory>;
 @group(0) @binding(8) var<storage, read_write> res_temp: array<RtReservoir>;
-@group(0) @binding(9) var<storage, read_write> res_next: array<RtReservoir>;
+@group(0) @binding(9) var<storage, read_write> next_frame: array<RtHistory>;
 @group(0) @binding(10) var<storage, read_write> out_grid: RtDirectGrid;
-@group(0) @binding(11) var<storage, read> irrad_prev: array<RtIrradHistory>;
-@group(0) @binding(12) var<storage, read_write> irrad_next: array<RtIrradHistory>;
-@group(0) @binding(13) var<storage, read_write> half_grid: array<vec4<u32>, 522240>;
+// Bindings 11 and 12 are the shared room hit tables in rt_surface.
+@group(0) @binding(13) var<storage, read_write> half_grid: RtDirectHalfGrid;
 
 fn sanitize_hdr(c: vec3<f32>) -> vec3<f32> {
     let valid = (c >= vec3<f32>(0.0)) & (c < vec3<f32>(1e20));
@@ -157,6 +174,31 @@ fn pack_rt_di_texel(rad: vec3<f32>, lin_depth: f32, dom: vec3<f32>, surf_n: vec3
     let s2 = u32(round(clamp(sun2, 0.0, 1.0) * 255.0));
     let w3 = oct8_encode(surf_n) | (s1 << 16u) | (s2 << 24u);
     return vec4<u32>(w0, w1, w2, w3);
+}
+
+// Packs a `LocalHit` in 8 bytes. The tint is a signed square root in 3x10 bits.
+// The glow is a square root in 3x8 bits, and the contact takes the last 8 bits.
+fn pack_near_hit(tint: vec3<f32>, glow: vec3<f32>, contact: f32) -> vec2<u32> {
+    let t = clamp(tint / NEAR_TINT_MOST, vec3<f32>(-1.0), vec3<f32>(1.0));
+    let q = vec3<u32>(round(sign(t) * sqrt(abs(t)) * 511.0 + 511.0));
+    let g = sqrt(clamp(glow / NEAR_GLOW_MOST, vec3<f32>(0.0), vec3<f32>(1.0)));
+    return vec2<u32>(
+        (q.x | (q.y << 10u) | (q.z << 20u)) ^ NEAR_NO_TINT,
+        pack4x8unorm(vec4<f32>(g, clamp(contact, 0.0, 1.0))),
+    );
+}
+
+// The colour that nearby paint adds, from `pack_near_hit` in `rt_direct.wesl`.
+fn rt_di_near_tint(packed: u32) -> vec3<f32> {
+    let bits = packed ^ NEAR_NO_TINT;
+    let s = (vec3<f32>(vec3<u32>(bits, bits >> 10u, bits >> 20u) & vec3<u32>(1023u)) - 511.0) / 511.0;
+    return s * abs(s) * NEAR_TINT_MOST;
+}
+
+// The light of a nearby glowing surface, and the contact shadow in alpha.
+fn rt_di_near_glow(packed: u32) -> vec4<f32> {
+    let g = unpack4x8unorm(packed);
+    return vec4<f32>(g.rgb * g.rgb * NEAR_GLOW_MOST, g.a);
 }
 
 fn oct_encode(n: vec3<f32>) -> u32 {
@@ -277,6 +319,80 @@ fn trace_vis_jittered(
     return select(1.0, 0.0, hit.kind != RAY_QUERY_INTERSECTION_NONE);
 }
 
+// Follow the fitted luminaire along its axis. The irradiance model uses
+// the closest point, so sample the nearby portion of a long strip. Keep
+// the two ends inside the source even when looking past its end cap.
+fn lamp_visibility(
+    light: u32, pos: vec3<f32>, origin: vec3<f32>, t_min: f32,
+    toward: vec3<f32>, dist: f32, u: f32, v: f32,
+) -> f32 {
+    // Only called for a validated, positive-weight fitted entry.
+    let last = arrayLength(&fitted) - 1u;
+    let place = bitcast<vec4<f32>>(fitted[min(light, last)]);
+    let rest = fitted[min(light + 1u, last)];
+    let half_len = max(place.w - bitcast<f32>(rest.y), 0.0);
+    var dir = toward;
+    var reach = dist;
+    var width = 0.14;
+    var radial = u;
+    if half_len > 0.01 {
+        let axis = unpack4x8snorm(rest.z).xyz;
+        let mid = clamp(dot(pos - place.xyz, axis), -half_len, half_len);
+        let span = min(dist * 0.45, half_len);
+        let along = mix(max(-half_len, mid - span), min(half_len, mid + span), u);
+        let delta = place.xyz + axis * along - origin;
+        reach = max(length(delta), 1e-4);
+        dir = delta / reach;
+        width = 0.055;
+        radial = fract(u * 7.0);
+    }
+    let spread = min(width / max(reach, 0.50), 0.22);
+    return trace_vis_jittered(origin, dir, min(reach, 36.0), t_min, 0.35, spread, radial, v);
+}
+
+// A short cosine-weighted ray catches nearby occluders outside the
+// depth buffer. The closest hit fades out at the end of the search.
+struct LocalHit {
+    contact: f32,
+    tint: vec3<f32>,
+    glow: vec3<f32>,
+}
+
+fn local_hit(pos: vec3<f32>, n: vec3<f32>, depth: f32, u: f32, v: f32) -> LocalHit {
+    var local: LocalHit;
+    let bounce = (di_params.header.dims_flags.z & 64u) != 0u;
+    let reach = select(0.38, 0.85, bounce);
+    let side = select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(n.x) > 0.9);
+    let tangent = normalize(cross(n, side));
+    let phi = v * 6.2831853;
+    let d = n * sqrt(1.0 - u) + sqrt(u) * (tangent * cos(phi) + cross(n, tangent) * sin(phi));
+    let bias = 0.006 + depth * 0.0008;
+    var q: ray_query;
+    rayQueryInitialize(&q, scene_rays, RayDesc(
+        RAY_FLAG_FORCE_OPAQUE, RAY_WALLS, bias, reach, pos + n * bias, d,
+    ));
+    _ = rayQueryProceed(&q);
+    let hit = rayQueryGetCommittedIntersection(&q);
+    if hit.kind == RAY_QUERY_INTERSECTION_NONE {
+        return local;
+    }
+    let fade = 1.0 - smoothstep(9.0, 14.0, depth);
+    local.contact = (1.0 - smoothstep(0.035, 0.38, hit.t)) * fade;
+    if bounce && hit.front_face {
+        let surface = lookup_hit_surface(hit.instance_custom_data, hit.geometry_index, hit.primitive_index, d);
+        if surface.has_normal {
+            // The probes already estimate broad irradiance. Retain only
+            // neighbourhood chroma here, with less weight on dark paint.
+            let weight = (1.0 - smoothstep(0.08, reach, hit.t)) * fade;
+            let y = luma3(surface.albedo);
+            local.tint = (surface.albedo - vec3<f32>(y)) * (weight / max(0.12, y));
+            let emission = surface.emissive;
+            local.glow = emission * (weight / max(1.0, 2.0 * luma3(emission)));
+        }
+    }
+    return local;
+}
+
 fn vp_tap_of(texel_xy: vec2<u32>, dims: vec2<u32>) -> vec2<i32> {
     let vp_origin = di_params.header.vp_bounds.xy;
     let vp_size = max(di_params.header.vp_bounds.zw, vec2<f32>(1.0));
@@ -393,8 +509,7 @@ fn initial_temporal(@builtin(global_invocation_id) gid: vec3<u32>) {
         let l_bias = 0.035 + lin_depth * 0.002 + (1.0 - l_ndotl) * 0.035;
         let l_origin = world_pos + surf_n * l_bias;
         let l_tmin = max(0.03, lin_depth * 0.0012);
-        let source_tan = min(0.38 / max(chosen_dist, 0.45), 0.50);
-        let traced_vis = trace_vis_jittered(l_origin, chosen_to_dir, min(chosen_dist, 36.0), l_tmin, 0.35, source_tan, pcg_next(&rng), pcg_next(&rng));
+        let traced_vis = lamp_visibility(chosen, world_pos, l_origin, l_tmin, chosen_to_dir, chosen_dist, pcg_next(&rng), pcg_next(&rng));
         // Match `detail_bake/gpu.wgsl` `near_lamp`: forgive blockers within 0.5..1.0 m of tight housings.
         let near_v = 1.0 - smoothstep(0.5, 1.0, chosen_dist);
         vis = max(traced_vis, near_v);
@@ -419,19 +534,19 @@ fn initial_temporal(@builtin(global_invocation_id) gid: vec3<u32>) {
                 min(u32(prev_uv.y * f32(dims.y)), dims.y - 1u),
             );
             let prev_idx = tiled_idx(pxy, tiles_x);
-            let prev = res_prev[min(prev_idx, RT_DI_PIXELS - 1u)];
+            let prev = previous[min(prev_idx, RT_DI_PIXELS - 1u)];
             if prev.light_data.x != NONE_LIGHT && prev.light_data.y > 0u {
                 let prev_depth = bitcast<f32>(prev.light_data.w);
                 let prev_n = oct_decode(prev.light_data.z);
                 if abs(prev_depth - lin_depth) <= max(lin_depth * 0.08, 0.12) && dot(prev_n, surf_n) > 0.85 {
                     let prev_m = min(prev.light_data.y, 16u);
                     let prev_ev = eval_fitted_entry(prev.light_data.x, world_pos, surf_n, len_words);
-                    let prev_phat = luma3(prev_ev.irrad) * prev.weights.w;
-                    let w_prev = prev_phat * min(prev.weights.y, BIG_W_MOST) * f32(prev_m);
+                    let prev_phat = luma3(prev_ev.irrad) * prev.visibility;
+                    let w_prev = prev_phat * min(prev.weight, BIG_W_MOST) * f32(prev_m);
                     update_reservoir(&comb_wsum, &chosen, &chosen_phat, prev.light_data.x, prev_phat, w_prev, pcg_next(&rng));
                     m_total = m_total + prev_m;
                     if chosen == prev.light_data.x {
-                        vis = prev.weights.w;
+                        vis = prev.visibility;
                     }
                     big_w = select(0.0, comb_wsum / max(chosen_phat * f32(max(m_total, 1u)), 1e-6), chosen != NONE_LIGHT && chosen_phat > 1e-5);
                     big_w = min(big_w, BIG_W_MOST);
@@ -466,12 +581,13 @@ fn spatial_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
     let tap = vp_tap_of(gid.xy, dims);
     let depth_val = textureLoad(depth_tex, tap, 0i);
     if depth_val <= 1e-6 {
-        res_next[min(idx, RT_DI_PIXELS - 1u)] = empty_reservoir();
-        irrad_next[min(idx, RT_DI_PIXELS - 1u)] = RtIrradHistory(vec4<f32>(0.0), vec4<f32>(0.0));
+        next_frame[min(idx, RT_DI_PIXELS - 1u)] = RtHistory();
         if full_up {
-            half_grid[min(idx, RT_DI_PIXELS - 1u)] = vec4<u32>(0u);
+            half_grid.texels[min(idx, RT_DI_PIXELS - 1u)] = vec4<u32>(0u);
+            half_grid.near_hits[min(idx, RT_DI_PIXELS - 1u)] = vec2<u32>(0u);
         } else {
             out_grid.texels[min(idx, RT_DI_FULL_PIXELS - 1u)] = vec4<u32>(0u);
+            out_grid.near_hits[min(idx, RT_DI_FULL_PIXELS - 1u)] = vec2<u32>(0u);
         }
         return;
     }
@@ -533,11 +649,10 @@ fn spatial_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
             let l_bias = 0.035 + lin_depth * 0.002 + (1.0 - l_ndotl) * 0.035;
             let l_origin = world_pos + surf_n * l_bias;
             let l_tmin = max(0.03, lin_depth * 0.0012);
-            let source_tan = min(0.14 / max(ev.dist, 0.50), 0.22);
             let u1 = pcg_next(&rng);
             let u2 = pcg_next(&rng);
-            let v0 = trace_vis_jittered(l_origin, ev.to_dir, min(ev.dist, 36.0), l_tmin, 0.35, source_tan, u1, u2);
-            let v1 = trace_vis_jittered(l_origin, ev.to_dir, min(ev.dist, 36.0), l_tmin, 0.35, source_tan, 1.0 - u1, fract(u2 + 0.5));
+            let v0 = lamp_visibility(chosen, world_pos, l_origin, l_tmin, ev.to_dir, ev.dist, u1, u2);
+            let v1 = lamp_visibility(chosen, world_pos, l_origin, l_tmin, ev.to_dir, ev.dist, 1.0 - u1, fract(u2 + 0.5));
             let near_v = 1.0 - smoothstep(0.5, 1.0, ev.dist);
             let vis_cur = max(0.5 * (v0 + v1), near_v);
             if chosen == center.light_data.x && center.light_data.y > 0u {
@@ -553,15 +668,6 @@ fn spatial_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
     }
 
-    res_next[min(idx, RT_DI_PIXELS - 1u)] = RtReservoir(
-        vec4<u32>(chosen, min(m_total, 16u), oct_encode(surf_n), bitcast<u32>(lin_depth)),
-        vec4<f32>(
-            sanitize_scalar(w_sum, 60000.0),
-            sanitize_scalar(big_w, BIG_W_MOST),
-            sanitize_scalar(chosen_phat, 60000.0),
-            sanitize_scalar(vis, 1.0),
-        ),
-    );
 
     // Evaluate Twin Suns visibility with 2 opposed stratified HW RT shadow rays each.
     // Sun radiance is added at full resolution in `odyssey.wesl` so per-room lamp
@@ -613,6 +719,10 @@ fn spatial_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
     var acc_sun1 = sanitize_scalar(sun1_vis, 1.0);
     var acc_sun2 = sanitize_scalar(sun2_vis, 1.0);
     var hist_len = 1.0;
+    var local: LocalHit;
+    if has_n && lin_depth < 14.0 {
+        local = local_hit(world_pos, surf_n, lin_depth, pcg_next(&rng), pcg_next(&rng));
+    }
 
     if di_params.tex_dims.z == 0u {
         let motion = textureLoad(motion_tex, tap, 0i).xy;
@@ -626,6 +736,8 @@ fn spatial_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
             var h_sun1 = 0.0;
             var h_sun2 = 0.0;
             var h_len = 0.0;
+            var h_local: LocalHit;
+            var contact_w = 0.0;
             var h_w = 0.0;
             let depth_tol = max(lin_depth * 0.06, 0.10);
             for (var hy = 0; hy <= 1; hy++) {
@@ -635,23 +747,31 @@ fn spatial_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
                         continue;
                     }
                     let pidx = tiled_idx(vec2<u32>(pc), tiles_x);
-                    let p_res = res_prev[min(pidx, RT_DI_PIXELS - 1u)];
-                    let p_hist = irrad_prev[min(pidx, RT_DI_PIXELS - 1u)];
-                    if p_hist.irrad_hist.w <= 0.0 {
+                    let p_hist = previous[min(pidx, RT_DI_PIXELS - 1u)];
+                    let history = unpack2x16float(bitcast<u32>(p_hist.irrad_hist.w)).yx;
+                    if history.x <= 0.0 {
                         continue;
                     }
-                    let p_depth = bitcast<f32>(p_res.light_data.w);
-                    let p_n = oct_decode(p_res.light_data.z);
+                    let p_depth = bitcast<f32>(p_hist.light_data.w);
+                    let p_n = oct_decode(p_hist.light_data.z);
                     if abs(p_depth - lin_depth) > depth_tol || dot(p_n, surf_n) < 0.90 {
                         continue;
                     }
                     let bw = select(1.0 - pfrac.x, pfrac.x, hx == 1) * select(1.0 - pfrac.y, pfrac.y, hy == 1);
-                    let packed_suns = unpack2x16unorm(bitcast<u32>(p_hist.dom_suns.w));
+                    let packed_suns = unpack2x16unorm(p_hist.dom_glow.z);
+                    let z_blue = unpack2x16float(p_hist.dom_glow.y);
                     h_rad = h_rad + p_hist.irrad_hist.rgb * bw;
-                    h_dom = h_dom + p_hist.dom_suns.xyz * bw;
+                    h_dom = h_dom + vec3<f32>(unpack2x16float(p_hist.dom_glow.x), z_blue.x) * bw;
                     h_sun1 = h_sun1 + packed_suns.x * bw;
                     h_sun2 = h_sun2 + packed_suns.y * bw;
-                    h_len = h_len + p_hist.irrad_hist.w * bw;
+                    h_len = h_len + history.x * bw;
+                    // Reject a different surface at a newly exposed edge.
+                    if abs(p_depth - lin_depth) < 0.025 + lin_depth * 0.015 && dot(p_n, surf_n) > 0.96 {
+                        h_local.contact += history.y * bw;
+                        h_local.tint += vec3<f32>(unpack2x16float(p_hist.tint.x), unpack2x16float(p_hist.tint.y).x) * bw;
+                        h_local.glow += vec3<f32>(unpack2x16float(p_hist.dom_glow.w), z_blue.y) * bw;
+                        contact_w += bw;
+                    }
                     h_w = h_w + bw;
                 }
             }
@@ -667,25 +787,31 @@ fn spatial_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
                 // while still letting genuine bright highlights converge cleanly.
                 let prev_lum = luma3(prev_rad);
                 let cur_lum = luma3(rad_cur);
-                let rad_clamped = select(
-                    rad_cur,
-                    rad_cur * ((prev_lum * 3.5 + 0.15) / max(cur_lum, 1e-4)),
-                    hist_len > 4.0 && cur_lum > prev_lum * 3.5 + 0.15,
-                );
-                acc_rad = mix(prev_rad, rad_clamped, alpha);
-                acc_dom = mix(prev_dom, dom_cur, alpha);
+                // The direction carries energy for specular lighting too.
+                let limit = (prev_lum * 3.5 + 0.15) / max(cur_lum, 1e-4);
+                let scale = select(1.0, min(limit, 1.0), hist_len > 4.0);
+                acc_rad = mix(prev_rad, rad_cur * scale, alpha);
+                acc_dom = mix(prev_dom, dom_cur * scale, alpha);
+                if contact_w > 0.25 && has_n && lin_depth < 14.0 {
+                    local.contact = mix(h_local.contact / contact_w, local.contact, max(alpha, 0.12));
+                    local.tint = mix(h_local.tint / contact_w, local.tint, alpha);
+                    local.glow = mix(h_local.glow / contact_w, local.glow, alpha);
+                }
                 acc_sun1 = mix(prev_sun1, acc_sun1, max(alpha, 0.18));
                 acc_sun2 = mix(prev_sun2, acc_sun2, max(alpha, 0.18));
             }
         }
     }
 
-    let suns_packed = bitcast<f32>(pack2x16unorm(vec2<f32>(acc_sun1, acc_sun2)));
     let clean_rad = sanitize_hdr(acc_rad);
     let clean_dom = sanitize_signed(acc_dom);
-    irrad_next[min(idx, RT_DI_PIXELS - 1u)] = RtIrradHistory(
-        vec4<f32>(clean_rad, hist_len),
-        vec4<f32>(clean_dom, suns_packed),
+    next_frame[min(idx, RT_DI_PIXELS - 1u)] = RtHistory(
+        vec4<u32>(chosen, min(m_total, 16u), oct_encode(surf_n), bitcast<u32>(lin_depth)),
+        sanitize_scalar(big_w, BIG_W_MOST), sanitize_scalar(vis, 1.0),
+        vec2<u32>(pack2x16float(local.tint.rg), pack2x16float(vec2<f32>(local.tint.b, 0.0))),
+        vec4<f32>(clean_rad, bitcast<f32>(pack2x16float(vec2<f32>(local.contact, hist_len)))),
+        vec4<u32>(pack2x16float(clean_dom.xy), pack2x16float(vec2<f32>(clean_dom.z, local.glow.b)),
+            pack2x16unorm(vec2<f32>(acc_sun1, acc_sun2)), pack2x16float(local.glow.rg)),
     );
     let packed_texel = pack_rt_di_texel(
         clean_rad,
@@ -695,16 +821,20 @@ fn spatial_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
         sanitize_scalar(acc_sun1, 1.0),
         sanitize_scalar(acc_sun2, 1.0),
     );
+    let packed_near = pack_near_hit(local.tint, local.glow, local.contact);
     if full_up {
-        half_grid[min(idx, RT_DI_PIXELS - 1u)] = packed_texel;
+        half_grid.texels[min(idx, RT_DI_PIXELS - 1u)] = packed_texel;
+        half_grid.near_hits[min(idx, RT_DI_PIXELS - 1u)] = packed_near;
     } else {
         out_grid.texels[min(idx, RT_DI_FULL_PIXELS - 1u)] = packed_texel;
+        out_grid.near_hits[min(idx, RT_DI_FULL_PIXELS - 1u)] = packed_near;
     }
 }
 
 var<workgroup> sh_irr_depth: array<vec4<f32>, 49>;
 var<workgroup> sh_dom_s1: array<vec4<f32>, 49>;
 var<workgroup> sh_n_s2: array<vec4<f32>, 49>;
+var<workgroup> sh_near: array<vec2<u32>, 49>;
 
 fn rt_di_oct8_decode(packed: u32) -> vec3<f32> {
     let e = unpack4x8snorm(packed).xy;
@@ -768,7 +898,7 @@ fn upsample_full(
         let ly = i32(lid_linear / 7u);
         let hp = vec2<u32>(clamp(tile_origin + vec2<i32>(lx, ly), vec2<i32>(0), half_max));
         let hidx = tiled_idx(hp, half_tiles_x);
-        let texel = half_grid[min(hidx, RT_DI_PIXELS - 1u)];
+        let texel = half_grid.texels[min(hidx, RT_DI_PIXELS - 1u)];
         let rg = unpack2x16float(texel.x);
         let bz = unpack2x16float(texel.y);
         let dom_s = f32(texel.z >> 24u) * (1.0 / 255.0);
@@ -779,6 +909,7 @@ fn upsample_full(
         sh_irr_depth[lid_linear] = vec4<f32>(rg.x, rg.y, bz.x, bz.y);
         sh_dom_s1[lid_linear] = vec4<f32>(dom_vec, sun1);
         sh_n_s2[lid_linear] = vec4<f32>(tap_n, sun2);
+        sh_near[lid_linear] = half_grid.near_hits[min(hidx, RT_DI_PIXELS - 1u)];
     }
     workgroupBarrier();
 
@@ -801,6 +932,7 @@ fn upsample_full(
     let depth_val = textureLoad(depth_tex, tap, 0i);
     if depth_val <= 1e-6 {
         out_grid.texels[min(full_idx, RT_DI_FULL_PIXELS - 1u)] = vec4<u32>(0u, 0u, 0u, 0xffff0000u);
+        out_grid.near_hits[min(full_idx, RT_DI_FULL_PIXELS - 1u)] = vec2<u32>(0u);
         return;
     }
     let view_dist = view_distance(depth_val);
@@ -817,6 +949,8 @@ fn upsample_full(
     var acc_dom = vec3<f32>(0.0);
     var acc_sun1 = 0.0;
     var acc_sun2 = 0.0;
+    var acc_tint = vec3<f32>(0.0);
+    var acc_glow = vec4<f32>(0.0);
     var acc_w = 0.0;
     var best_w = -1.0;
     var best_irr = vec3<f32>(0.0);
@@ -852,6 +986,8 @@ fn upsample_full(
             acc_dom = acc_dom + dom_s1.xyz * w;
             acc_sun1 = acc_sun1 + dom_s1.w * w;
             acc_sun2 = acc_sun2 + n_s2.w * w;
+            acc_tint = acc_tint + rt_di_near_tint(sh_near[lidx].x) * w;
+            acc_glow = acc_glow + rt_di_near_glow(sh_near[lidx].y) * w;
             acc_w = acc_w + w;
         }
     }
@@ -860,12 +996,14 @@ fn upsample_full(
     var out_dom = vec3<f32>(0.0);
     var out_s1 = 1.0;
     var out_s2 = 1.0;
+    var out_near = vec2<u32>(0u);
     if acc_w > 1e-4 {
         let inv = 1.0 / acc_w;
         out_irr = acc_irr * inv;
         out_dom = acc_dom * inv;
         out_s1 = acc_sun1 * inv;
         out_s2 = acc_sun2 * inv;
+        out_near = pack_near_hit(acc_tint * inv, acc_glow.rgb * inv, acc_glow.a * inv);
     } else if best_w >= 0.0 {
         out_irr = best_irr;
         out_dom = best_dom;
@@ -880,4 +1018,5 @@ fn upsample_full(
         out_s1,
         out_s2,
     );
+    out_grid.near_hits[min(full_idx, RT_DI_FULL_PIXELS - 1u)] = out_near;
 }

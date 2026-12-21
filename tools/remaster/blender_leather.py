@@ -61,10 +61,10 @@ def leather():
     stops = ramp.color_ramp.elements
     stops[0].position = .19
     # Faded blue shipboard upholstery, lighter in the worn high spots.
-    stops[0].color = (.029, .054, .091, 1)
+    stops[0].color = (.054, .109, .215, 1)
     stops[1].position = .96
-    stops[1].color = (.18, .265, .327, 1)
-    stops.new(.58).color = (.067, .113, .177, 1)
+    stops[1].color = (.23, .36, .53, 1)
+    stops.new(.58).color = (.106, .206, .373, 1)
     link(shade, ramp.inputs[0])
     rough = node('MapRange', -183, 24)
     rough.inputs[1].default_value, rough.inputs[2].default_value = .21, .94

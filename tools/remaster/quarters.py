@@ -1,6 +1,8 @@
 """Endar Spire crew quarters. Room-local dimensions, original display artwork."""
 import numpy as np
 
+from cabin_layout import (HATCH_Y, HATCH_Z, JAMB_OFFSET, LENS_ANGLES,
+                          LENS_HALF_ANGLE, LENS_RADIUS, LENS_WIDTH, LENS_X)
 from kit import Kit, surface
 from hull import CX, PORT_BAYS
 
@@ -31,7 +33,7 @@ def chair_prop(kit):
                 surfaces=[surface(part) for part in kit.collect()])
 
 
-def displays():
+def displays(*, standby=False):
     """Two amber diagnostic displays and one inset control pad."""
     y, x = np.indices((384, 640))
     u, v = (x-244)/165, (y-192)/165
@@ -62,19 +64,24 @@ def displays():
     result = {'rs_keys': 8 + codes[lights]*keys[..., None]}
     for name, mark in [('rs_radar', radar), ('rs_scope', scope)]:
         value = (base + mark*188)*(1-.16*(y % 4 == 0))
-        result[name] = np.stack((value*1.4, value*.72, value*.19), -1)
+        if standby:
+            # On object10 the orange phosphor is nearly blank. Preserve
+            # the scan and edge falloff without implying a usable console.
+            fade = np.minimum(1-(u-.46)**2*.22, 1-v*v*.51).clip(0,1)
+            value = (84+25*fade+.028*value)*(1-.052*(y%3 == 0))
+        green = .87 if standby else .72
+        result[name] = np.stack((value*1.4, value*green, value*.19), -1)
     return result
 
 
-def terminal(kit, side, custom):
+def terminal(kit, side):
     """Independent cowls, monitor glass, light strips and worktops."""
     box = kit.box
     # The original hood formed part of the pressure wall. Close its recess
     # before placing the instrument chassis and the outer light housing.
     box('rs_iron', (-.28+side*1.667, 8.275, -.04), (3.327, .161, 2.51), .019, step=.32)
     box('rs_hull', (-.28+side*1.65, 8.167, .367), (3.252, .109, 2.022), .045)
-    if not custom:
-        desk(kit, side)
+    desk(kit, side)
     backlights(kit, side)
 
 
@@ -216,14 +223,14 @@ def bench(kit, side):
 def hatch(kit):
     """Stationary pressure collar outside the game's moving hatch leaves."""
     box = kit.box
-    cy = -1.522
+    cy = HATCH_Y
     for side in (-1, 1):
         def arch(p, n):
             # The curved jambs stop at the level sill and lintel.
             x, radius, angle = np.moveaxis(p, -1, 0)
             a = angle/1.68
             c, s = np.cos(a), np.sin(a)
-            pos = np.stack((x, cy+side*(1.21+radius*c), .084+radius*s), -1)
+            pos = np.stack((x, cy+side*(JAMB_OFFSET+radius*c), HATCH_Z+radius*s), -1)
             nx, nr, na = np.moveaxis(n, -1, 0)
             norm = np.stack((nx, side*(nr*c-na*s), nr*s+na*c), -1)
             if side < 0:
@@ -236,19 +243,18 @@ def hatch(kit):
         band('rs_iron', 4.957, 1.546, .177, .196, 3.89, bevel=.049)
         band('rs_rim', 4.871, 1.477, .064, .089, 3.927, bevel=.022)
         band('rs_oxide', 4.875, 1.611, .071, .086, 3.79)
-        for i in range(-3, 4):
-            mid = i*.512
-            band('rs_hull', 4.838, 1.567, .087, .182, .49, mid, .027)
-            if i in (-2, 0, 2):
-                band('rs_seal', 4.782, 1.556, .043, .125, .411, mid)
-                band('rs_white', 4.755, 1.556, .023, .064, .354, mid)
+        band('rs_hull', 4.943, 1.454, .128, .058, 3.83)
+        band('rs_alloy', LENS_X, 1.455, .308, .048, 3.8)
+        for t in LENS_ANGLES:
+            mid = t*1.68
+            length = 2*LENS_HALF_ANGLE*1.68
+            band('rs_seal', LENS_X, LENS_RADIUS+.02, LENS_WIDTH+.018, .03, length+.017, mid, .004)
+            band('rs_white', LENS_X, LENS_RADIUS+.006, LENS_WIDTH, .012, length, mid, .003)
         for sign in (-1, 1):
             box('rs_iron', (4.913, cy+side*1.732, .093+sign*1.424),
                 (.201, .572, .129), .047)
     box('rs_iron', (4.964, cy, 1.541), (.171, 3.488, .167), .045)
     box('rs_hull', (4.883, cy, 1.543), (.149, 3.432, .117), .037)
-    box('rs_oxide', (4.804, cy, 1.543), (.077, .819, .118), .027)
-    box('rs_read', (4.759, cy, 1.544), (.03, .46, .036), .013)
     for side in (-1, 1):
         for i in range(2):
             box('rs_rim', (4.659+.182*i, cy+side*1.056, -1.273),
@@ -320,7 +326,7 @@ def windows(kit):
             .026, .052, transform=hull)
 
 
-def instruments(kit, custom):
+def instruments(kit):
     """A portable reader at one station and nested sample spools at the other."""
     def turn(p, n):
         s, c = np.sin(.26), np.cos(.26)
@@ -354,8 +360,6 @@ def instruments(kit, custom):
         lathe('rs_oxide', x, y, [(.084,top-.079), (.087,top-.076), (.087,top-.023), (.084,top-.02)])
         lathe('rs_iron', x, y, [(.055,top), (.055,top+.009), (.047,top+.016), (.001,top+.016)])
 
-    if custom:
-        return
     # A bank of analog level controls on each desk.
     for side in (-1, 1):
         for i in range(-3, 4):
@@ -368,56 +372,90 @@ def instruments(kit, custom):
 
 def fit_cabin(kit, custom_stations=False, custom_seats=False, custom_openings=False):
     for side in (-1, 1):
-        terminal(kit, side, custom_stations)
+        if not custom_stations:
+            terminal(kit, side)
         if not custom_seats:
             bench(kit, side)
     if not custom_openings:
         hatch(kit)
         windows(kit)
-    instruments(kit, custom_stations)
+    if not custom_stations:
+        instruments(kit)
 
 
-def practical_spill(p, n, ao, uv):
+def practical_spill(p, n, ao, uv, recessed=False):
     """Short-range fill from the sill, header, collar and station lamps."""
     x,y,z = p.T
-    # Approximate the exposed lengths of the six recessed lamps. Keep
-    # reflected warmth below the glass and the cool return on the frame.
+    # Cool return from the glass and the sill, masked by the window posts.
     along = np.minimum.reduce([abs(y-c) for c in PORT_BAYS])
     dy = np.maximum(abs(along-.86)-.534, 0)
     sill = np.exp(-((x+5.27)/.31)**2-((z-.33)/.194)**2-(dy/.17)**2)
     reveal = np.exp(-((x+5.03)/.71)**2-((z-1.07)/.66)**2
                     -(np.maximum(along-1.41,0)/.37)**2)
-    # Evaluate distance to each lit segment along the curved pressure collar.
-    u = abs(y+1.522)-1.21
-    radius = np.hypot(u,z-.084)
-    angle = np.arctan2(z-.084,u)
-    gap = np.maximum(np.minimum.reduce([abs(angle-t) for t in (-.596,0,.596)])-.11,0)
-    ring = np.exp(-((x-4.75)/.32)**2-((radius-1.554)/.228)**2-(gap/.17)**2)
-    head = np.exp(-((x-4.56)/.49)**2-((z-1.61)/.31)**2
-                  -(np.maximum(abs(y+1.522)-.375,0)/.36)**2)
+    # Measure from the emitting area inside the passage. The opaque lip
+    # masks the front wall, and the unlit lintel has no warm source.
+    u = abs(y-HATCH_Y)-JAMB_OFFSET
+    radius = np.hypot(u,z-HATCH_Z)
+    angle = np.arctan2(z-HATCH_Z,u)
+    gap = np.maximum(np.minimum.reduce([abs(angle-t) for t in LENS_ANGLES])-LENS_HALF_ANGLE,0)
+    depth = np.maximum(abs(x-LENS_X)-LENS_WIDTH/2,0)
+    ring = np.exp(-(depth/.235)**2-((radius-LENS_RADIUS)/.21)**2-(gap/.12)**2)
+    ring *= np.clip((x-4.88)/.13,0,1)
     desk = np.exp(-((y-7.1)/.84)**2-((abs(x-CX)-1.69)/1.04)**2-((z+.23)/.81)**2)
-    # The warm and cool ramps are mixed by irradiance in the room bake.
-    # Limit fill inside contacts, especially between the heater blades.
-    warm = .86*sill+.82*head+.20*desk
-    cool = .63*ring+.41*reveal
-    uv[:,0] += (cool+warm)*(.32+.68*ao)*(.76+.24*abs(n[:,0]))
-    uv[:,1] += .21*cool-.62*warm
+    # The sloped locker fronts are lit from under the lip. Starboard has
+    # the same glass, but no window. Keep display warmth at the worktops.
+    cool = .81*ring+.46*reveal+.45*sill
+    warm = .20*desk
+    if recessed:
+        dx = abs(x-CX)
+        bank = np.exp(-((y-8.25)/.46)**2-(np.maximum(abs(dx-2.94)-1.13,0)/.39)**2)
+        # The work surface shades the lower wall between the tube banks.
+        shade = np.exp(-((z+.15)/.39)**2)*bank
+        cool += .48*bank*(1-shade)
+        uv[:,0] *= 1-.58*shade
+        warm = .38*np.exp(-((dx-.846)/.38)**2-((y-8.11)/.53)**2-((z+.39)/.39)**2)
+        uv[:,1] += .62*desk
+        uv[:,0] *= 1-.56*desk
+    # The wall facing the bunks sees broad blue bounce, even where the
+    # opaque outer flange hides the direct rays from the jamb lamps.
+    wall = np.exp(-((x-4.91)/.68)**2-(np.maximum(abs(y-HATCH_Y)-2.71,0)/.64)**2)
+    cool += wall*(.25+.28*np.maximum(0,-n[:,0]))
+    # Light from the lowest pair falls across the perforated sill.
+    shoe = JAMB_OFFSET+LENS_RADIUS*np.cos(max(LENS_ANGLES))
+    cool += .87*np.exp(-((x-4.98)/.63)**2-((abs(y-HATCH_Y)-shoe)/.51)**2
+                       -((z+1.28)/.27)**2)*np.maximum(0,n[:,2])
+    # Return from the two banks across the headwall. Keep a quieter
+    # pocket in the middle, where the vertical divider shades the deck.
+    end = np.exp(-((abs(x-CX)-2.45)/1.32)**2-((y+5.06)/1.78)**2)
+    roof = np.clip((z-1.10)/.84,0,1)*np.maximum(0,-n[:,2])
+    # The shallow soffit above the lamps shields the top of the bulkhead.
+    hood = np.exp(-((y+6.86)/.64)**2-((z-1.76)/.45)**2)
+    # Leave a darker strip along the spine, with a softer edge where
+    # each wall bank fans out over the pressed overhead panels.
+    uv[:,0] *= (1-.70*hood)*(1-.35*roof)
+    cool += 1.17*end*roof*(1-hood)
+    # The quiet aisle picks up a broad, dim reflection from the opposed
+    # seats. Bias the bounce towards upward faces to retain the toe shadows.
+    aisle = np.exp(-((x-CX)/2.48)**2-((y+.4)/3.16)**2)
+    cool += .19*aisle*np.maximum(0,n[:,2])*np.exp(-((z+1.23)/.45)**2)
+    uv[:,0] += (cool+warm)*(.36+.64*ao)*(.81+.19*abs(n[:,0]))
+    uv[:,1] += .18*cool-.53*warm
+    # Milk glass is closer to neutral at the strongest part of the wash.
+    uv[:,1] = np.minimum(uv[:,1], 1-.23*end*roof)
     return uv
 
 
 def cabin_light(p, n, ao, light, warm):
     x, y, z = p.T
-    # Keep the original blue fill in the aisle. Localized warmer pools come
-    # from the display hoods and the recesses under the window rails.
+    # Hold blue fill through the aisle, with warmer light at the desks.
     light += .21*np.clip((y-1.7)/2, 0, 1) * (.6-.4*n[:, 1])
     light += .12*np.abs(n[:, 0])
     for side in (-1, 1):
         task = np.exp(-.73*(x+.28-1.68*side)**2 - (y-7.26)**2 - .57*(z+.34)**2)
         warm += task * .56
         light += task * .37
-        light += .18*np.exp(-((y+1.52-side*2.69)**2+(x-4.78)**2))
+        light += .18*np.exp(-((y-HATCH_Y-side*(JAMB_OFFSET+LENS_RADIUS))**2+(x-LENS_X)**2))
     light += .16*np.exp(-((y-2.55)**2)*.36)
     window = np.exp(-np.square(x+5.15)*1.8 - np.square(z-.48)*1.5)
     light += .37*window
-    warm += .29*window*np.exp(-((z-.21)**2)*10)
     return np.column_stack(((.39+.61*ao) * light, .94 - 1.5*warm))

@@ -1,0 +1,45 @@
+title = "Endar Spire · Crew quarters arches"
+
+[[section]]
+module = "end_m01aa"
+title = "Looking along the ship"
+note = "Follow the curved supports at both ends, then trace their feet and lamps along each side."
+[section.shots]
+desks = [15.43,17.97,0.10,90,4,68]
+bunks = [15.43,28.46,0.15,-90,3,66]
+windows = [18.08,22.25,0.07,180,3,80]
+lockers = [11.87,23.74,0.15,9,3,78]
+aft = [15.43,23.15,0.13,90,6,77]
+
+[[section]]
+module = "end_m01aa"
+title = "End frames and connections"
+note = "Compare the computer end of the room with the bunk end. Check the upper corners, wall returns, floor and doorway."
+[section.shots]
+port = [14.02,24.79,0.06,125,5,76]
+starboard = [16.77,24.82,0.06,55,5,76]
+return = [14.22,28.42,0.13,148,9,77]
+overhead = [15.44,25.42,-0.05,90,48,83]
+door = [15.44,21.81,0.05,-26,9,80]
+
+[[section]]
+module = "end_m01aa"
+title = "Overhead lighting"
+note = "Check the unlit diffusers, dividers and recessed edges on all three frames. Compare the lit side lamps with the crown at the bend."
+[section.shots]
+first = [15.43,19.44,-0.70,90,89,83]
+middle = [15.43,24.54,-0.70,90,89,83]
+last = [15.43,28.40,0.66,90,49,86]
+glance = [12.21,23.75,0.84,21,32,71]
+bend = [12.23,28.13,0.30,133,34,83]
+
+[[section]]
+module = "end_m01aa"
+title = "Supports and clearances"
+note = "Trace the uprights down to the deck on both sides and check the clearances around the chairs, workstation, lockers and hatch."
+[section.shots]
+feet = [13.43,27.64,0.37,138,-23,77]
+heel = [17.53,27.74,0.28,42,-20,75]
+sill = [12.11,22.66,0.34,143,-12,82]
+post = [18.28,26.09,0.28,-45,2,75]
+saddle = [18.14,20.39,0.44,-23,37,75]

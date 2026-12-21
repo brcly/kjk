@@ -2,7 +2,7 @@
 
 import sys
 from itertools import pairwise
-from math import cos, pi, sin
+from math import cos, pi, sin, sqrt
 from pathlib import Path
 
 from mathutils import Matrix, Vector
@@ -11,10 +11,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_conductor import conductor
 from blender_export import export
 from blender_headwall import Section
-from blender_openings import sweep
+from blender_openings import reveal_lights, sweep
 from blender_props import hatch
-from blender_republic import library, service_port
-from runs import PITCH, PORT_DIVIDER
+from blender_republic import library
+from cabin_layout import PASSAGE_ANGLES, PASSAGE_HALF_ANGLE
+from runs import PITCH
 
 HALF = PITCH / 2
 DECK = -1.267
@@ -133,18 +134,18 @@ def waist(parent, blank=False, width=PITCH, *, outage=False):
         box('Hood', 'iron', x, -4.682, 0.441, PITCH / 4 - 0.004, 0.185, 0.044, 0.009)
 
 
-def pocket(parent, width=PITCH, *, lower_only=False, outage=False, opened=False, centre_rib=False, feed_bay=None):
+def pocket(parent, width=PITCH, *, outage=False, opened=False):
+    if not opened:
+        from blender_passage_liner import deep_bay
+        return deep_bay(parent, width, outage=outage)
     s = Section(parent, 'Liner panels')
-    for top in (False,) if lower_only else (False, True):
-        if opened:
-            skin(s, 'Inner hull', 'belt', 0, width, top, 0.19, 0.76, -0.308, 0.048)
-            for a, b in ((0, 0.201), (0.747, 1.014)):
-                skin(s, 'Edge return', 'seal', 0, width, top, a, b, -0.032, 0.31)
-        else:
-            skin(s, 'Shadow return', 'seal', 0, width, top, 0, 1.014, -0.032, 0.102)
+    for top in (False, True):
+        skin(s, 'Inner hull', 'belt', 0, width, top, 0.19, 0.76, -0.308, 0.048)
+        for a, b in ((0, 0.201), (0.747, 1.014)):
+            skin(s, 'Edge return', 'seal', 0, width, top, a, b, -0.032, 0.31)
         for i in range(round(4 * width / PITCH)):
             x = (i + 0.5) * PITCH / 4 - width / 2
-            missing = opened and i in (1, 2)
+            missing = i in (1, 2)
             for a, b, mat in [
                 (0.003, 0.196, 'kick' if not top else 'pearl'),
                 (0.201, 0.747, 'hull'),
@@ -167,10 +168,7 @@ def pocket(parent, width=PITCH, *, lower_only=False, outage=False, opened=False,
             )
             if missing:
                 continue
-            if not top and i == feed_bay:
-                continue
-            if (top and not centre_rib) or i in (0, 3):
-                cassette(parent, x, top, i % 2 == 1)
+            cassette(parent, x, top, i % 2 == 1)
             for offset in (-0.44, 0.44):
                 skin(s, 'Dog', 'iron', x + offset, 0.067, top, 0.719, 0.744, 0.014, 0.018, 0.003)
     waist(parent, blank=opened, width=width, outage=outage)
@@ -178,7 +176,7 @@ def pocket(parent, width=PITCH, *, lower_only=False, outage=False, opened=False,
 
 def portlights(parent):
     """Leave the stock viewports, rebates and glazing exposed to the starfield."""
-    pocket(parent, lower_only=True)
+    # The half liners under the windows land on either side of the pressure frame.
     s = Section(parent, 'Window reveal')
     box = s.box
     # Each half terminates against the sides of the frame. Keep the
@@ -186,23 +184,22 @@ def portlights(parent):
     contour = [(-5.115,.51),(-4.79,.51),(-4.61,1.01),(-4.12,1.35),
                (-3.46,1.65),(-4.25,1.65),(-4.78,1.25),(-5.115,.82)]
     s.profile('Rib seal', 'seal', contour, -.281, .281, .009, across=True)
-    box('Header', 'iron', 0, -3.301, 1.775, PITCH, 1.592, 0.25, 0.017)
+    box('Header', 'iron', 0, -3.301, 1.809, PITCH, 1.592, 0.19, 0.017)
     for side in (-1, 1):
         width = HALF - .244
         x = side * (HALF - width/2)
-        box('Sill', 'hull', x, -4.576, .513, width, .556, .121, .013)
-        box('Cabin trim', 'alloy', x, -4.293, .471, width, .056, .141, .011)
-        box('Latch strip', 'iron', x, -4.252, .512, width, .044, .073, .007)
-        box('Sill return', 'belt', x, -4.362, .576, width, .197, .037, .005)
-        box('End cap', 'belt', side*.279, -4.482, .501, .073, .519, .192, .009)
-        box('Lintel', 'pearl', x, -3.022, 1.65, width, 1.029, .183, .011)
-        box('Cover', 'hull', x, -3.136, 1.575, width-.012, .654, .072, .014)
-        box('Glazing stop', 'seal', x, -3.838, 1.583, width, .813, .168, .009)
-        for sign in (-1, 1):
-            vent = side * (PORT_DIVIDER + sign*.536)
-            box('Vent', 'seal', vent, -3.116, 1.539, .684, .193, .022, .003)
-            for i in range(-3,4):
-                box('Louvre', 'alloy', vent+.086*i, -3.116, 1.532, .039, .175, .019, .002)
+        box('Sill', 'locker', x, -4.669, .539, width, .632, .094, .009)
+        box('Glazing seat', 'seal', x, -4.445, .586, width, .212, .041, .005)
+        box('End cap', 'alloy', side*.265, -4.642, .547, .068, .64, .108, .006)
+        box('Lintel', 'iron', x, -3.319, 1.761, width, 1.294, .098, .009)
+        box('Glazing stop', 'seal', x, -4.051, 1.597, width, .384, .218, .009)
+        box('Upper trim', 'pearl', x, -3.86, 1.510, width, .146, .065, .008)
+        box('Lower trim', 'pearl', x, -4.334, .564, width, .081, .072, .007)
+
+
+def pressure_frame(parent):
+    from blender_passage_liner import junction_frame
+    junction_frame(parent)
 
 
 def ring(parent, *, recessed=False):
@@ -268,57 +265,9 @@ def ring(parent, *, recessed=False):
 
 
 def raceway(parent, *, outage=False):
-    """Service spine with overlapping stays and open coolant galleries."""
-    s = Section(parent, 'Overhead')
-    box = s.box
-    box('Backplane', 'seal', 0, 0, 2.302, PITCH, 5.356, 0.145)
-    for sign in (-1, 1):
-
-        def run(name, mat, y, z, w, h, sign=sign):
-            box(name, mat, 0, sign * y, z, PITCH, w, h, 0.009)
-
-        run('Box girder', 'iron', 2.608, 1.983, 0.278, 0.719)
-        run('Soffit', 'pearl', 2.488, 1.847, 0.27, 0.357)
-        run('Cable chase', 'iron', 1.398, 2.055, 0.195, 0.439)
-        run('Landing', 'pearl', 1.366, 1.821, 0.205, 0.15)
-        run('Lower rail', 'alloy', 1.366, 1.742, 0.135, 0.032)
-        run('Light trap', 'seal', 1.109, 1.953, 0.316, 0.113)
-        run('Inside edge', 'iron', 0.926, 1.985, 0.114, 0.225)
-        for i in range(4):
-            x = (i - 1.5) * PITCH / 4
-            box('Skirt', 'locker', x, sign * 2.631, 1.626, PITCH / 4 - 0.016, 0.314, 0.128, 0.012)
-            box('Lens', 'belt' if outage else 'slat', x, sign * 1.112, 1.886,
-                PITCH / 4 - 0.046, 0.176, 0.031, 0.009)
-            box('Separator', 'rim', x, sign * 1.112, 1.852, 0.024, 0.243, 0.041, 0.003)
-        for _j, (y, z, r, mat) in enumerate(
-            [
-                (1.642, 2.032, 0.085, 'belt'),
-                (1.897, 2.081, 0.115, 'alloy'),
-                (2.157, 2.014, 0.053, 'band'),
-                (2.275, 2.014, 0.042, 'iron'),
-            ]
-        ):
-            y *= sign
-            tube(s, 'Insulated return', mat, [(-HALF, y, z), (HALF, y, z)], r, 20)
-            for x in (-1.42, 1.42):
-                tube(s, 'Swage', 'iron', [(x - 0.066, y, z), (x + 0.066, y, z)], r + 0.017, 20)
-                tube(s, 'Crimp', 'rim', [(x - 0.017, y, z), (x + 0.017, y, z)], r + 0.024, 20)
-        for x in (-1.42, 0, 1.42):
-            box('Channel support', 'iron', x, sign * 1.924, 1.911, 0.087, 0.938, 0.087, 0.009)
-        for x in (-1.42, 1.42):
-            box('Pier', 'oxide', x, sign * 2.608, 1.584, 0.127, 0.379, 0.057, 0.007)
-    for x in (-1.572, 1.572):
-        box('Shouldered cover', 'ruby', x, 0, 1.999, 1.528, 1.831, 0.171, 0.026)
-        for y in (-0.74, 0.74):
-            box('Witness line', 'oxide', x, y, 1.914, 1.324, 0.026, 0.014, 0.004)
-        for y in (-0.612, 0.612):
-            for dx in (-0.492, 0.492):
-                box('Over-centre catch', 'belt', x + dx, y, 1.909, 0.163, 0.066, 0.021, 0.005)
-    box('Intake', 'belt', 0, 0, 2.156, 1.574, 1.827, 0.192, 0.01)
-    for j in range(16):
-        box('Turning vane', 'iron', (j - 7.5) * 0.091, 0, 2.02, 0.034, 1.728, 0.153, 0.005)
-    for x in (-0.754, 0.754):
-        box('Clamp', 'rim', x, 0, 1.944, 0.078, 1.886, 0.112, 0.008)
+    # Import lazily because the liner library also uses the deep roll above.
+    from blender_passage_liner import raceway as gallery
+    gallery(parent, outage=outage)
 
 
 def deck(parent):
@@ -474,139 +423,195 @@ def torn(parent, steam=False):
     sweep(s, 'Creased plate', 'hull', rows, 0.004)
 
 
-def collar(parent):
-    """Reinforce one side of the stock hatch without entering the opening."""
-    s = Section(parent, 'Threshold')
-    # In local coordinates this is the west end of a span.
+def passage_bulkhead(parent, *, pads=False, transfer=False, pale_lower=False, low_ceiling=False,
+                     head_span=2.824):
+    """Pale corridor end wall with a recessed jamb. Local +Y faces the aisle before rotation."""
+    s = Section(parent, 'Passage bulkhead')
     s.frame @= Matrix.Rotation(-pi / 2, 4, 'Z')
-    for sign in (-1, 1):
-        # The closure extends behind the end frame and overlaps the liner.
-        # The opening and the moving door have their own original end return.
-        def wing(coords, sign=sign):
-            return [(x * sign, z) for x, z in coords]
+    sill, head = -1.2485, 1.421
+    rails = ((-1, sill), (1, head))
 
-        s.box('Seal pan', 'belt', sign * 3.854, 0.026, 0.3, 2.578, 0.107, 3.392, 0.009)
-        s.profile(
-            'Wing',
-            'locker',
-            wing([(2.83, -1.235), (4.96, -1.235), (4.96, 1.767), (2.84, 1.767)]),
-            0.077,
-            0.122,
-            0.01,
-        )
-        s.profile(
-            'Quarter',
-            'ruby',
-            wing([(3.16, 0.108), (4.988, 0.108), (4.98, -0.66), (3.94, -1.10), (3.16, -1.086)]),
-            0.118,
-            0.144,
-            0.007,
-        )
-        s.profile(
-            'Return',
-            'ruby',
-            wing([(3.47, 1.26), (3.47, 0.557), (4.528, 0.557), (4.302, 0.867), (3.86, 1.181)]),
-            0.117,
-            0.151,
-            0.014,
-        )
-        s.box('Breaker cover', 'hull', sign * 4.407, 0.131, 0.13, 0.396, 0.135, 0.842, 0.028)
-        x = sign * 3.09
-        s.box('Reinforcing socket', 'iron', x, 0.098, 0.203, 0.552, 0.24, 1.976, 0.053)
-        s.box('Painted stile', 'pearl', x, 0.191, 0.211, 0.469, 0.193, 1.853, 0.051)
-        s.box('Reveal', 'seal', x, 0.285, 0.241, 0.233, 0.053, 1.446, 0.022)
-        s.box('Guide', 'read', x, 0.312, 0.674, 0.122, 0.028, 0.405, 0.011)
-        for i in range(7):
-            s.box('Grate', 'alloy', x, 0.327, i * 0.056 - 0.034, 0.173, 0.026, 0.024, 0.004)
-        s.box('Foot', 'ruby', x, 0.208, -0.497, 0.577, 0.241, 0.389, 0.027)
-        for z in (-0.563, -0.425):
-            s.bolt(x, 0.33, z)
-        for top in (False, True):
-            skin_x = sign * 2.668
-            s.box('Return', 'iron', skin_x, 0.107, 1.281 if top else -0.936, 0.267, 0.21, 0.508, 0.026)
-    s.box('Overdoor', 'seal', 0, 0.074, 1.924, 5.57, 0.268, 0.635, 0.01)
-    s.box('Head', 'oxide', 0, 0.196, 1.743, 5.164, 0.192, 0.397, 0.018)
-    s.box('Closing lip', 'rim', 0, 0.266, 1.541, 5.123, 0.192, 0.036, 0.008)
-    service_port(parent, (0.163, -3.856, 0.068), -pi / 2)
+    def arch(radius, z):
+        # The pod aisle runs to within 1.652 m of the hatch centre at
+        # deck height. Terminate the rolled lip in a wider vertical foot.
+        toe = .625 if low_ceiling and z < .096 else .475
+        return 1.045 + sqrt(max(toe**2, radius**2 - (z - .096)**2))
 
+    def corner(z):
+        height = min(1.0, max(0.0, (z - 0.421) / 0.493))
+        return 3.56 + 0.56 * (1 - height**1.7)
 
-def pressure_seal(parent, *, short_stops=False):
-    """Roll a segmented pressure ring around the two full-width sliding hatches."""
-    s = Section(parent, 'Hatch face')
-    s.frame @= Matrix.Rotation(-pi / 2, 4, 'Z')
+    # Both jambs have the same 252 mm channel. Only the shallow failed
+    # hatch in the crossing needs the depth shortened at placement.
     for side in (-1, 1):
-        def arc(name, mat, inner, outer, back, front, lo, hi, edge, side=side):
-            count = max(3, round((hi - lo) * 21))
+
+        def point(depth, radius, angle, side=side):
+            return side * (1.045 + radius * cos(angle)), depth, 0.096 + radius * sin(angle)
+
+        reveal_lights(s, point, -.147, 1.347, angles=PASSAGE_ANGLES, half=PASSAGE_HALF_ANGLE)
+
+        def panel(name, slot, points, back, face, bevel=0.005, side=side):
+            s.profile(name, slot, [(side * u, z) for u, z in points], back, face, bevel)
+
+        # Cut the enamel and the two burgundy corners from the same arc.
+        # Continue its ends down to the threshold and up to the header.
+        def cheek(name, slot, radius, width, low, high, back, face, side=side):
+            count = max(3, round((high - low) / 0.026))
             rows = []
             for i in range(count + 1):
-                a = lo + (hi - lo) * i / count
-                rows.append([(side * (1.045 + r * cos(a)), y, .096 + r * sin(a))
-                             for r, y in ((inner, back), (outer, back), (outer, front), (inner, front))])
-            sweep(s, name, mat, rows, edge, lens=mat == 'guide')
+                z = low + (high - low) * i / count
+                x = arch(radius, z)
+                outer = width if width is not None else x + 0.056
+                rows.append([(side * u, d, z) for u, d in ((x, back), (outer, back), (outer, face), (x, face))])
+            if slot != 'hull' and not (transfer and slot == 'frame'):
+                sweep(s, name, slot, rows, 0.004)
+                return
 
-        # A recessed seal behind a luminous return. Expose the inner edge
-        # of each lens to the opening so it stays visible at grazing angles.
-        # The pod aisle runs up to the wall on the port side. Shorten the
-        # ends of the arc and stops together to clear the boarding route.
-        end = 1.089 if short_stops else 1.14
-        arc('Inner gasket', 'seal', 1.391, 1.486, -.097, .067, .001-end, end-.001, .009)
-        arc('Wear ring', 'rim', 1.389, 1.43, .061, .132, -end, end, .007)
-        arc('Cast carrier', 'iron', 1.427, 1.672, -.045, .133, -.951, .951, .014)
-        arc('Outer bead', 'ruby', 1.648, 1.718, .034, .161, -.877, .877, .009)
-        arc('Reflector', 'pearl', 1.416, 1.555, .088, .172, -1.03, 1.03, .009)
-        for i in range(-3, 4):
-            a = i * .268
-            arc('Shoe', 'hull', 1.541, 1.638, .128, .189, a-.128, a+.128, .011)
-            for offset in (-.079, .079):
-                t = a + offset
-                s.bolt(side * (1.045 + 1.594 * cos(t)), .19, .096 + 1.594 * sin(t))
-        for a in (-.75, -.25, .25, .75):
-            arc('Guide lens', 'guide', 1.413, 1.537, .154, .204, a-.244, a+.244, .008)
-        for a in (-1., -.5, 0., .5, 1.):
-            arc('Lens keeper', 'alloy', 1.403, 1.548, .143, .212, a-.008, a+.008, .003)
-        for sign in (-1, 1):
-            s.box('Arc stop', 'iron', side * 1.85, .067, .096 + sign * 1.315,
-                  .362 if short_stops else .529, .193, .159, .02)
-            s.box('Clip', 'alloy', side * 1.857, .17, .096 + sign * 1.315,
-                  .269, .046, .102, .013)
-        s.box('Marker bed', 'iron', side * 1.79, .258, -1.264, .256, .201, .035, .006)
-        for i in (-1, 0, 1):
-            s.box('Marker', 'lamp', side * 1.79 + i * .071, .258, -1.242,
-                  .034, .135, .014, .003)
-    s.box('Header gasket', 'seal', 0, .053, 1.483, 3.428, .264, .094, .012)
-    s.box('Lintel strip', 'alloy', 0, .178, 1.483, 3.218, .052, .047, .006)
-    for y in (.167, .347):
-        s.box('Roller guide', 'rim', 0, y, -1.263, 3.26, .039, .027, .004)
+            # Sample the exposed face, too. Both edges are under trim, so a
+            # single span would interpolate their shadows across the enamel.
+            for row in rows:
+                x, _, z = row[3]
+                if transfer:
+                    # Sample between the locker trim and jamb. Both endpoints
+                    # sit in shadow on this narrow, asymmetric end wall.
+                    row[3:3] = [(x + (side * width - x) * i / 8, face, z) for i in range(7, 0, -1)]
+                    continue
+                # Follow both curved edges with a narrow strip on each side.
+                # Otherwise the vertex bake stretches shadow into the white band.
+                tip = corner(z)
+                rim = arch(1.52, min(1.494, max(0.096, z)))
+                stations = (4.38, tip + 0.04, tip + 0.014, tip - 0.012, 3.51,
+                            3.12, 3.02, 2.91, 2.82, rim + 0.012, rim - 0.023, abs(x) + 0.058)
+                row[3:3] = [(side * u, face, z) for u in stations]
+            n = len(rows[0])
+            faces = []
+            for a in range(0, count * n, n):
+                for j in range(n):
+                    k = (j + 1) % n
+                    faces.append((a + j, a + k, a + n + k, a + n + j))
+            faces.extend([tuple(range(n)), tuple(range(count * n, (count + 1) * n))])
+            s.solid(name, slot, [p for row in rows for p in row], faces, 0.004)
+
+        cheek('Jamb edge', 'pearl', 1.365, None, -1.251, 1.425, -0.033, 0.038)
+        if transfer:
+            # The offset opening has a solid burgundy surround between
+            # the hull turn and the two cupboard doors of WatchEnd.
+            cheek('Transfer frame', 'frame', 1.392, 2.658, -1.281, 1.653, -0.026, 0.033)
+        else:
+            cheek('Pressure face', 'hull', 1.392, 4.997, -1.281, 1.653, -0.026, 0.033)
+            cheek('Upper quadrant', 'frame', 1.52, 2.845, 0.481, 1.494, 0.028, 0.037)
+            if not pale_lower:
+                panel(
+                    'Lower quarter',
+                    'frame',
+                    [(3.062, 0.294), (4.982, 0.294), (4.982, -0.953), (3.062, -0.953)],
+                    0.027,
+                    0.037,
+                    0.002,
+                )
+            # Small arcs are a distinct piece of the original livery, separate
+            # from the large fields below the horizontal pale stripe.
+            quadrant = [(3.56, 0.421)]
+            for i in range(17):
+                z = 0.421 + 0.493 * i / 16
+                quadrant.append((corner(z), z))
+            panel('Upper corner', 'frame', quadrant, 0.027, 0.037, 0.002)
+            s.box('Joint', 'kick', side * 2.94, 0.032, 0.18, 0.013, 0.005, 2.877, 0.001)
+        # Follow the vertical foot of the rolled lip, then round the shoe
+        # into the straight rail. Keep the full width between the two feet.
+        for sign, level in rails:
+            start = 1.18
+            radius = 1.349
+            u = 1.045 + radius*cos(start)
+            z = .096 + sign*radius*sin(start)
+            # Lap the shoe 7 mm onto the head seal. The cabin passage
+            # needs clear corners across its full width up to Z=1.410.
+            join = head_span / 2 - .007 if sign > 0 else 1.405
+            rows = []
+            # Cubic tangent to the carrier at one end and horizontal at
+            # the other. Leave the full toe clearance below the lockers.
+            for i in range(17):
+                t = i/16
+                x = u - .024*3*t*(1-t) - (u-join)*t**3
+                h = z + sign*.024*cos(start)/sin(start)*3*t*(1-t)**2 + (level-z)*t*t*(3-2*t)
+                rows.append([(side*x, d, h+sign*r) for d, r in
+                             ((-.273, 0), (-.021, 0), (-.021, .059), (-.273, .059))])
+            sweep(s, 'Rail shoe', 'alloy', rows, .002)
+            # Close the end grain under the shoe all the way to the jamb
+            # and the sill. The front face stays behind the mouth of the rail.
+            panel('Corner seat', 'pearl',
+                  [(u-.010, z+sign*.008), (u+.192, z-sign*.111),
+                   (u+.192, level+sign*.030), (u-.051, level+sign*.030),
+                   (u-.051, level-sign*.008)],
+                  -.269, -.006, .003)
+
+    # Close the two service recesses above the hatch without a projecting
+    # beam masking the ceiling or the light channels.
+    s.box('Lintel', 'frame' if transfer else 'hull', 0, -0.009, 1.54, 3.114, 0.081, 0.232, 0.004)
+    s.box('Head seal', 'alloy', 0, -.126, head+.017, head_span, .267, .034, .004)
+    if not transfer:
+        crown = 1.732 if low_ceiling else 2.2565
+        s.box('Upper closure', 'pearl', 0, -.038, (crown+1.6375)/2,
+              5.448, .125, crown-1.6375, .006)
+        s.box('Rebate', 'iron', 0, 0.024, 1.656, 4.53, 0.011, 0.022, 0.002)
+    s.box('Threshold', 'pearl', 0, -.109, sill-.0195, 3.346, .304, .039, .004)
+    # Paired slotted wear plates on either side of the centre seam. Keep
+    # the channels unlit and the runners below the deck clearance plane.
+    for sign, level in rails:
+        for depth in (-.183, -.089):
+            s.box('Runner', 'rim', 0, depth, level-sign*.003, 2.817, .016, .009, .002)
+        for side in (-1, 1):
+            s.box('Slide bed', 'seal', side*.687, -.136, level-sign*.001, 1.358, .057, .005, .001)
+            for x, span in ((.080, .132), (.692, .252), (1.283, .139)):
+                s.box('Slide land', 'alloy', side*x, -.136, level-sign*.004, span, .061, .006, .001)
+            s.box('Guide', 'rim', side*.685, -.133, level-sign*.004, 1.341, .014, .005, .001)
+
+    # The approach rooms place their own surveyed sets, including on a grade.
+    if pads:
+        tread_pads(s)
 
 
-def signal(parent):
-    """Caged beacon suspended from the two longitudinal light rails."""
-    s = Section(parent, 'Recirculation trip')
-    for sign in (-1, 1):
-        s.box('Cable sleeve', 'belt', 0, sign * 0.678, 1.749, 0.127, 1.39, 0.096, 0.015)
-        s.box('Saddle', 'iron', 0, sign * 1.345, 1.728, 0.343, 0.251, 0.143, 0.02)
-    y = 0
-    s.box('Carrier', 'iron', 0, y, 1.713, 0.372, 0.409, 0.166, 0.017)
-    for side in (-1, 1):
-        s.box('Clamp', 'alloy', 0, side * 0.271, 1.75, 0.169, 0.064, 0.147, 0.009)
-    # The long face follows the transverse support, visible on approach.
-    s.frame @= Matrix.Rotation(pi / 2, 4, 'Z')
-    s.box('Beacon pan', 'iron', 0, y, 1.619, 0.797, 0.357, 0.143, 0.024)
-    s.box('Ceramic', 'hull', 0, y, 1.555, 0.705, 0.294, 0.066, 0.009)
-    s.box('Red glass', 'alarm', 0, y, 1.469, 0.549, 0.217, 0.157, 0.033)
-    for i in range(7):
-        x = (i - 3) * 0.088
-        for dy in (-0.117, 0.117):
-            s.box('Guard', 'iron', x, y + dy, 1.455, 0.013, 0.016, 0.179, 0.004)
-        s.box('Bridge', 'iron', x, y, 1.37, 0.013, 0.247, 0.013, 0.004)
+def approach_pads(parent, count=4):
+    """Keep the first pair clear of the roller guide and the two marker beds."""
+    s = Section(parent, 'Hatch footing')
+    s.frame = Matrix.Rotation(-pi / 2, 4, 'Z')
+    tread_pads(s, ((.397, .827), (.897, 1.327)), count)
+
+
+def relay_pads(parent):
+    """The forward link loses the near left pad when facing the relay."""
+    s = Section(parent, 'Relay footing')
+    s.frame = Matrix.Rotation(-pi / 2, 4, 'Z')
+    tread_pads(s, omit=(0, 1))
+
+
+def tread_pads(s, rows=((.094, 1.007), (1.077, 1.692)), count=4, *, omit=None):
+    s.frame @= Matrix.Rotation(pi / 2, 4, 'X')
+    for i, (start, end) in enumerate(rows):
+        for side in (1, -1)[:max(0, count - 2*i)]:
+            if (i, side) == omit:
+                continue
+            u, v, c = 0.078, 2.023, 0.071
+            corners = (
+                (u + c, start),
+                (v - c, start),
+                (v, start + c),
+                (v, end - c),
+                (v - c, end),
+                (u + c, end),
+                (u, end - c),
+                (u, start + c),
+            )
+            s.profile(
+                'Tread pad', 'footing', [(side * x, -y) for x, y in corners], DECK - 0.002, DECK + 0.009, 0.003
+            )
 
 
 ASSEMBLIES = [
     ('PassageWall', pocket),
     ('PassageHalf', lambda p: pocket(p, HALF)),
     ('PassagePorts', portlights),
-    ('PassageSignal', signal),
-    ('PassageFrame', ring),
+    ('PassageFrame', pressure_frame),
     ('PassageRecessedFrame', lambda p: ring(p, recessed=True)),
     ('PassageKeel', raceway),
     ('PassageDeck', deck),
@@ -614,8 +619,15 @@ ASSEMBLIES = [
     ('PassagePeel', torn),
     ('PassageSteam', lambda p: breach(p, steam=True)),
     ('PassageSplit', lambda p: torn(p, steam=True)),
-    ('PassageSill', collar),
-    ('PassageSeal', pressure_seal),
+    ('PassagePads', approach_pads),
+    ('PassageRelayPads', relay_pads),
+    ('PassageThreePads', lambda p: approach_pads(p, 3)),
+    ('PassageShortPads', lambda p: approach_pads(p, 2)),
+    ('PassageCabinSeal', lambda p: passage_bulkhead(p, pads=True, head_span=3.014)),
+    ('PassageJunctionSeal', lambda p: passage_bulkhead(p, pads=True)),
+    ('PassageBulkhead', passage_bulkhead),
+    ('PassageTransferSeal', lambda p: passage_bulkhead(p, transfer=True)),
+
 ]
 
 FIXTURES = [('PassageHatch', hatch), ('PassageConductor', conductor)]
@@ -631,6 +643,8 @@ if __name__ == '__main__':
         raise ValueError('Use a new directory or --export-only with an open library')
     for name, _ in ASSEMBLIES:
         export(dest / (name + '.npz'), name, panel_spacing=0.116)
+    from blender_passage_liner import check_liners
+    check_liners(dest, ('PassageWall', 'PassageHalf'), deep=True)
     import bpy
 
     for name, _ in FIXTURES:

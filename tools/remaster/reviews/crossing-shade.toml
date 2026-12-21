@@ -1,0 +1,38 @@
+title = "Endar Spire · Light on the curved hull"
+
+[[section]]
+module = "end_m01aa"
+title = "Into the ambush"
+note = "Follow the strip lighting across the elbow. Check the blue shade below the pale enamel and the recessed overheads through the turn."
+[section.shots]
+entry = [43.83,68.48,0.12,90,-6,76]
+battle = [43.81,74.36,0.18,125,-3,77]
+shoulder = [29.19,81.75,0.03,45,-8,71]
+sweep = [42.23,80.05,0.11,42,2,85]
+breach = [40.22,81.41,0.02,82,0,74]
+
+[[section]]
+module = "end_m01aa"
+title = "Under the distributor"
+note = "Look for the diffuse shadow under the crossing and a lighter return in the middle. Check the change from the bright flanks to the shadowed walking lane."
+[section.shots]
+cross = [32.8,81.71,0.14,180,-20,78]
+
+[[section]]
+module = "end_m01aa"
+title = "Window gallery"
+note = "Compare the dark glazing, light on the sills and the damaged shutter. Follow the reflections around the bend in both directions."
+[section.shots]
+west = [28.82,81.68,0.11,180,-8,78]
+gallery = [14.51,87.82,0.15,90,-5,76]
+windows = [14.52,94,0.18,155,-6,75]
+
+[[section]]
+module = "end_m01aa"
+title = "Standby circuit"
+note = "Check the silhouettes, offset dim lamps and return to light at the uphill hatch."
+[section.shots]
+rise = [29.18,81.88,0.15,90,-6,78]
+ramp = [29.18,90.16,0.52,90,-13,78]
+down = [29.19,98.64,0.86,-90,-19,74]
+crown = [29.18,101.65,1.14,90,-12,78]

@@ -1,14 +1,17 @@
 """Check protected circulation and animation volumes before a room bake."""
 
+from itertools import chain
+
 import numpy as np
 
 
 def check_treads(scene, paths):
-    """Slice the finished walk plates along both foot tracks of each level approach."""
+    """Check both foot tracks, optionally giving the end elevation for a ramp."""
     if not paths:
         return
     for path in paths:
-        x, y, end_x, end_y, height = path
+        x, y, end_x, end_y, height = path[:5]
+        (end_height,) = path[5:] or (height,)
         direction = np.array([end_x - x, end_y - y])
         length = np.linalg.norm(direction)
         if not np.isfinite(path).all() or length <= 0.035:
@@ -16,14 +19,21 @@ def check_treads(scene, paths):
         along = direction / length
         across = np.array([-along[1], along[0]])
         intervals = {-0.61: [], 0.61: []}
-        for points, _, _, indices in scene.groups.get('rs_walk', ()):
+        # Flush drainage sheets can carry a track across a plate opening.
+        # Side grilles and raised treads must still fail the height test.
+        for points, _, _, indices in chain(scene.groups.get('rs_walk', ()),
+                                           scene.groups.get('rs_liftplate', ()),
+                                           scene.groups.get('rs_grate', ()),
+                                           scene.groups.get('rs_passdeck', ()),
+                                           scene.groups.get('rs_pitted', ())):
             # Ignore undersides, bevels and vertical returns.
-            flat = np.abs(points[:, 2] - height) < 0.002
+            xy = points[:, :2] - [x, y]
+            station = xy @ along
+            flat = np.abs(points[:, 2] - height - station*(end_height-height)/length) < 0.002
             faces = indices[flat[indices].all(axis=1)]
             if not len(faces):
                 continue
-            xy = points[:, :2] - [x, y]
-            u, v = (xy @ along)[faces], (xy @ across)[faces]
+            u, v = station[faces], (xy @ across)[faces]
             for offset, spans in intervals.items():
                 # A triangle crossing the track has two edge intersections.
                 a, b = v - offset, np.roll(v, -1, axis=1) - offset

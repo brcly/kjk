@@ -1,0 +1,41 @@
+title = "Endar Spire · Passage ceilings"
+
+[[section]]
+module = "end_m01aa"
+title = "Cabin exit and damaged junction"
+note = "Follow both ceiling rails through the former crossbar positions and check the exposed pipework."
+[section.shots]
+passage = [26.5,20.71,0.16,0,10,76]
+overhead = [30.65,20.71,-0.35,0,70,82]
+junction = [46.56,34.9,-0.33,40,48,87]
+west = [54.54,36.1,0.17,180,12,79]
+
+[[section]]
+module = "end_m01aa"
+title = "Bend and four-way crossing"
+note = "Check the bend and the face of the distributor, including the white perimeter lights."
+[section.shots]
+bend = [43.85,68.3,0.16,90,12,78]
+turn = [43.85,71.8,-0.2,90,58,84]
+crossing = [33.3,81.75,0.15,180,14,77]
+bearing = [29.18,81.4,-0.41,90,77,83]
+
+[[section]]
+module = "end_m01aa"
+title = "Viewports, ramp and upper passage"
+note = "Look across the illuminated and failed sections of the hull and up both decks."
+[section.shots]
+gallery = [14.51,93.0,0.16,-90,13,77]
+glass = [14.51,89.22,-0.2,-90,56,87]
+climb = [29.18,94.8,0.64,90,18,76]
+ramp = [29.18,99.16,0.62,-90,55,80]
+upper = [29.18,116.0,1.42,90,12,77]
+trunk = [29.18,121.15,0.92,-90,69,80]
+
+[[section]]
+module = "end_m01ab"
+title = "Starboard branch"
+note = "Inspect the straight run and the ceiling over the side passage."
+[section.shots]
+starboard = [62.216,91.8,1.42,90,12,77]
+branch = [62.216,96.4,0.98,-90,69,84]

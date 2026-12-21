@@ -11,6 +11,8 @@ import tomllib
 from html import escape
 from pathlib import Path
 
+from preview import configure
+
 
 def cameras(plan):
     modules = {}
@@ -41,12 +43,14 @@ def capture(binary, dest, module, shots, bundle, settle):
     env = os.environ.copy()
     for key in ('KJK_ROOM_ART', 'KJK_ROOM_ART_LIVE', 'KJK_ROOM_ART_CUES', 'KJK_ROOM_SURVEY'):
         env.pop(key, None)
-    env.update(KJK_AA='taa', KJK_SSR='full', KJK_PBR='1')
+    configure(env)
     if bundle:
         env['KJK_ROOM_ART'] = str(bundle.resolve())
-    # The first view also has to warm the streaming queue on the escape deck.
+    # Starting above the first starboard bend can leave three groups
+    # streaming at frame 420. Allow for that cold start on the first view.
+    warmup = 860 if bundle and module == 'end_m01ab' else 180
     commands = ''.join(
-        f'camera {pose};wait {max(180, settle) if not i else settle}f;screenshot {name};dump {name};'
+        f'camera {pose};wait {max(warmup, settle) if not i else settle}f;screenshot {name};dump {name};'
         for i, (name, pose) in enumerate(shots.items())
     )
     log = dest / 'capture.log'

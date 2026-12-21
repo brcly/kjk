@@ -60,7 +60,7 @@ import kjk::odyssey_probes::{
 import kjk::odyssey_ambient::{
     LIGHTMAP_OCCLUDED, ambient_open, apply_dark_room_lift, dark_room_light, room_light_kept
 };
-@if(MATERIAL_MAPS) import kjk::odyssey_room_art::{practical_pulse, probe_side_exit, window_light};
+@if(MATERIAL_MAPS) import kjk::odyssey_room_art::{practical_pulse, probe_side_exit, strip_pair, window_light};
 @if(HAS_AIR_GRID) import kjk::odyssey_room_art::{air_at, room_air};
 @if(!NON_ROOM_SURFACE && !COMPUTE_SHADOW_RAYS) import kjk::odyssey_room_shadow::{room_shadow};
 import kjk::odyssey_fight_lights::{
@@ -87,6 +87,22 @@ import kjk::odyssey_lightmap::{sample_lightmap_bicubic};
 @if(!PARTICLE_SURFACE && WOUND_CAP) import kjk::odyssey_wound::{eval_wound_cap};
 
 @if(RAY_QUERIES) enable wgpu_ray_query;
+
+@if(RAY_QUERIES || COMPUTE_SHADOW_RAYS)
+fn broad_return(incident: vec3<f32>) -> vec3<f32> {
+    // The wide probe footprint already contains colour from adjacent
+    // surfaces. Reserve some of that chroma for the near hit, especially
+    // where both the baked illumination and the probe carry a strong cast.
+    let neutral = vec3<f32>(dot(incident, LUMA));
+    return mix(incident, neutral, 0.36);
+}
+
+@if(RAY_QUERIES || COMPUTE_SHADOW_RAYS)
+fn bounce_colour(incident: vec3<f32>, tint: vec3<f32>) -> vec3<f32> {
+    // Painted surfaces redistribute the existing light without brightening it.
+    let tinted = incident * (vec3<f32>(1.0) + tint * 0.65);
+    return tinted * (dot(incident, LUMA) / max(dot(tinted, LUMA), 1e-6));
+}
 
 @if(DETAIL_NORMAL) {
 // The normal the surface is shaded with, for the reflections
@@ -1378,8 +1394,12 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
             fight = res.lit;
             fused_fight_spec = res.spec;
         }
+        // A fixture with a full probe already includes the ordinary room
+        // lamps. Keep flashes and combat lighting independent of this choice.
+        let full_probe = from_probes && owner < PROBE_SLOTS
+            && probe_list.entries[min(owner, PROBE_SLOTS - 1u)].light[0].w > 1.5;
 @if(TILED_LIGHTS) {
-        let skip_non_combat = hybrid_probe
+        let skip_non_combat = hybrid_probe || full_probe
             || (vertex_lit && (params.flags & VERTEX_LIGHT_ALONE) != 0u)
             || (probed_bake && probe_list.lamps_off != 0u);
         if !skip_non_combat {
@@ -1439,7 +1459,7 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
             if is_static && !enhanced_room_foliage && light.kind.y != LIGHT_DYNAMIC_TYPE_ALL {
                 continue;
             }
-            if hybrid_probe {
+            if hybrid_probe || full_probe {
                 continue;
             }
             if (probed_bake && light.kind.x != 0u) || stands_in {
@@ -1676,7 +1696,9 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
     if run_room_shadow {
 @if(COMPUTE_SHADOW_RAYS) {
 @if(RT_DIRECT_SHADING && !SHADOW_DEBUG) {
+        // Kept lightmaps still show most of the baked light, so they need the shadow.
         let skip_room_shadow = rt_direct_on && ddgi_res.w >= 0.999 && !trial
+            && (rt_direct.header.dims_flags.z & 2u) == 0u
             && (params.flags & SHORE_WATER) == 0u;
 } @else {
         let skip_room_shadow = false;
@@ -1701,7 +1723,9 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
         // When ReSTIR DI + full-coverage DDGI replace the baked room light
         // completely (`1.0 - gi_cov == 0.0`), `room_shadow`'s output is
         // multiplied by zero and discarded; skip its rays/capsules losslessly.
+        // Kept lightmaps still show most of the baked light, so they need the shadow.
         let skip_room_shadow = rt_direct_on && ddgi_res.w >= 0.999 && !trial
+            && (rt_direct.header.dims_flags.z & 2u) == 0u
             && (params.flags & SHORE_WATER) == 0u;
 } @else {
         let skip_room_shadow = false;
@@ -1964,7 +1988,28 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
                     let bounce = textureSampleLevel(envmap_texture, envmap_sampler, n, log2(size)).rgb;
                     let height = clamp((pos.z - lo.z) / (hi.z - lo.z), 0.0, 1.0);
                     let fill = decode_22(bounce) * weight * mix(0.68, 1.52, height);
-                    colour = encode_22(decode_22(colour) + decode_22(base.rgb) * fill);
+                    let paint = decode_22(base.rgb);
+                    var panel = decode_22(colour) + paint * fill;
+@if(RAY_QUERIES || COMPUTE_SHADOW_RAYS) {
+                    // A recessed moving panel misses the lightmap on its jamb.
+                    // Admit some live bounce in shade. Judge illumination
+                    // relative to paint so dark markings stay dark.
+                    let both = RT_GI_BIT | RT_DIRECT_BIT;
+                    if linear_output && (lights.enhanced & both) == both
+                        && (rt_direct.header.dims_flags.z & 65u) == 65u
+                        && (ddgi.header.near_origin_flags.w & 1) != 0 {
+                        let incoming = ddgi_sample(in.world_position.xyz, shade_normal, view_dir, false);
+                        let nearby = rt_direct_sample(in.position.xy, view_distance(in.position.z), geom_normal, raw_has_normal);
+                        let illumination = dot(panel, LUMA) / max(dot(paint, LUMA), 1e-5);
+                        let shade = 1.0 - smoothstep(0.16, 0.56, illumination);
+                        let indirect = min(broad_return(incoming.rgb) * 0.95, vec3<f32>(0.22)) * incoming.w;
+                        let existing = min(incoming.rgb, decode_22(lighting) + fill) * incoming.w;
+                        let raised = panel + paint * (broad_return(existing) - existing + indirect * shade);
+                        let spill = paint * nearby.glow * (0.55 * ddgi.header.bounce_params.z);
+                        panel = mix(panel, bounce_colour(raised, nearby.tint) + spill, weight);
+                    }
+}
+                    colour = encode_22(panel);
                 }
                 // The probe already carries the broad reflection. Keep more
                 // of the stochastic screen ray for sharp, polished surfaces.
@@ -2311,8 +2356,16 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
             if rt_gi_on {
                 let gi_strength = ddgi.header.bounce_params.z;
                 let fallback_indirect = base_indirect * gi_strength;
-                let ddgi_lit = ddgi_res.rgb * ao_full;
+                let ddgi_lit = broad_return(ddgi_res.rgb * ao_full);
                 gi_lin = mix(fallback_indirect, ddgi_lit, gi_cov);
+                if rt_di.weight >= 0.05 {
+                    let balanced = bounce_colour(gi_lin, rt_di.tint);
+                    let spill = rt_di.glow * ao_full * (0.55 * gi_strength);
+                    if rt_dbg == 5u {
+                        return vec4<f32>(sanitize_hdr(abs(balanced - gi_lin) + spill), 1.0);
+                    }
+                    gi_lin = balanced + spill;
+                }
             } else {
                 gi_lin = base_indirect;
             }
@@ -2365,7 +2418,27 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
                 rt_lit = apply_dark_room_lift(rt_lit, geom_normal, raw_has_normal, ao_lin);
             }
             let rt_total_light = decode_22(self_lit) + rt_lit + decode_22(fight_added);
-            colour = base_lin * rt_total_light + rt_spec * pbr_specular_scale() + rt_ibl;
+            let traced = base_lin * rt_total_light + rt_spec * pbr_specular_scale() + rt_ibl;
+            // Forced direct lighting in a lightmapped room must keep the
+            // original light distribution, including deliberately dark bays.
+            // Crossfade in linear light so a fitted lamp is never added twice.
+            if (rt_direct.header.dims_flags.z & 2u) != 0u {
+                let authored = decode_22(colour) * diffuse_scale + extra
+                    + (pbr_spec + fused_fight_spec) * pbr_specular_scale();
+                // A fitted fixture can still be active where its painted
+                // counterpart has failed. Bound the fill by local luminance.
+                let budget = dot(authored, LUMA) * 2.0 + 0.018;
+                let fill = min(1.0, budget / max(dot(traced, LUMA), 1e-5));
+                colour = mix(authored, traced * fill, 0.30);
+            } else {
+                colour = traced;
+            }
+            // The near ray supplements screen-space contacts. Keep the
+            // material's own light and the independent emissive pass intact.
+            if rt_di.weight >= 0.05 {
+                let contact = rt_di.contact * mix(0.20, 0.34, open);
+                colour -= max(colour - base_lin * decode_22(self_lit), vec3<f32>(0.0)) * contact;
+            }
         } else if lit && linear_output && rt_gi_on && ddgi_want_dyn {
             if max3(ddgi_res.rgb) > 1e-4 && ddgi_res.w > 1e-4 {
                 extra = extra + decode_22(base.rgb) * diffuse_scale * ddgi_res.rgb * ddgi_res.w * decode_22(room_kept);
@@ -2596,6 +2669,12 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
 @if(MATERIAL_MAPS) {
     if pbr_on && maps.probe_min.w > 0.0 {
         let lit = select(decode_22(colour), colour, linear_output) + cover_light;
+        colour = select(encode_22(lit), lit, linear_output);
+    }
+    if enhanced && maps.strip_light.w > 0.0 {
+        let linear = select(decode_22(colour), colour, linear_output);
+        let lit = linear + strip_pair(in.world_position.xyz, shade_normal, view_dir,
+            decode_22(base.rgb), pbr.roughness, pbr.cavity);
         colour = select(encode_22(lit), lit, linear_output);
     }
     if enhanced && maps.pulse_origin.w > 0.0 {

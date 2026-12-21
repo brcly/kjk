@@ -1,6 +1,6 @@
 """Export an evaluated Blender collection to KJK room assembly data."""
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import bpy
 import numpy as np
@@ -51,6 +51,10 @@ def export(path, collection='Bedding', *, panel_spacing=None):
         bpy.context.window.scene = next(s for s in bpy.data.scenes
                                         if group in s.collection.children_recursive)
     graph = bpy.context.evaluated_depsgraph_get()
+    if collection == 'Lining':
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from cabin_layout import check_instruments
+        check_instruments(group, graph)
     blocks = {}
     for obj in group.all_objects:
         if obj.type != 'MESH' or obj.hide_render:
@@ -88,8 +92,35 @@ def export(path, collection='Bedding', *, panel_spacing=None):
             evaluated.to_mesh_clear()
     if not blocks:
         raise ValueError(f'No renderable meshes in {collection}')
+    surfaces = {name: np.concatenate(parts) for name, parts in blocks.items()}
+    if collection in ('Collar', 'PassageCabinSeal', 'PassageJunctionSeal', 'PassageBulkhead', 'PassageTransferSeal',
+                      'BridgeJamb', 'PodSeal'):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from cabin_layout import check_hatch_lenses
+        check_hatch_lenses(collection, surfaces)
+    if collection in ('CommandWings', 'CommandGallery'):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from bridge_roof import check_chart_lights, check_headers
+        if collection == 'CommandWings':
+            check_headers(surfaces)
+        else:
+            check_chart_lights(surfaces)
+    if collection in ('CommandCheek', 'GalleryCheek'):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from bridge_aperture import check_arch_lights
+        check_arch_lights(collection, surfaces)
+    if collection in ('WatchFlight', 'WatchWings', 'WatchGallery'):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from bridge_aperture import check_desk_lamps, check_pilot_lights
+        check_desk_lamps(collection, surfaces)
+        if collection == 'WatchFlight':
+            check_pilot_lights(surfaces)
+    if collection in ('CommandWing', 'CommandBank', 'CommandBow'):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from bridge_aperture import check_reveal
+        check_reveal(collection, surfaces)
     with path.open('wb') as stream:
-        np.savez_compressed(stream, **{name: np.concatenate(parts) for name, parts in blocks.items()})
+        np.savez_compressed(stream, **surfaces)
 
 
 if __name__ == '__main__':

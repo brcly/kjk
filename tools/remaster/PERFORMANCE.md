@@ -5,7 +5,7 @@ Use a release launcher. Check the same pack, camera, stage, profile, resolution 
 ## Repeat the measurements
 
 1. Follow the [checked walk](SHIP.md#checked-walking-runs). Start a fresh process per take. Use the same third-person movement loop for each variant. Check the final images and inspect `warm`, `measure` and `finish`. Keep the timed interval free of screenshots and extra dumps. A dump resets the timing counters.
-2. Compare a paced walk with an uncapped walk. For the latter use `KJK_UNCAPPED=1 KJK_LOW_LATENCY=on KJK_LATENCY_QUEUE=3` on both builds, specifying both intervals in milliseconds. Use `wait 50f;dump start;wait 2300ms;dump warm;wait 10000ms;dump measure;wait 1100ms;dump finish;screenshot end;quit`. Use a longer interval where needed to record at least 600 frames of actual movement.
+2. Compare a paced walk with an uncapped walk. For the latter use `KJK_UNCAPPED=1 KJK_LOW_LATENCY=on KJK_LATENCY_QUEUE=3` on both builds, specifying both intervals in milliseconds. Use `wait world;dump start;wait 2300ms;dump warm;wait 10000ms;dump measure;wait 1100ms;dump finish;screenshot end;quit`. Use a longer interval where needed to record at least 600 frames of actual movement.
 3. Repeat the paced walk with `KJK_RAYS=on` where supported. Check `traced`, `room_unfit` and the difference in cumulative `room_builds` between warm and measure. Detail transitions alone should leave this counter steady. Each real scene load is separate.
 4. Compare first use with a reused lighting cache. Use a new empty `KJK_STORE` for each first run. Compare the **world up** marker in `facts.launch.marks` from a later dump. An early dump can precede the marker. The operating system and driver can still have warm caches. Keep this separate from in-game frame times.
 5. Measure resident process memory and GPU allocations independently. For live switching, use `KJK_ROOM_ART_LIVE=1` and verify the active layer. Test repeated F10 presses and a route through both decks outside the timed interval. When measuring without a window, the engine bounds the backlog of unfinished GPU work even with the FPS cap off.
@@ -146,3 +146,129 @@ Seventeen more walks used the reordered pack and the final runtime. The three re
 | Starboard turn | 17.94 / 20.79 | 420 (402–423) |
 
 The timings with rays use one paced run per location. The uncapped figures use three runs each. Separate rapid switches on each deck matched the triangle counts from independent OFF and ON launches. An assisted OFF and ON replay reached Taris with identical simulation hashes at all 70 sampled ticks. Frame interpolation can still change the displayed character position between runs.
+
+## Endar Spire reflection review · 18 December 2026
+
+Use the [nine camera poses](reviews/rt-reflections.toml) for visual review. Capture original room art OFF and the remaster ON with the same pose, PBR, enhanced lighting and TAA. Use a second, separate run with art ON in both builds to isolate renderer changes.
+
+```sh
+KJK_PREVIEW_RT=full python3 tools/remaster/review.py \
+  --plan tools/remaster/reviews/rt-reflections.toml --settle 100 \
+  --binary "$KJK" --bundle "$PACK" --out "$OUT/visual"
+python3 tools/remaster/rt_benchmark.py --binary "$KJK" --bundle "$PACK" \
+  --baseline "$OLD_KJK" --out "$OUT/timings"
+```
+
+Use a clean profile and fresh output directories. Omit `--baseline` to measure only the new build. The benchmark requires hardware ray queries and GPU timestamps. It runs each setting in a fresh process, waits for streaming, and rejects samples with missing pipelines, unsupported ray settings or geometry changes. All timing runs use the same remastered art. The raster control disables ray queries while keeping screen-space reflections.
+
+### What changed
+
+KJK traces a hardware ray when a reflective surface misses the screen-space image. The hit now reads the same packed room triangle as diffuse global illumination. We use its surface colour, geometric normal and emission. The peak channel limits the influence of a bright lamp without shifting its hue. Hits without room metadata retain a neutral approximation. Direct lights already support a line segment, so nearby strip lights use the closest point along their length. Broad rectangular area lights and their soft shadows would need a separate sampling and visibility budget.
+
+In baked areas, the far probe grid supplies static light. When combat lighting is active, including its decay, the near grid contributes its dynamic bounce. Reflections-only mode skips the near grid. Rooms running full dynamic GI already have combat bounce in their near static-plus-dynamic result.
+
+With temporal blending, neighbouring glossy pixels sample different parts of the reflection cone. A 3×3 filter expands to 5×5 for rougher full-resolution highlights. It uses depth, roughness and strength to avoid smearing reflected light across silhouettes. The underlying scene stays sharp. Full RT uses an additional RGBA16F target (15.8 MiB per 1080p view, 63.3 MiB at 4K). Half resolution reuses its existing target. This adds no secondary rays. Full resolution also uses the [temporal filter](#reflection-stability-and-indirect-light) described below.
+
+### Visual checks
+
+The original-only Terra review identified the cool blue quarters, burgundy arches, etched matte decks and local amber instruments as anchors. The paired review found a brighter crossing wall and bridge deck. With art and RT settings held constant the initial material change barely moved mean brightness in those regions. A full-resolution inspection of the ramp exposed noisy highlights on the lower wall and helmet. Always inspect these against the original at native size and check multiple frames with a fixed camera. Inspect the helmet silhouette, deck engraving, bright wall bands and the dark edges around the windows.
+
+The final Terra review found moderate residual sheen on the sloped ramp and low to moderate noise in those highlights. Quarters and crossing floors remained matte. Six fixed-camera frames with animation frozen showed mixed temporal results. Mean per-pixel standard deviation of display luma (0–255) changed from 1.37 to 1.12 on the helmet and from 1.12 to 0.77 on a wall highlight. A second wall patch rose from 0.10 to 0.85 and the shoulder rose from 0.65 to 1.02. These are small samples from the old and new full RT builds with art ON. Inspect moving footage before promoting this to a default.
+
+### Warm GPU timings
+
+RTX 4070 Ti SUPER, Vulkan, 1920×1080, TAA, enhanced lighting, PBR, uncapped release launcher. Each cell gives the median GPU time for the whole reflection pass in milliseconds. One three-second stationary sample per camera and setting, with the same 5,749,879 traced room triangles across RT builds.
+
+| View | Previous full RT | New full RT | New half RT | Full SSR without rays |
+| --- | ---: | ---: | ---: | ---: |
+| Crew quarters | 0.229 | 0.327 | 0.123 | 0.102 |
+| Crossing | 0.214 | 0.332 | 0.131 | 0.093 |
+| Bridge | 0.343 | 0.511 | 0.184 | 0.163 |
+
+These reflection measurements predate the direct-lighting preview below. Selecting ray support alone does not turn on all the effects.
+
+Full RT frame time at the 95th percentile ranged from 2.70 to 2.86 ms. Half RT ranged from 2.39 to 2.45 ms. These are isolated static views on one desktop GPU. Repeat the checked walk and test slower hardware before choosing a player default.
+
+## Full ray tracing in previews
+
+[Preview settings](preview.py) request direct lighting even in Enhanced mode, where automatic direct lighting normally leaves the original lightmaps alone. Full and half both enable hardware shadows, direct lighting, contact shadows, global illumination, ambient occlusion and reflections. Half uses a smaller reflection target and skips temporal reflection history. The [launcher instructions](README.md#live-room-preview) include a raster control. F10 keeps the rendering settings fixed and invalidates the direct lighting, probe and reflection histories when the visible geometry changes.
+
+The direct pass samples the length of fitted strip lamps and sends one additional short ray per nearby half-resolution sample for contact shading. Its contribution fades with hit distance and view depth. Reprojection rejects depth and normal discontinuities. Contact history shares existing storage. A bright sample is limited consistently for both diffuse and specular response. In Enhanced and externally baked scenes, the renderer combines the traced and authored results in linear light and bounds the new fill by the local light level. This protects deliberately dim sections of the route.
+
+The module viewer now includes visible creature bodies in the hardware ray scene. The viewer uses rest bounds for selection and posed triangles for intersections. Gameplay keeps its existing cast. The ramp view previously reported zero character triangles and now traces 25,472. The figures below include that extra work. They compare the same art pack and explicit full settings on both releases. The raster control uses the new release.
+
+| Warm stationary view | Raster p95 | Previous full p95 | New full p95 | New full p99 | Direct pass median |
+|---|---:|---:|---:|---:|---:|
+| Crew quarters | 1.87 ms | 4.42 ms | 4.50 ms | 4.76 ms | 0.33 ms |
+| Crossing | 1.97 ms | 4.86 ms | 5.61 ms | 5.95 ms | 0.31 ms |
+| Bridge | 1.92 ms | 5.11 ms | 5.50 ms | 5.87 ms | 0.36 ms |
+
+With half-resolution reflections, p95 was 4.22 ms in quarters, 6.00 ms at the crossing and 5.87 ms on the bridge. These samples show no consistent frame time saving from lowering reflection resolution.
+
+RTX 4070 Ti SUPER, Vulkan, 1920 × 1080, TAA, Enhanced, uncapped release module viewer. One three-second sample per view after streaming and pipeline warm-up. New full runs peaked at 6.76 ms per frame and 2,964 MB reported process footprint. Opaque draws averaged 72, 140 and 119 respectively. The crossing has the largest increase. These short stationary runs exclude cold compilation, travel and live combat. Check those separately before changing player defaults.
+
+## Reflection stability and indirect light
+
+Both diffuse probe grids now gather from a snapshot taken before either dispatch. This costs 1.88 MiB and prevents a probe from reading a neighbouring workgroup's partially updated result. A bounce uses the probe's relocated position, surface orientation and directional distance moments to reduce transfer through walls. Sparse samples fade instead of contributing a full-strength bounce from a nearly hidden probe.
+
+The full RT composite reprojects the previous glossy contribution and its attenuation using the receiving surface's motion. Compare material tags and depth at each tap, clip the history to the local spread and reduce reuse during rapid motion. The reflection itself can move independently of the receiver. Check fast highlights, silhouettes and cuts in motion. The two RG32Uint history targets add 31.6 MiB at 1080p or 126.6 MiB at 4K per full-resolution jittered RT view. Half resolution keeps the spatial filter. Neither change adds rays.
+
+Use the [matched cameras](reviews/rt-reflections.toml) with the pack enabled on both releases. Freeze animation, warm the scene with a screenshot, settle 160 frames, then capture twelve frames with three frames between screenshot commands. Repeat with `KJK_SSR_DEBUG=1` to isolate the reflection contribution. At 1600 × 900 the mean per-pixel standard deviation of 8-bit display luma was as follows.
+
+| View | Reflections before | Reflections now | Whole frame before | Whole frame now |
+|---|---:|---:|---:|---:|
+| Ramp | 0.383 | 0.289 | 0.950 | 0.869 |
+| Crossing | 0.272 | 0.220 | 1.065 | 1.085 |
+| Bridge | 0.166 | 0.120 | 0.965 | 0.999 |
+| Quarters | 0.056 | 0.051 | 0.815 | 0.807 |
+
+The improvement is specific to reflections. The crossing and bridge showed slightly more variation across the whole frame. Short samples cannot establish the absence of ghosting or flicker. A second isolated run agreed within 0.008 luma units in all four views.
+
+The same 1080p release benchmark on the RTX 4070 Ti SUPER gave full-profile p95 times of 4.02, 4.90 and 4.72 ms in quarters, crossing and bridge. Median GPU reflection cost increased by 0.035–0.042 ms and GI by 0.006–0.010 ms. Half and raster also completed.
+
+On the [scripted walk](SHIP.md#checked-walking-runs) starting at the command ramp, the paired uncapped ten-second samples gave p95/p99 of 5.63/6.07 ms before and 6.29/7.01 ms after. Both had zero hitches and about 430 opaque draws. The new build recorded 1,851 frames and a 3,950 MB footprint. A separate first run recorded eight hitches with a 140 ms maximum. The cause remains open. An intermediate probe-only build crashed once at process exit after captures. The repeat under a debugger and the combined release completed normally.
+
+## Local light and room preparation
+
+Ultra samples six fixed midpoints per local light chord. It uses the nearest point of each fitted strip and traces one visibility ray at the scattering centroid for significant contributions when hardware rays are available. This approximates partial shadows across a strip. The density, 16-light limit and resolution cap stay the same. Low and High retain their existing point samples. Areas with an active fog grid continue to use that grid for local light.
+
+Release Vulkan on RTX 4070 Ti SUPER at 1920 × 1080. One three-second stationary interval after settling per view using [the benchmark](rt_benchmark.py). Both binaries received the full profile with Ultra requested. The previous local pass treated Ultra like High. These GPU medians isolate the volumetric pass. The full frame includes other work.
+
+| View | Previous GPU ms | Ultra GPU ms | Ultra frame p95 ms |
+| --- | ---: | ---: | ---: |
+| Quarters | 0.104 | 0.152 | 4.06 |
+| Crossing | 0.076 | 0.132 | 4.99 |
+| Bridge | 0.132 | 0.193 | 4.84 |
+
+Half and raster also completed. The following check used the command ramp walk, the same full profile and a separate process each time. Start measuring after `wait world`, record the first 2.3 s separately and then measure ten seconds of movement. A fixed frame wait can expire on the loading screen. Fresh runs used separate empty home caches. Driver and OS state can still vary.
+
+| Cache and build | First 2.3 s max ms | Movement p95 / p99 ms | Movement max ms | Movement frames ≥33.4 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Fresh, previous | 185.29 | 7.42 / 9.61 | 90.93 | 1 |
+| Fresh, updated | 12.76 | 5.75 / 6.13 | 7.76 | 0 |
+| Reused, updated 1 | 12.54 | 5.82 / 6.28 | 7.76 | 0 |
+| Reused, updated 2 | 10.66 | 6.26 / 7.03 | 53.70 | 1 |
+
+The first complete set of 5,745,593 room triangles now builds after two matching frames, including while the camera is held during pipeline warm-up. Partial sets and subsequent changes retain the 30-frame settling period. All three updated runs had one complete build at world entry and no further room builds. Preparation still took 107–139 ms of CPU time during startup. The remaining 53.7 ms frame occurred in an interval with a 50.0 ms render graph maximum, a 0.66 ms maximum CPU ray build and no measured GPU pass over 3.8 ms. The cause remains open.
+
+In the live switch check the original and remaster traced 77,282 and 5,745,593 room triangles respectively. A switched run crashed on exit after the last capture and save on both an intermediate and the updated build. A debugger repeat matched eight simulation ticks with its control. Two consecutive normal repeats matched three and six ticks respectively. All three repeats exited cleanly. Keep process exit status in the check even when all screenshots exist.
+
+## Near-field indirect light · 19 December 2026
+
+The [bounce cameras](reviews/rt-bounce.toml) use the full lighting preview. The comparison gallery switches art OFF and ON with the same renderer settings. Timing comparisons below hold the remaster ON and change only the executable. Measurements are single warm 1080p samples on an RTX 4070 Ti SUPER using Vulkan, uncapped, TAA and full-resolution reflections.
+
+| View | Previous FPS | Updated FPS | Previous / updated frame p95 (ms) | Previous / updated direct pass median (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Quarters | 221.8 | 217.5 | 4.74 / 4.79 | 0.328 / 0.341 |
+| Crossing | 181.7 | 178.7 | 5.68 / 5.78 | 0.314 / 0.321 |
+| Bridge | 180.8 | 177.3 | 5.74 / 5.82 | 0.370 / 0.381 |
+
+The ten-second walking sample on the command ramp went from 6.09 to 6.24 ms mean, 6.43 to 6.62 ms p95 and 6.77 to 7.07 ms p99. Both had zero reported hitches during the sample, one complete room build before it and no further builds. Each still had three startup hitches. The 5,745,593-triangle room took about 120 ms CPU to prepare. These numbers exclude that cost from the walk.
+
+With both traced direct light and probe GI active, reuse the cosine-weighted contact ray for surface colour and emission out to 85 cm. The contact term still stops at 38 cm. Filter against motion, depth and normals. The combined reservoir and irradiance histories retain the same total byte count and free two bindings for the existing surface tables. On static receivers, KJK_RT_DIRECT_DEBUG=5 isolates the magnitude of local tint change plus emissive spill before material shading. It excludes the broad lighting and moving-panel correction. Use the same art on both builds to check the latter.
+
+The pre-optimization build spent 4.02 ms in the crossing opaque pass. Sharing the probe blend for normal and diagnostic shading brought this to 3.64 ms, against 3.56 ms before the change. Check that pass as well as ray timings when editing the surface shader.
+
+With animation held, take 12 frames per view at 1600×900 after settling, separated by three frames. Mean per-pixel temporal standard deviation in 8-bit luma went from 1.62 to 1.51 at `jamb`, 1.09 to 1.17 at `crown` and 0.87 to 0.84 at `panel`. Watch the uphill hatch in motion.
+
+The intermediate build and the first optimized live run both exited with SIGSEGV after the final capture, quit and save. The debugger repeat exited cleanly, matching its control at three common simulation ticks. Two further runs outside the debugger passed with 11 and 8 matching ticks, the second with checked shaders. OFF and ON traced 77,282 and 5,745,593 room triangles. The intermittent shutdown crash remains unresolved.

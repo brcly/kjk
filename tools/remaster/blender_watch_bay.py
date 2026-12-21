@@ -4,7 +4,7 @@ from math import cos, pi, radians, sin
 
 from blender_diffuser import fit_lens, ramp_light
 from blender_headwall import Section
-from blender_passage import outline
+from blender_passage import outline, tube
 from mathutils import Matrix
 
 
@@ -37,14 +37,19 @@ def pressure_arch(parent):
             b('Roll', 'rim', side * 1.583, at + hand * 0.082, 2.937, 3.151, 0.053, 0.054, 0.007)
             b('Splice', 'iron', side * 1.589, at + hand * 0.094, 3.218, 0.744, 0.209, 0.498, 0.026)
             b('Spar socket', 'ruby', side * 1.589, at + hand * 0.135, 3.168, 0.623, 0.238, 0.339, 0.027)
-        for x in (0.399, 2.938):
-            b('Seam', 'frame', side * x, 0, 2.908, 0.123, 1.28, 0.058, 0.011)
-            for y in (-0.43, 0.43):
-                b('Pin', 'alloy', side * x, y, 2.879, 0.064, 0.129, 0.021, 0.004)
-        # Light the two lanes from recessed receivers either side of the posts.
-        b('Reflector', 'iron', side * 1.537, 0, 2.895, 1.47, 0.345, 0.078, 0.023)
-        for j in (-1, 1):
-            b('Insert', 'read', side * 1.537 + j * 0.336, 0, 2.851, 0.615, 0.159, 0.041, 0.009)
+        # Three folded straps per half continue the longitudinal channels
+        # across the dropped girder. Leave the signal post socket clear.
+        for x, z in ((0.519, 3.298), (1.32, 3.067), (1.862, 3.064)):
+            run = [(-1.12, z), (-1.018, z), (-0.925, 2.928),
+                   (-0.787, 2.839), (0.841, 2.839), (0.971, 2.928),
+                   (1.061, z), (1.14, z)]
+            strap = run + [(y, h + 0.105) for y, h in reversed(run)]
+            s.profile('Bridge strap', 'alloy', strap, side * x - 0.062,
+                      side * x + 0.062, 0.009, across=True)
+            for y in (-0.678, 0.732):
+                b('Retainer', 'rim', side * x, y, 2.836, 0.09, 0.042, 0.012, 0.003)
+        for y in (-0.51, 0, 0.51):
+            b('Rolled seam', 'arch', side * 1.681, y, 2.907, 2.717, 0.044, 0.026, 0.009)
     # The signal risers are just forward of the middle of the bulkhead.
     b('Socket', 'belt', 0, 0.655, 2.976, 0.634, 1.363, 0.246, 0.027)
     b('Plate', 'arch', 0, 0.677, 2.855, 0.531, 1.211, 0.064, 0.018)
@@ -53,33 +58,23 @@ def pressure_arch(parent):
 
 
 def canopy(s, width, depth, count, span):
-    """Canted ivory valance with a shaded work light over each bay."""
+    """Recess the twin distribution pipes above the long axis of the glazing."""
     b = s.box
-    pitch = width / count
 
     def profile(label, mat, points, x, w):
         s.profile(label, mat, points, x - w / 2, x + w / 2, 0.011, across=True)
 
+    # The pipe trough sits back against the frame, leaving the curved
+    # knees exposed over the console. Keep the underside above the seal.
+    depth *= 0.62
     profile(
-        'Box rail',
-        'iron',
-        [
-            (0.01, 3.249),
-            (-depth, 3.249),
-            (-depth, 2.91),
-            (-depth + 0.192, 2.73),
-            (-0.179, 2.73),
-            (0.01, 2.861),
-        ],
-        0,
-        width,
+        'Box rail', 'hull',
+        [(0.01, 3.304), (-depth, 3.304), (-depth, 3.018),
+         (-depth + 0.097, 2.946), (-0.122, 2.946), (0.01, 3.017)],
+        0, width,
     )
-    # The outer shoes continue back into the rounded shoulders of the glass.
-    # The longitudinal vent above the reflector is common to all three spans.
-    b('Header', 'iron', 0, -depth + 0.064, 3.204, span, 0.271, 0.258, 0.022)
-    b('Air slot', 'seal', 0, -depth - 0.082, 3.176, width, 0.071, 0.159, 0.011)
-    for z in (3.136, 3.188, 3.24):
-        b('Vane', 'grate', 0, -depth - 0.126, z, width, 0.053, 0.021, 0.005)
+    b('Header', 'iron', 0, -depth + 0.064, 3.292, span, 0.271, 0.169, 0.022)
+    # End shoes close the service run against the outer jambs.
     end = (span - width) / 2
     for hand in (-1, 1):
         x = hand * (width + end) / 2
@@ -87,50 +82,28 @@ def canopy(s, width, depth, count, span):
             'Socket',
             'belt',
             [
-                (-depth - 0.169, 3.313),
-                (-depth - 0.169, 2.947),
-                (-depth + 0.119, 2.674),
-                (-0.032, 2.674),
-                (-0.032, 3.313),
+                (-depth - 0.169, 3.331),
+                (-depth - 0.169, 2.997),
+                (-depth + 0.061, 2.884),
+                (-0.032, 2.884),
+                (-0.032, 3.331),
             ],
             x,
             end + 0.017,
         )
-        b('Stop', 'kick', hand * (width / 2 + 0.057), -depth - 0.171, 3.109, 0.095, 0.062, 0.354, 0.012)
-        b('Band', 'frame', x, -depth - 0.18, 3.005, end - 0.027, 0.042, 0.083, 0.009)
-    for i in range(count):
-        x = (i - (count - 1) / 2) * pitch
-        profile(
-            'Liner',
-            'hull',
-            [
-                (-depth - 0.012, 3.141),
-                (-depth - 0.046, 2.899),
-                (-depth + 0.154, 2.692),
-                (-depth + 0.209, 2.704),
-                (-depth + 0.18, 3.104),
-            ],
-            x,
-            pitch - 0.03,
-        )
-        b('Brow', 'frame', x, -depth - 0.046, 3.031, pitch - 0.042, 0.057, 0.151, 0.014)
-        b('Drip rail', 'alloy', x, -depth + 0.155, 2.699, pitch - 0.035, 0.055, 0.055, 0.009)
-        b('Well', 'seal', x, -depth + 0.359, 2.721, pitch - 0.126, 0.341, 0.065, 0.014)
-        for j in (-1, 0, 1):
-            lens = b(
-                'Task diffuser',
-                'lens',
-                x + (pitch - 0.25) * j / 3,
-                -depth + 0.359,
-                2.686,
-                (pitch - 0.25) / 3 - 0.039,
-                0.219,
-                0.031,
-                0.006,
-            )
-            fit_lens(lens, 0, 1)
-        for sign in (-1, 1):
-            b('Dog', 'iron', x + sign * (pitch / 2 - 0.083), -depth - 0.061, 2.99, 0.077, 0.084, 0.211, 0.011)
+        b('Stop', 'rim', hand * (width / 2 + 0.057), -depth - 0.171, 3.116, 0.095, 0.062, 0.262, 0.012)
+    b('Duct bed', 'seal', 0, -depth - 0.002, 3.064, width, 0.058, 0.335, 0.009)
+    b('Head moulding', 'wine', 0, -depth - 0.063, 3.209, width, 0.198, 0.068, 0.012)
+    b('Sill', 'rim', 0, -depth - 0.059, 2.9, width, 0.193, 0.065, 0.01)
+    for z, slot in ((2.992, 'alloy'), (3.115, 'kick')):
+        def pipe(label, mat, x0, x1, radius):
+            tube(s, label, mat, [(x0, -depth - 0.081, z), (x1, -depth - 0.081, z)], radius, 16)
+
+        pipe('Header line', slot, -width / 2, width / 2, 0.052)
+        for i in range(count + 1):
+            x = (i - count / 2) * (width - 0.12) / count
+            pipe('Swage', 'iron', x - 0.047, x + 0.047, 0.06)
+            pipe('Band', 'rim', x - 0.009, x + 0.009, 0.064)
 
 
 def desk(s, width, y, count):

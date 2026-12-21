@@ -11,6 +11,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_headwall import Section
 
 
+def pressed_cover(s, skin, x, front, z, w, h):
+    """Fold a 16 mm recess into a service door, within the existing envelope."""
+    from blender_passage import outline
+    folds = [(0, .044, .050), (0, .044, .006), (.006, .038, 0),
+             (.038, .034, 0), (.046, .029, .006), (.052, .023, .016)]
+    points = [(u, front-depth, v) for inset, radius, depth in folds
+              for u, v in outline(w-2*inset, h-2*inset, radius, x, z)]
+    n = len(points)//len(folds)
+    faces = [tuple(range(n)), tuple(range(len(points)-n, len(points)))]
+    for k in range(0, len(points)-n, n):
+        for i in range(n):
+            a, b = k+i, k+(i+1)%n
+            faces.append((a, b, b+n, a+n))
+    s.solid('Rolled cover', skin, points, faces, 0)
+
+
 def service_port(parent, center=(0, 0, 0), yaw=0):
     """A socket and test lamps on the fixed post, outside the door sweep."""
     post = Section(parent, 'Droid service port', center)

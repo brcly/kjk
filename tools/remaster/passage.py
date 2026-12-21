@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 
 from room_job import Job
-from runs import tracks
+from runs import LINER_PANEL, PITCH, tracks
 
 # Select only the faces we replace. Retain original hatches, curved end closures,
 # floor scars, effects, moving parts and the visibility mesh.
@@ -25,11 +25,15 @@ def author(survey, path):
         'h2',
         CUT,
         [-10.01, -5.5, -1.68],
-        [9.71, 5.5, 2.61],
+        # The recessed jamb extends beyond the 9.602 m wall face. Stop
+        # before the near edge of door 02's slot at 10.023 - 0.130 m.
+        [9.89, 5.5, 2.61],
         [[0.19, 0.01, 0.12], [-9.22, -4.82, -1.27], [9.6, 4.83, 2.11]],
-        [0.72, 0.645],
-        beacon=dict(center=[0.186, 0.006, 1.469], range=4.82, color=[1.19, 0.143, 0.026], seconds=2.85),
+        [0.79, 0.739],
+        light_profile='cool_shadow',
     )
+    job.config['service_wear'] = True
+    job.reflections.update(passdeck=[1.25, .135], arch=[6.4, .086], iron=[5.1, .073], rim=[5.4, .052])
 
     # The shared cabin hatch is owned by 01a. The other shutter sits beyond
     # the room cut box, on the original transition plane to the junction.
@@ -46,32 +50,34 @@ def author(survey, path):
     for label, x in [('aft_hatch', -9.22), ('forward_hatch', 9.602)]:
         job.clearance[label] = [[x - 0.1, -1.48, -1.213], [x + 0.1, 1.48, 1.41]]
 
-    def put(asset, x, yaw=0):
-        job.put('Passage' + asset, x, 0.006, yaw)
-
     # The cabin supplies the opposite return. The next door is lined by 03a.
     tracks(job, -9.6545, 0.006, 0, 0.434, yaw=0)
-    x0, pitch = 0.186, 4.708
+    x0 = .186
+    # Center, radii (m), remaining linear light and cool shift. Let the
+    # two intact ends recover fully outside the damaged pair of bays.
+    job.config['light_pockets'] = [
+        [x0, .006, -1.16, 5.35, 6.8, 2.85, .23, .89],
+        [x0 - .5*PITCH, 3.24, .08, 3.30, 3.7, 2.70, .22, .72],
+        # Keep the contact shadow low enough to miss the raised sheet faces.
+        [x0, 1.91, -1.27, 2.65, 1.22, .20, .07, .82],
+        [x0, -1.90, -1.27, 2.70, 1.19, .20, .065, .82],
+    ]
     for i in range(4):
-        x = x0 + (i - 1.5) * pitch
-        put('Deck', x)
-        put('Keel', x)
+        x = x0 + (i - 1.5) * PITCH
+        job.put('LinerDeck', x, .006)
+        job.put('LinerKeel', x, .006)
     for end, angle in ((-1, 0), (1, 180)):
-        put('Sill', x0 + end * 2 * pitch, angle)
-        put('Seal', x0 + end * 2 * pitch, angle)
+        job.put('PassageCabinSeal', x0 + end * 2 * PITCH, .006, angle)
+    # The two half bays finish against the hatches. Reserve exactly half
+    # a frame on the other side of each pressing.
     for yaw in (0, 180):
-        for i in range(-2, 3):
-            # End panels use half bays, trimmed at the end stations.
-            if abs(i) == 2:
-                put('Half', x0 + i * pitch * 0.875, yaw)
-            else:
-                bay = 'Steam' if yaw else 'Breach'
-                put('Wall' if i else bay, x0 + i * pitch, yaw)
+        for end in (-1, 1):
+            job.put('LinerHalf', x0 + end * (2 * PITCH - LINER_PANEL), .006, yaw)
+            job.put('LinerWall', x0 + end*PITCH, .006, yaw)
+        job.put('LinerSteam' if yaw else 'LinerBreach', x0, .006, yaw)
         for i in range(4):
-            put('Frame', x0 + (i - 1.5) * pitch, yaw)
-    put('Signal', x0)
-    put('Peel', x0)
-    put('Split', x0, 180)
+            failed = yaw == 180 and i == 1
+            job.put('LinerDarkFrame' if failed else 'LinerFrame', x0 + (i - 1.5) * PITCH, .006, yaw)
     job.write(path)
 
 

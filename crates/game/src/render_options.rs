@@ -401,8 +401,8 @@ pub struct RayQueries {
     /// anti-aliasing is TAA or DLSS.
     pub traced: bool,
     /// The scene cameras are currently held on the warm-up layer while
-    /// pipelines compile (`lifecycle_view::SceneHold`). Structures are kept
-    /// empty without rebuilding BLAS/TLAS until the hold lifts.
+    /// pipelines compile (`lifecycle_view::SceneHold`). Static room BLAS may
+    /// warm up while the TLAS stays empty until the hold lifts.
     pub held: bool,
     /// The backend is Metal. A merged structure's matrices are then written
     /// as Metal reads them (`matrix_bytes`).

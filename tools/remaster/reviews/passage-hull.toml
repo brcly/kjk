@@ -1,0 +1,31 @@
+title = "Endar Spire · First passage"
+
+[[section]]
+module = "end_m01aa"
+title = "Out of quarters"
+note = "Compare the framing at normal eye level, the damaged bays and the return to the cabin."
+[section.shots]
+entry = [23.1,20.72,0.12,0,1,78]
+reverse = [37.9,20.72,0.13,180,0,78]
+across = [26.24,19.5,0.08,90,1,87]
+arch = [24.1,21.4,0.06,-57,3,73]
+
+[[section]]
+module = "end_m01aa"
+title = "Damage and service runs"
+note = "Check broken plate edges, the unlit frame, and clearance at the power conduit."
+[section.shots]
+approach = [26.6,20.82,0.12,19,-6,76]
+angle = [28,20.9,0.18,-58,-9,78]
+steam = [31,20.71,0.24,90,-10,86]
+ceiling = [25.4,20.71,-0.46,0,50,86]
+deck = [33.5,21.2,-0.92,140,4,73]
+
+[[section]]
+module = "end_m01aa"
+title = "Door transitions"
+note = "Check the half bays against the two end seals and the entrance to the junction."
+[section.shots]
+aft = [25.2,20.713,0.03,180,1,73]
+forward = [36.65,20.713,0.03,0,1,69]
+bend = [34.65,20.7,-0.05,-47,10,78]

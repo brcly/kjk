@@ -1,7 +1,7 @@
 """Modular overhead service, station and transfer-table fittings for Republic support spaces."""
 
 import sys
-from math import pi
+from math import cos, pi, sin
 from pathlib import Path
 
 import bpy
@@ -9,11 +9,13 @@ from mathutils import Matrix
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_export import export
-from blender_freight import canister, cassette, drum, pallet
+from blender_freight import canister, cassette, drum, load_drum, pallet, vent_case
 from blender_headwall import Section
 from blender_passage import DECK, outline, tube
 from blender_props import locker
-from blender_republic import library, service_port
+from blender_republic import library, pressed_cover
+from blender_transfer import canopy, overhead, transfer_deck, transverse, wall
+from transfer_layout import SOFFIT
 
 SPAN = 3.822
 
@@ -22,11 +24,11 @@ def ribs(parent, suspended=False, *, illuminated=False):
     """Leave the broad oxide paint uninterrupted across the shoulders."""
     s = Section(parent, 'Transverse bent')
 
-    def rail(name, material, profile, a, b, depth, edge):
+    def rail(name, material, profile, a, b, depth, edge, centre=0):
         # Connect corresponding stations explicitly. Triangulating a single
         # concave band can span the aisle when a flange turns under the foot.
         vertices = [
-            (x + t * nx, y, z + t * nz)
+            (x + t * nx, y + centre, z + t * nz)
             for x, z, nx, nz in profile
             for t, y in ((a, -depth), (b, -depth), (b, depth), (a, depth))
         ]
@@ -78,9 +80,18 @@ def ribs(parent, suspended=False, *, illuminated=False):
                     s.box('Dash', 'pearl', sign * 4.898, face * 0.422, h,
                           0.163, 0.025, 0.046, 0.004)
     else:
-        shoulder = arch[len(side) - 4 : len(side) + 5]
-        rail('Recess', 'seal', shoulder, 0.167, 0.473, 0.44, 0.014)
-        rail('Lens', 'white', shoulder, 0.211, 0.427, 0.447, 0.009)
+        # The white stripe crosses both cheeks and the underside. The
+        # crew sees the lamp in the waist of the rib, never on its crown.
+        for sign in (-1, 1):
+            points = [(sign*x, z, sign*nx, nz) for x, z, nx, nz in side]
+            waist = points[-6:-4]
+            rail('Waist enamel', 'pearl', waist, -.078, -.015, .433, .008)
+            run = points[-7:-3] if not suspended else points[:3]
+            rail('Lamp bed', 'seal', run, -.091, -.049, .166, .009)
+            rail('Opal', 'guide', run, -.105, -.085, .112, .004)
+            for edge in (-1, 1):
+                # Side bezels stand proud of the glass by 9 mm.
+                rail('Bezel', 'alloy', run, -.114, -.084, .017, .003, edge*.129)
     for sign in (-1, 1):
         for x, z, nx, nz in side[-3:]:
             s.box(
@@ -137,6 +148,50 @@ def ribs(parent, suspended=False, *, illuminated=False):
             s.box('Collar', 'alloy', sign * 4.987, face * 0.452, 0.07, 0.177, 0.044, 0.321, 0.01)
             s.box('Index', 'oxide', sign * 4.987, face * 0.476, 0.071, 0.056, 0.012, 0.208, 0.002)
         s.box('Spine', 'ruby', sign * 5.141, 0, 0.129, 0.593, 0.621, 2.606, 0.034)
+
+
+def equipment_roof(parent):
+    """Pale arched ceiling and twin access housings above the island."""
+    s = Section(parent, 'Service ceiling')
+    b = s.box
+    b('Outer skin', 'belt', 0, 0, 2.48, 12.67, SPAN, .23)
+    for sign in (-1, 1):
+        # Meet the glazing reveal on the same datum as the closed wall.
+        profile = [(1.16, 2.176), (3.64, 2.176), (4.56, 2.019),
+                   (5.16, 1.81), (5.54, 1.543), (6.25, 1.543)]
+        def fold(label, slot, a, c, depth, offset, sign=sign, profile=profile):
+            section = [(sign*x, z+dz) for dz, row in
+                       ((offset, profile), (offset+depth, reversed(profile))) for x, z in row]
+            s.profile(label, slot, section, a, c, .009)
+        fold('Cove pan', 'iron', -SPAN/2, SPAN/2, .326, .041)
+        for side in (-1, 1):
+            y = side*SPAN/4
+            fold('Pressed canopy', 'hull', y-SPAN/4+.006, y+SPAN/4-.006, .076, 0)
+            b('Seal', 'belt', sign*2.681, y, 2.176, 1.43, 1.588, .047, .015)
+            b('Hatch', 'pearl', sign*2.681, y, 2.155, 1.392, 1.549, .038, .01)
+            for k in (-1, 1):
+                b('Flush catch', 'rim', sign*3.218, y+k*.587, 2.132, .123, .043, .02)
+            # The two pale electronics cassettes flank the centre feed.
+            x = sign*.705
+            b('Recess', 'seal', x, y, 2.302, 1.229, SPAN/2, .227)
+            b('Pod', 'locker', x, y, 2.153, 1.16, SPAN/2-.023, .248, .041)
+    b('Feed channel', 'iron', 0, 0, 2.238, .276, SPAN, .43)
+    b('Feed cover', 'frame', 0, 0, 2.027, .191, SPAN, .073)
+
+
+def overhead_controls(parent):
+    """Fit the faces between ribs, independent of the roof bay pitch."""
+    b = Section(parent, 'Ceiling instruments').box
+    for sign in (-1, 1):
+        x = sign*.705
+        y = 0
+        b('Face gasket', 'iron', x, y, 2.035, .879, .518, .051, .019)
+        b('Porcelain face', 'pearl', x, y, 2.012, .837, .481, .038, .014)
+        for i in range(5):
+            b('Breaker', 'iron', x+sign*(.045+i*.065), y, 1.989, .041, .338, .022, .004)
+        for i in (-1, 0, 1):
+            b('Index', 'read' if i == 0 else 'belt', x-sign*.192,
+              y+i*.104, 1.989, .257, .061, .02, .004)
 
 
 def ceiling(parent, *, transfer=False):
@@ -199,16 +254,10 @@ def deck(parent):
     for sign in (-1, 1):
         for j in range(3):
             y = (j - 1) * SPAN / 3
-            tile('Center', 'deck', sign * 0.644, y, 1.273, SPAN / 3 - 0.016)
-            tile('Paved aisle', 'walk', sign * 2.175, y, 1.749, SPAN / 3 - 0.016)
-            tile('Band', 'oxide', sign * 3.168, y, 0.207, SPAN / 3 - 0.014, -0.003)
-            tile('Load zone', 'border', sign * 3.762, y, 0.95, SPAN / 3 - 0.015)
-            for x in (1.419, 2.939):
-                for d in (-0.505, 0.505):
-                    tile('Lift', 'iron', sign * x, y + d, 0.077, 0.076, 0.001, 0.003)
-                    tile('Pin', 'alloy', sign * x, y + d, 0.053, 0.015, 0.003, 0.002)
-            for k in range(5):
-                tile('Riser', 'grate', sign * 3.763, y + (k - 2) * 0.186, 0.711, 0.081, 0.003, 0.004)
+            tile('Center', 'passdeck', sign * 0.644, y, 1.273, SPAN / 3 - 0.016)
+            tile('Paved aisle', 'passdeck', sign * 2.175, y, 1.749, SPAN / 3 - 0.016)
+            tile('Band', 'passdeck', sign * 3.168, y, 0.207, SPAN / 3 - 0.014, -0.003)
+            tile('Load zone', 'matting', sign * 3.762, y, .95, SPAN/3-.035, -.001, .013)
         tile('Cable tray', 'iron', sign * 5.143, 0, 1.83, SPAN, -0.019)
         for x in (4.303, 4.981, 5.611):
             tile('Grip strip', 'alloy', sign * x, 0, 0.077, SPAN, -0.004)
@@ -222,6 +271,28 @@ def keys(p, x, z, n):
     for i in range(n):
         tint = ('hull', 'iron', 'hull', 'band', 'lamp', 'iron', 'led')[i % 7]
         box('Plunger', tint, x + (i - (n - 1) * 0.5) * 0.062, 0.058, z, 0.047, 0.038, 0.081, 0.008)
+
+
+def upper_liner(parent):
+    """Return the plain wall above the opal strip into the folded ceiling."""
+    s = Section(parent, 'Rolled shoulder')
+    s.frame @= Matrix.Rotation(pi / 2, 4, 'Z')
+    # The back of the lamp box and the underside of the cove pan
+    # establish the two tangents. Press the inset from the same section.
+    curve = [(-5.731, .539), (-5.704, .879), (-5.645, 1.138),
+             (-5.540, 1.374), (-5.391, 1.570), (-5.112, 1.851)]
+
+    def sweep(label, mat, points, centre, width, back, front, bevel):
+        section = [(y + offset, z) for offset, row in
+                   ((back, points), (front, reversed(points))) for y, z in row]
+        s.profile(label, mat, section, centre-width/2, centre+width/2, bevel)
+
+    sweep('Bed', 'iron', curve, 0, SPAN, -.221, -.034, .005)
+    for i in (-1, 0, 1):
+        x = i * SPAN / 3
+        sweep('Enamel', 'hull', curve, x, SPAN/3-.013, -.067, 0, .008)
+        sweep('Rabbet', 'rim', curve[1:5], x, .948, -.012, .012, .007)
+        sweep('Access plate', 'pearl', curve[1:5], x, .911, .006, .025, .006)
 
 
 def bank(parent, *, glazing=False, freight=False, dispatch=False, setback=0, failed=False, station=None, wall_only=False, rail=False):
@@ -247,6 +318,8 @@ def bank(parent, *, glazing=False, freight=False, dispatch=False, setback=0, fai
                 0.008,
             )
             b('Lock', 'ruby', sign * SPAN * 0.25, -5.696, 0.601, 0.568, 0.232, 0.101, 0.021)
+    elif wall_only or rail:
+        upper_liner(parent)
     else:
         b('Backing', 'iron', 0, -6.151, 0.181, SPAN, 0.25, 3.046)
         b('Fascia', 'hull', 0, -6.003, 0.941, SPAN - 0.01, 0.143, 1.49, 0.019)
@@ -269,9 +342,10 @@ def bank(parent, *, glazing=False, freight=False, dispatch=False, setback=0, fai
                         (x + 0.036 + j * 0.171, -5.615, 0.889),
                         (x + 0.091 + j * 0.183, -5.743, 1.113)], 0.022)
                 continue
-            b('Cover', 'locker', x, -5.928, 0.951, SPAN / 3 - 0.027, 0.119, 0.809, 0.026)
-            b('Seam', 'belt', x, -5.862, 0.67, 0.877, 0.016, 0.038, 0.004)
-            b('Cam', 'alloy', x, -5.846, 0.666, 0.225, 0.041, 0.092, 0.011)
+            b('Seal', 'belt', x, -5.929, .951, SPAN/3-.019, .062, .823, .018)
+            pressed_cover(s, 'locker', x, -5.868, .951, SPAN/3-.027, .809)
+            b('Cam seat', 'belt', x, -5.882, .67, .303, .014, .107, .006)
+            b('Cam', 'alloy', x, -5.868, .666, .225, .029, .063, .008)
             for dx in (-0.584, 0.584):
                 s.bolt(x + dx, -5.868, 1.217)
     if station:
@@ -285,7 +359,9 @@ def bank(parent, *, glazing=False, freight=False, dispatch=False, setback=0, fai
         b('Gasket', 'seal', x, -5.575, 0.223, SPAN / 2 - 0.082, 0.092, 0.353, 0.013)
         for z in (0.152, 0.294):
             mat = 'belt' if failed and (k < 0 or z > 0.2) else 'white'
-            b('Fluorescent', mat, x, -5.505, z, SPAN / 2 - 0.142, 0.069, 0.115, 0.012)
+            b('Fluorescent', mat, x, -5.522, z, SPAN/2-.142, .035, .115, .009)
+        for z in (.067, .223, .379):
+            b('Lens stop', 'iron', x, -5.511, z, SPAN/2-.087, .061, .026, .004)
     if station:
         transfer_desk(parent, station)
         return
@@ -372,15 +448,27 @@ def analogue(parent, *, count=3, failed=False, rake=27):
         b('Cheek', 'oxide', k * x, -5.442, -0.605, 0.151, 0.648, 0.899, 0.021)
 
 
-def endwall(parent, *, thermal=False, terminal=False):
+def endwall(parent, *, thermal=False, terminal=False, stores=False):
     """The opening is offset to the right, facing into the compartment."""
     s = Section(parent, 'Offset bulkhead')
     box = s.box
     for x, w in [(-3.802, 5.132), (5.174, 2.421)]:
+        if terminal and x > 0:
+            # Return to the rolled reveal of the last pane, behind the tread.
+            wing = [(3.963, -1.29), (6.14, -1.29), (6.14, .481)]
+            for i in range(25):
+                t = i*1.219/24
+                wing.append((6.093 - .168*t - .41*t*t, .481+t))
+            s.profile('Window return', 'hull', wing+[(3.963, 1.7)], -.122, .012, .005)
+            continue
         box('Back', 'belt', x, -0.022, 0.271, w, 0.198, 3.602, 0.011)
         box('Wing', 'hull', x, 0.063, 0.142, w - 0.024, 0.159, 2.823, 0.017)
         box('Stripe', 'ruby', x, 0.157, 0.283, w - 0.009, 0.072, 0.687, 0.012)
-    box('Forehead', 'iron', 0, 0.035, 1.967, 12.54, 0.268, 1.02, 0.015)
+    # Leave the terminal-side window reveal clear above the end of the wing.
+    if terminal:
+        box('Forehead', 'iron', -.537, -.034, 1.967, 11.466, .268, 1.02, .015)
+    else:
+        box('Forehead', 'iron', 0, .035, 1.967, 12.54, .268, 1.02, .015)
     for sign in (-1, 1):
         for top in (False, True):
             center = 1.355
@@ -401,10 +489,11 @@ def endwall(parent, *, thermal=False, terminal=False):
                 0.017,
                 0.004,
             )
-    box('Sunshade', 'oxide', 1.355, 0.221, 1.641, 5.478, 0.279, 0.284, 0.025)
-    for i in (-1, 0, 1):
-        box('Hood', 'iron', 1.355 + i * 1.577, 0.325, 1.642, 1.511, 0.327, 0.19, 0.014)
-        box('Downlight', 'read', 1.355 + i * 1.577, 0.342, 1.541, 1.417, 0.19, 0.037, 0.005)
+    if not (stores or terminal):
+        box('Sunshade', 'oxide', 1.355, 0.221, 1.641, 5.478, 0.279, 0.284, 0.025)
+        for i in (-1, 0, 1):
+            box('Hood', 'iron', 1.355 + i * 1.577, 0.325, 1.642, 1.511, 0.327, 0.19, 0.014)
+            box('Downlight', 'read', 1.355 + i * 1.577, 0.342, 1.541, 1.417, 0.19, 0.037, 0.005)
     if thermal:
         radiator(parent)
         return
@@ -419,8 +508,146 @@ def endwall(parent, *, thermal=False, terminal=False):
         box('Pull', 'iron', x - i * 0.458, 0.38, 0.012, 0.078, 0.106, 0.328, 0.013)
         for j in range(4):
             box('Return', 'belt', x, 0.335, -0.553 - j * 0.078, 0.859, 0.026, 0.035, 0.006)
-    if not terminal:
-        service_port(parent, (4.548, 0.174, 0.076))
+
+
+def checking_kit(parent):
+    """One interrupted load check, reachable from the east aisle of 04a."""
+    # Work in the tabletop's XZ drawing plane. Local +Y is height and
+    # +Z faces the operator. Keep the parts clear of the spine and rim.
+    def placed(name, x, y, turn):
+        item = Section(parent, name, (x, y, -.487))
+        item.frame @= Matrix.Rotation(pi/2 + turn, 4, 'Z') @ Matrix.Rotation(pi/2, 4, 'X')
+        return item
+
+    pad = placed('Load reader', .694, -2.661, -.154)
+    pad.profile('Rubber boot', 'seal', outline(.338, .218, .027), 0, .018, .003)
+    pad.profile('Die casting', 'alloy', outline(.352, .228, .031), .012, .041, .006)
+    pad.profile('Faceplate', 'iron', outline(.343, .218, .028), .037, .047, .002)
+    pad.rim('Display surround', 'seal', outline(.237, .175, .018, -.017, -.006),
+            outline(.212, .148, .01, -.017, -.006), .045, .055, .002)
+    pad.box('Load trace', 'meter', -.017, .048, -.006, .215, .004, .151, 0, artwork=True)
+    for side in (-1, 1):
+        pad.box('Edge protector', 'frame', side*.166, .03, 0, .029, .046, .158, .005)
+        for z in (-.061, .061):
+            pad.knob('Stud', 'rim', side*.166, .052, z, .004, .002, 8)
+    pad.box('Cartridge well', 'seal', -.017, .047, .089, .102, .003, .031, .001)
+    pad.box('Spring flap', 'belt', -.017, .049, .089, .089, .002, .023, .001)
+    pad.knob('Selector ring', 'seal', .126, .046, -.063, .021, .006)
+    pad.knob('Thumb dial', 'rim', .126, .052, -.063, .016, .008)
+    pad.box('Index', 'frame', .126, .06, -.07, .004, .001, .012, 0)
+    for i, mat in enumerate(('kick', 'kick', 'oxide')):
+        pad.box('Rocker', mat, .126, .051, -.012 + .034*i, .032, .011, .024, .002)
+
+    def cartridge(part, band):
+        part.profile('Data block', 'kick', outline(.086, .116, .008, 0, .066),
+                     0, .026, .002)
+        part.box('Contact shoe', 'iron', 0, .013, .006, .072, .031, .012, .001)
+        for i in range(5):
+            part.box('Contact', 'rim', (i-2)*.012, .0285, .004, .007, .002, .008, 0)
+        part.box('Pull tab', band, 0, .013, .111, .088, .031, .027, .003)
+        part.box('Recess', 'seal', 0, .026, .064, .059, .002, .036, .001)
+        part.box('Label strip', 'alloy', 0, .027, .065, .049, .002, .025, .001)
+
+    rack = placed('Cartridge carrier', .587, -2.116, .052)
+    rack.profile('Rubber base', 'seal', outline(.196, .133, .016), 0, .012, .003)
+    rack.rim('Retainer', 'iron', outline(.201, .138, .017), outline(.161, .095, .007),
+             .009, .063, .001)
+    for x in (-.027, .027):
+        rack.box('Divider', 'alloy', x, .035, 0, .017, .051, .098, .002)
+    # Two blocks remain upright. The third sits beside the reader,
+    # lying on its thicker pull tab and shoe.
+    for x, band in ((0, 'oxide'), (.054, 'iron')):
+        block = Section(rack.parts, 'Filed cartridge')
+        block.frame = rack.frame @ Matrix.Translation((x-.013, .012, 0)) @ Matrix(
+            ((0, 1, 0, 0), (0, 0, 1, 0), (1, 0, 0, 0), (0, 0, 0, 1)))
+        cartridge(block, band)
+    loose = placed('Withdrawn cartridge', .754, -2.296, -.51)
+    loose.frame @= Matrix.Rotation(pi/2, 4, 'Y')
+    loose.frame @= Matrix.Translation((0, .0025, -.062))
+    cartridge(loose, 'frame')
+
+
+def transfer_island(parent, *, checking=True):
+    """The split leaves meet two independent transverse drums."""
+    if checking:
+        checking_kit(parent)
+    for sign in (-1, 1):
+        drum = Section(parent, 'Island coupling')
+        if sign < 0:
+            drum.frame @= Matrix.Rotation(pi, 4, 'Z')
+        # The ends roll down nearly to the deck. The two lens strips on
+        # each cheek stop under the top rebate and return at the foot.
+        def cheek(radius, side):
+            return [(side * (.644 + radius * sin(pi * i / 24)),
+                     -.765 + (radius + .124) * cos(pi * i / 24)) for i in range(25)]
+
+        def shell(radius):
+            return cheek(radius, 1) + cheek(radius, -1)[::-1]
+
+        drum.profile('Drum', 'oxide', shell(.357), .145, .584, .012)
+        drum.profile('Folded end', 'oxide', shell(.337), .573, .592, .008)
+        drum.box('Heel', 'iron', 0, .364, -1.248, 1.352, .415, .059, .008)
+        for side in (-1, 1):
+            for y in (.261, .468):
+                for mat, half, r0, r1 in (('seal', .096, .340, .373),
+                                           ('rim', .076, .370, .383),
+                                           ('white', .060, .380, .386)):
+                    arc = cheek(r0, side)[4:21] + cheek(r1, side)[20:3:-1]
+                    drum.profile('Diffuser' if mat == 'white' else 'Cradle',
+                                 mat, arc, y-half, y+half, .003)
+        for y in (.157, .572):
+            drum.rim('End bead', 'rim', shell(.371), shell(.349), y-.008, y+.008, .003)
+
+        # Both posts seat in the narrow centre channel in the ceiling.
+        # Their axis runs along the split, leaving a clear view of the door.
+        post = Section(drum.parts, 'Feed', (0, sign * .364, 0), 90)
+        post.knob('Sleeve', 'pearl' if checking else 'alloy', 0, -.249, 0, .048, 1.748, 24)
+        post.knob('Riser', 'iron', 0, 1.492, 0, .032, SOFFIT-1.53, 24)
+        for z, h in ((-.287, .078), (SOFFIT-.074, .078)):
+            post.knob('Socket', 'iron', 0, z, 0, .085, h, 24)
+            post.knob('Collar', 'rim', 0, z+.024, 0, .089, .014, 24)
+
+        # Local XZ is the top plane. The two skins are separate all the
+        # way around the elliptical nose, including the open slot at its tip.
+        top = Section(drum.parts, 'Split surface', rake=90)
+        if sign > 0:
+            top.frame @= Matrix.Rotation(pi, 4, 'Y')
+        top.profile('Spine', 'oxide', outline(.593, 1.866, .236, 0, 1.431),
+                    -.584, -.322, .017)
+        top.box('Spar', 'iron', 0, -.552, 1.573, .514, .157, 2.05, .019)
+        for z in (1.126, 2.268):
+            top.box('Wing support', 'iron', 0, -.591, z, 1.672, .067, .103, .009)
+        for side in (-1, 1):
+            def leaf(inset, side=side):
+                r = 1.028 - inset
+                split = .041 + inset
+                nose = 1.533 - inset
+                end = pi / 2 - split / r
+                return ([(side*r, .948+inset)] +
+                        [(side*r*cos(end*i/24), 2.848+nose*sin(end*i/24))
+                         for i in range(25)] +
+                        [(side*split, 2.535+inset), (side*(.320+inset), 2.535+inset),
+                         (side*(.320+inset), .948+inset)])
+
+            top.profile('Return', 'iron', leaf(.009), -.573, -.533, .007)
+            top.rim('Rolled edge', 'oxide', leaf(0), leaf(.053),
+                    -.556, -.478, .006)
+            top.profile('Pan', 'seal', leaf(.049), -.544, -.501, .005)
+            skin = top.profile('Inlaid skin', 'plate' if checking else 'crown',
+                               leaf(.062), -.516, -.487, .004)
+            uv = skin.data.uv_layers.active.data
+            if checking:
+                for loop in uv:
+                    loop.uv.y = (loop.uv.y - .99) / 1.12
+            else:
+                # One shallow pressing per leaf, avoiding a repeating grid.
+                local = top.frame.inverted() @ skin.matrix_world
+                for loop in skin.data.loops:
+                    p = local @ skin.data.vertices[loop.vertex_index].co
+                    uv[loop.index].uv = (((side > 0) + .04 + (abs(p.x)-.1)*1.04)/3,
+                                         ((sign < 0) + .04 + (p.z-1.01)*.278)/3)
+            for z in (1.093, 2.42, 3.075):
+                top.bolt(side * .911, -.487, z)
 
 
 def table(parent, *, transfer=False):
@@ -624,34 +851,19 @@ def relay(parent):
         if sign < 0:
             box('Scope', 'meter', 0, 0.006, 0, 0.247, 0.009, 0.224, 0.002, artwork=True)
     for sign in (-1, 1):
-        for y in (1.711, -2.003):
-            comm_panel(parent, sign * 0.552, y, sign)
         for y in (0.246, -1.18):
             for dy in (-0.411, 0.411):
                 b('Stanchion', 'iron', sign * 0.92, y + dy, 0.623, 0.083, 0.103, 0.189, 0.018)
             tube(s, 'Grab rail', 'alloy', [(sign * 0.92, y + dy, 0.713)
                                           for dy in (-0.44, 0.44)], 0.032, 16)
     for y in (-2.919, 0.419):
-        b('Feed', 'iron', 0, y, 2.112, 0.144, 0.141, 3.039, 0.014)
-        b('Core', 'alloy', -0.069, y, 2.077, 0.051, 0.096, 2.892, 0.009)
+        b('Feed', 'pearl', 0, y, 1.893, .092, .098, 2.621, .013)
+        b('Core', 'alloy', -.043, y, 1.961, .032, .061, 2.61, .007)
         for z in (0.733, 1.823, 3.103):
             b('Collar', 'rim', 0, y, z, 0.185, 0.213, 0.115, 0.009)
         b('Socket', 'iron', 0, y, 3.246, 0.549, 0.42, 0.439, 0.035)
         b('Cap', 'pearl', 0, y, 3.089, 0.432, 0.374, 0.174, 0.022)
-        for sign in (-1, 1):
-            x = sign * 0.117
-            b('Cable', 'belt', x, y, 1.943, 0.046, 0.069, 2.221, 0.011)
-            for z in (0.886, 1.819, 2.926):
-                b('Stay', 'rim', x, y, z, 0.084, 0.112, 0.079, 0.007)
-    b('Bridge', 'frame', 0, -1.252, 3.211, 0.39, 3.334, 0.229, 0.022)
-    for y in (-1.969, -0.531):
-        b('Shade', 'locker', 0, y, 3.094, 0.564, 1.387, 0.128, 0.021)
-        b('Reflector', 'iron', 0, y, 3.029, 0.511, 1.345, 0.064, 0.012)
-        for sign in (-1, 1):
-            b('Task lamp', 'read', sign * 0.113, y, 2.989, 0.167, 1.216, 0.041, 0.009)
     b('Binnacle', 'ruby', 0, -1.196, 0.709, 0.321, 3.369, 0.157, 0.022)
-    f.box('Chassis', 'iron', 0, 0.781, 1.14, 0.628, 0.098, 1.542, 0.016)
-    f.box('Plot', 'plot', 0, 0.839, 1.14, 0.492, 0.019, 1.401, 0.004, artwork=True)
 
 
 def station_tread(step, rise):
@@ -826,7 +1038,8 @@ def scanner(parent):
                   0.124, 0.031, 0.042, 0.003)
 
 
-FITTINGS = [('FreightDrum', drum), ('MetalCanister', canister), ('DeckLocker', locker)]
+FITTINGS = [('FreightDrum', drum), ('MetalCanister', canister), ('DeckLocker', locker),
+            ('LoadDrum', load_drum)]
 
 
 ASSEMBLIES = [
@@ -844,19 +1057,31 @@ ASSEMBLIES = [
     ('RelayDistribution', distribution),
     ('WatchBank', bank),
     ('WatchFloor', deck),
-    ('WatchRoof', ceiling),
+    ('WatchRoof', equipment_roof),
+    ('WatchInstruments', overhead_controls),
     ('WatchEnd', endwall),
     ('WatchTable', table),
     ('TransferArch', lambda p: ribs(p, illuminated=True)),
+    ('TransferDeck', transfer_deck),
+    ('TransferRib', transverse),
+    ('TransferEndRib', lambda p: transverse(p, forward=True)),
+    ('TransferCove', canopy),
+    ('TransferAftCove', lambda p: canopy(p, aft=True)),
+    ('TransferCover', overhead),
+    ('TransferPanel', lambda p: overhead(p, panel=True)),
+    ('TransferWedge', lambda p: overhead(p, wedge=True)),
+    ('TransferLiner', lambda p: wall(p, blank=True)),
+    ('TransferSwitches', wall),
     ('TransferAft', lambda p: bank(p, station='aft')),
     ('TransferControl', lambda p: bank(p, station='control')),
     ('TransferDispatch', lambda p: bank(p, station='dispatch')),
-    ('TransferTable', lambda p: table(p, transfer=True)),
+    ('TransferTable', transfer_island),
     ('TransferRoof', lambda p: ceiling(p, transfer=True)),
     ('Dispatch', lambda p: bank(p, dispatch=True)),
     ('TrippedBank', tripped_bank),
     ('TieDown', lambda p: bank(p, freight=True, setback=0.422)),
     ('Cassette', cassette),
+    ('VentCase', vent_case),
     ('StrapBed', pallet),
 ]
 

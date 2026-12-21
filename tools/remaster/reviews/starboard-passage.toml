@@ -1,0 +1,64 @@
+title = "Endar Spire · Starboard passage"
+[[section]]
+module = "end_m01ab"
+title = "Relay hatch and first turn"
+note = "Follow the ceiling service lines and deck drains through the turn in both directions."
+[section.shots]
+first = [48.33,120.14,1.56,0,1,77]
+return = [54.9,120.13,1.51,180,-1,77]
+hinge = [49.83,119.2,1.45,153,-7,72]
+bend = [56.21,120.14,1.57,-28,0,74]
+aft = [62.17,111.57,1.61,90,1,76]
+toe = [59.55,119.5,0.66,-15,-15,70]
+arc = [60.91,118.3,1.15,138,52,77]
+over = [60.8,119.1,2.86,-42,-72,86]
+[[section]]
+module = "end_m01ab"
+title = "Interrupted lighting"
+note = "The two sides of the long passage regain power at different points. The upright lamps stay lit."
+[section.shots]
+through = [62.24,116.41,1.56,-90,0,78]
+dim = [62.15,110.11,1.52,-90,0,81]
+rail = [62.4,109.27,1.34,68,59,80]
+feed = [63.03,106.31,1.55,28,-1,77]
+opposite = [61.18,106.2,1.56,137,0,75]
+trunk = [62.23,106,1.51,-90,1,78]
+fall = [61.83,104.55,1.58,-122,-26,74]
+[[section]]
+module = "end_m01ab"
+title = "Junction and damaged shutter"
+note = "Check the unbroken wall across from the turn, both curved returns and the sealed hatch."
+[section.shots]
+junction = [62.24,102.8,1.55,-65,3,76]
+cross = [60.6,96.05,1.57,3,-3,84]
+west = [72.26,96.01,1.51,180,1,78]
+crown = [62.62,96.03,1.23,0,59,81]
+drain = [63.08,97.41,0.56,23,-12,75]
+island = [64.22,96.11,2.91,0,-78,86]
+end = [62.21,88.04,1.52,-90,1,77]
+jam = [61.36,84.12,1.43,-64,-6,73]
+reverse = [62.22,84.1,1.55,90,0,77]
+[[section]]
+module = "end_m01ab"
+title = "Turn into stores"
+note = "Inspect the bend, casualties, sill and hatch return from the cargo side."
+[section.shots]
+turn = [68.21,96.02,1.52,-15,0,77]
+elbow = [72.8,95.6,1.39,-44,26,78]
+low = [74.43,94.47,0.58,-107,-13,72]
+gate = [76.86,91.48,1.6,-90,0,76]
+back = [76.89,83.18,1.57,90,-1,78]
+sill = [76.65,83.25,1.65,-82,-35,73]
+store = [76.9,78.45,1.6,90,0,77]
+[[section]]
+module="end_m01ab"
+title="Deck contact"
+note="Check the edge below the fallen crew and the sentry's stance."
+[section.shots]
+outer=[60.6,120.62,2.75,90,-89.9,62]
+step=[60.5,120.76,0.41,91,-9,62]
+side=[60.2,100.38,2.82,90,-89.9,80]
+near=[64.15,112.4,2.7,90,-89.9,63]
+inside=[74,92.72,2.74,90,-89.9,63]
+last=[79,89.21,2.7,90,-89.9,63]
+boots=[65.04,94.37,0.54,-80,-14,66]

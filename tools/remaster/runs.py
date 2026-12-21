@@ -3,9 +3,28 @@
 from math import cos, degrees, pi, radians, sin
 
 PITCH = 4.708
+# Half-spans to the tangent joints of the crossing and duel hall.
+ACROSS, ALONG = 4.975, 4.99
+# Duel spur limits, relative to the damaged hatch axis.
+SPUR_START, SPUR_END = -5.65, 10.59-ACROSS
+THROAT_HALF = 2.947
+TURN_RADIUS = 5.47
+# Object3001 and its repeats in the first passage. Four pressings per bay.
+LINER_RIB = .420
+LINER_PANEL = (PITCH - LINER_RIB) / 4
+LINER_FIELDS = ((.037, .404), (.455, .957))
 # Four panes per pressure frame. The central rib is wider than a glazing bar.
 PORT_DIVIDER = 1.277
 CHART_DROPS = (-6.811, -5.704, -3.313, -2.206)
+
+
+def shutter_slot(x, y, z=0):
+    """Protect a transverse shutter on both sides of a room boundary.
+
+    Leave the pockets, motor and sump outside the test. The fixed tracks
+    begin at 130 mm from the pivot, with 1 mm tolerance for their bevels.
+    """
+    return [[x - 2.89, y - .129, z - 1.32], [x + 2.89, y + .129, z + 1.58]]
 
 
 def tracks(job, x, y, back, front, *, yaw=90, z=0, jammed=False):
@@ -56,20 +75,20 @@ class Run:
             y += distance * sin(theta)
         return x, y, z + distance * self.grade, degrees(theta)
 
-    def protect_curve(self, name):
+    def protect_curve(self, name, *, half_width=1.1):
         """Cover a quarter turn with overlapping boxes along the swept route."""
         for i in range(13):
             x, y, z, _ = self.at(i * self.length / 12)
             self.job.clearance[f'{name}_{i}'] = [
-                [x - 1.1, y - 1.1, z - 1.215],
-                [x + 1.1, y + 1.1, z + 1.123],
+                [x - half_width, y - half_width, z - 1.215],
+                [x + half_width, y + half_width, z + 1.123],
             ]
 
-    def place(self, asset, distance, reverse=False, scale=1):
+    def place(self, asset, distance, reverse=False, scale=1, *, family='Passage'):
         x, y, z, yaw = self.at(distance)
         direction = -1 if reverse else 1
         self.job.put(
-            'Passage' + asset,
+            family + asset,
             x,
             y,
             yaw + (180 if reverse else 0),
@@ -102,8 +121,13 @@ class Run:
         paths.append([x, y, x + 5.4 * cos(angle), y + 5.4 * sin(angle), z - 1.267])
         paths.append([*self.start[:2], *self.at(self.length)[:2], z - 1.267])
 
-    def line(self, panels, *, walls=True, frames=True):
-        for name in ('Deck', 'Keel'):
+    def frame_pair(self, distance):
+        """Seat opposing lamps at the same seam without crossing the overhead."""
+        for reverse in (False, True):
+            self.place('Frame', distance, reverse)
+
+    def line(self, panels, *, walls=True, frames=True, ceiling='Keel'):
+        for name in ('Deck', ceiling):
             self.row(name, panels)
         if walls:
             for reverse in (False, True):

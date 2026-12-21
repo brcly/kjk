@@ -8,6 +8,7 @@
 import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput;
 import bevy_render::view::View;
 @if(RAIN_RINGS) import kjk::rain_ripples;
+@if(RAY_QUERIES) import kjk::rt_surface::lookup_hit_surface;
 
 @if(RAY_QUERIES) enable wgpu_ray_query;
 
@@ -23,7 +24,7 @@ struct SsrParams {
     // reflections under `RAIN_RINGS`.
     wave_time: vec4<f32>,
     // x: the share of the area's surroundings a missed reflection takes
-    // (`surroundings.rs`). yzw: unused.
+    // (`surroundings.rs`). y: usable reflection history. zw: unused.
     surroundings: vec4<f32>,
     // xyz: where the surroundings were shot, w: the radius of the sphere a
     // missed reflection is read on (0 for infinitely far).
@@ -37,39 +38,155 @@ fn sanitize_hdr(c: vec3<f32>) -> vec3<f32> {
 
 @if(SSR_HALF_COMPOSITE) {
 @group(0) @binding(0) var scene_tex: texture_2d<f32>;
-@group(0) @binding(1) var half_tex: texture_2d<f32>;
+@group(0) @binding(1) var reflection_tex: texture_2d<f32>;
 @group(0) @binding(2) var linear_sampler: sampler;
 @group(0) @binding(3) var<uniform> ssr: SsrParams;
+@group(0) @binding(4) var composite_depth: texture_depth_2d;
 
-// The half-size reflections, read through the hardware's bilinear filter. A
+@if(SSR_HISTORY) {
+@group(1) @binding(0) var history_tex: texture_2d<u32>;
+@group(1) @binding(1) var motion_tex: texture_2d<f32>;
+
+// Two words per pixel: 10 bits per HDR channel with more precision near
+// black, then reverse depth, the exact material tag and base attenuation.
+fn pack_history(s: vec4<f32>, tag: u32, z: f32) -> vec2<u32> {
+    let c = sanitize_hdr(s.rgb);
+    let q = vec3<u32>(round(sqrt(c / (1.0 + c)) * 1023.0));
+    let rgb = q.x | (q.y << 10u) | (q.z << 20u);
+    let depth = pack2x16float(vec2<f32>(z, 0.0));
+    let a = u32(round(sqrt(clamp(s.a, 0.0, 1.0)) * 255.0));
+    return vec2<u32>(rgb, depth | (tag << 16u) | (a << 24u));
+}
+
+fn unpack_reflection(h: vec2<u32>) -> vec4<f32> {
+    let q = vec3<f32>(vec3<u32>(h.x, h.x >> 10u, h.x >> 20u) & vec3<u32>(1023u)) / 1023.0;
+    let a = f32(h.y >> 24u) / 255.0;
+    return vec4<f32>(q*q / max(vec3<f32>(1.0) - q*q, vec3<f32>(1e-5)), a*a);
+}
+
+// The motion prepass follows the receiving surface, not the reflected
+// object. Keep a short history and confine it to this frame's local range.
+fn temporal_gloss(pixel: vec2<i32>, viewport: vec2<f32>, tag: f32, z: f32, current: vec4<f32>, sigma: vec4<f32>) -> vec4<f32> {
+    let motion = textureLoad(motion_tex, pixel, 0i).xy * viewport;
+    let speed = length(motion);
+    if ssr.surroundings.y < 0.5 || z <= 1e-6 || !(speed < 14.0) { return current; }
+    let p = vec2<f32>(pixel) - motion;
+    let base = vec2<i32>(floor(p));
+    let fraction = fract(p);
+    var weight = 0.0;
+    var accum = vec4<f32>(0.0);
+    for (var y = 0; y < 2; y++) {
+        for (var x = 0; x < 2; x++) {
+            let tap = base + vec2<i32>(x, y);
+            let bilinear = select(1.0 - fraction.x, fraction.x, x == 1)
+                * select(1.0 - fraction.y, fraction.y, y == 1);
+            if bilinear < 0.001 || any(tap < vec2<i32>(ssr.bounds.xy)) || any(tap >= vec2<i32>(ssr.bounds.zw)) { continue; }
+            let h = textureLoad(history_tex, tap, 0i).xy;
+            if ((h.y >> 16u) & 255u) != u32(tag - 2.0) { continue; }
+            let prev_z = unpack2x16float(h.y & 65535u).x;
+            let w = bilinear * (1.0 - smoothstep(0.004, 0.022, abs(prev_z - z) / z));
+            accum += unpack_reflection(h) * w;
+            weight += w;
+        }
+    }
+    if weight < 0.05 { return current; }
+    let radius = sigma * 1.4 + vec4<f32>(0.0008);
+    let prev = clamp(accum / weight, current - radius, current + radius);
+    return mix(current, prev, weight * 0.82 * (1.0 - smoothstep(0.0, 14.0, speed)));
+}
+}
+
+struct CompositeOutput {
+    @location(0) colour: vec4<f32>,
+    @if(SSR_HISTORY) @location(1) history: vec2<u32>,
+}
+
+// Limit the influence of isolated hot samples. Normalising by the sum of
+// weights preserves a broad highlight where neighbouring rays agree.
+fn gloss_weight(c: vec3<f32>) -> f32 {
+    return 1.0 / (1.0 + 6.0 * max(c.r, max(c.g, c.b)));
+}
+
+// Average the reflection and its matching attenuation, keeping the base
+// colour sharp. Reject neighbours across depth and material boundaries.
+fn resolve_gloss(pixel: vec2<i32>, uv: vec2<f32>, tag: f32, center: vec4<f32>, viewport: vec2<f32>) -> vec4<f32> {
+    let bin = floor((tag - 2.0) / 16.0);
+    if bin < 1.0 || ssr.frame_debug.z == 0u || ssr.wave_time.z == 0.0 {
+        return center;
+    }
+    let depth = textureLoad(composite_depth, pixel, 0i);
+    let texel = 1.0 / vec2<f32>(textureDimensions(reflection_tex));
+    // Cover two screen pixels in either trace mode, one for polished metal.
+    let radius = select(1, 2, bin >= 3.0 && texel.x * viewport.x < 1.5);
+    var weights = gloss_weight(center.rgb);
+    var sum = center * weights;
+    @if(SSR_HISTORY) var second = center * center * weights;
+    for (var y = -radius; y <= radius; y++) {
+        for (var x = -radius; x <= radius; x++) {
+            if x == 0 && y == 0 { continue; }
+            let offset = vec2<f32>(f32(x), f32(y)) * texel;
+            let p = pixel + vec2<i32>(round(offset * viewport));
+            if any(p < vec2<i32>(ssr.bounds.xy)) || any(p >= vec2<i32>(ssr.bounds.zw)) { continue; }
+            let other_tag = textureLoad(scene_tex, p, 0i).a;
+            if floor((other_tag - 2.0) / 16.0) != bin { continue; }
+            let dz = abs(textureLoad(composite_depth, p, 0i) - depth);
+            let sample = textureSampleLevel(reflection_tex, linear_sampler, uv + offset, 0.0);
+            let w = gloss_weight(sample.rgb) * (1.0 - 0.06 * f32(x*x + y*y))
+                * (1.0 - smoothstep(0.005, 0.025, dz / max(depth, 1e-6)))
+                * (1.0 - smoothstep(1.0, 4.0, abs(other_tag - tag)));
+            sum += sample * w;
+            @if(SSR_HISTORY) { second += sample * sample * w; }
+            weights += w;
+        }
+    }
+    let mean = sum / weights;
+@if(SSR_HISTORY) {
+    let sigma = sqrt(max(second / weights - mean * mean, vec4<f32>(0.0)));
+    return temporal_gloss(pixel, viewport, tag, depth, mean, sigma);
+} @else {
+    return mean;
+}
+}
+
+// Bilinear sampling also upsamples the half-resolution trace. A
 // half-size pixel that traced nothing holds zero, so it adds no reflection
 // and takes no light away.
 @fragment
-fn composite_half(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
+fn composite_half(in: FullscreenVertexOutput) -> CompositeOutput {
+    var output: CompositeOutput;
     let pixel_u = vec2<u32>(in.position.xy);
     let tex_size_i = vec2<i32>(textureDimensions(scene_tex));
     let pixel_i = clamp(vec2<i32>(pixel_u), vec2<i32>(0), tex_size_i - vec2<i32>(1));
     let src = textureLoad(scene_tex, pixel_i, 0i);
     if any(pixel_u < ssr.bounds.xy) || any(pixel_u >= ssr.bounds.zw) {
-        return vec4<f32>(sanitize_hdr(src.rgb), 1.0);
+        output.colour = vec4<f32>(sanitize_hdr(src.rgb), 1.0);
+        return output;
     }
     let debug_isolated = ssr.frame_debug.y != 0u || ssr.frame_debug.w != 0u;
     if src.a < 2.5 {
         if debug_isolated {
-            return vec4<f32>(0.0, 0.0, 0.0, 1.0);
+            output.colour = vec4<f32>(0.0, 0.0, 0.0, 1.0);
+            return output;
         }
-        return vec4<f32>(sanitize_hdr(src.rgb), 1.0);
+        output.colour = vec4<f32>(sanitize_hdr(src.rgb), 1.0);
+        return output;
     }
 
     let vp_origin = vec2<f32>(ssr.bounds.xy);
     let vp_size = max(vec2<f32>(ssr.bounds.zw - ssr.bounds.xy), vec2<f32>(1.0));
-    let half_uv = clamp((in.position.xy - vp_origin) / vp_size, vec2<f32>(0.0), vec2<f32>(1.0));
-    let s = textureSampleLevel(half_tex, linear_sampler, half_uv, 0.0);
+    let trace_uv = clamp((in.position.xy - vp_origin) / vp_size, vec2<f32>(0.0), vec2<f32>(1.0));
+    let center = textureSampleLevel(reflection_tex, linear_sampler, trace_uv, 0.0);
+    let s = resolve_gloss(pixel_i, trace_uv, src.a, center, vp_size);
+@if(SSR_HISTORY) {
+    output.history = pack_history(s, u32(src.a - 2.0), textureLoad(composite_depth, pixel_i, 0i));
+}
     if debug_isolated {
-        return vec4<f32>(sanitize_hdr(s.rgb), 1.0);
+        output.colour = vec4<f32>(sanitize_hdr(s.rgb), 1.0);
+        return output;
     }
     let out_col = src.rgb * (1.0 - clamp(s.a, 0.0, 1.0)) + s.rgb;
-    return vec4<f32>(sanitize_hdr(out_col), 1.0);
+    output.colour = vec4<f32>(sanitize_hdr(out_col), 1.0);
+    return output;
 }
 } @else {
 @group(0) @binding(0) var scene_tex: texture_2d<f32>;
@@ -127,6 +244,7 @@ const DDGI_NEAR_DIM_Z: u32 = 16u;
 const DDGI_FAR_DIM_X: u32 = 16u;
 const DDGI_FAR_DIM_Y: u32 = 16u;
 const DDGI_FAR_DIM_Z: u32 = 16u;
+const DDGI_NEAR_COUNT: u32 = 2048u;
 const DDGI_FAR_BASE: u32 = 2048u;
 const DDGI_TOTAL_COUNT: u32 = 6144u;
 const MAX_LIGHTS: u32 = 32u;
@@ -193,7 +311,7 @@ struct LightList {
 @group(0) @binding(9) var<storage, read> ddgi: DdgiVolume;
 @group(0) @binding(10) var<storage, read> lights: LightList;
 
-fn rt_ddgi_sample_cascade(is_far: bool, world_pos: vec3<f32>, n: vec3<f32>) -> vec4<f32> {
+fn rt_ddgi_sample_cascade(is_far: bool, world_pos: vec3<f32>, n: vec3<f32>, dynamic_only: bool) -> vec4<f32> {
     let origin = select(ddgi.header.near_origin_flags.xyz, ddgi.header.far_origin_unused.xyz, is_far);
     let spacing = max(
         select(ddgi.header.near_spacing_frame.xyz, ddgi.header.far_spacing_maxd.xyz, is_far),
@@ -263,10 +381,17 @@ fn rt_ddgi_sample_cascade(is_far: bool, world_pos: vec3<f32>, n: vec3<f32>) -> v
                     continue;
                 }
                 let w = tri * valid_w;
-                let x = ddgi_unpack_rgb(ddgi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].irrad[ax]);
-                let y = ddgi_unpack_rgb(ddgi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].irrad[ay]);
-                let z = ddgi_unpack_rgb(ddgi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].irrad[az]);
-                acc = acc + (x * nw.x + y * nw.y + z * nw.z) * w;
+                if dynamic_only {
+                    let x = ddgi_unpack_rgb(ddgi.dyn_irrad[min(slot, DDGI_NEAR_COUNT - 1u)].faces[ax]);
+                    let y = ddgi_unpack_rgb(ddgi.dyn_irrad[min(slot, DDGI_NEAR_COUNT - 1u)].faces[ay]);
+                    let z = ddgi_unpack_rgb(ddgi.dyn_irrad[min(slot, DDGI_NEAR_COUNT - 1u)].faces[az]);
+                    acc = acc + (x * nw.x + y * nw.y + z * nw.z) * w;
+                } else {
+                    let x = ddgi_unpack_rgb(ddgi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].irrad[ax]);
+                    let y = ddgi_unpack_rgb(ddgi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].irrad[ay]);
+                    let z = ddgi_unpack_rgb(ddgi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].irrad[az]);
+                    acc = acc + (x * nw.x + y * nw.y + z * nw.z) * w;
+                }
                 w_sum = w_sum + w;
             }
         }
@@ -282,20 +407,28 @@ fn rt_ddgi_sample(world_pos: vec3<f32>, surf_n: vec3<f32>) -> vec3<f32> {
         return vec3<f32>(0.0);
     }
     let n = select(vec3<f32>(0.0, 1.0, 0.0), normalize(surf_n), dot(surf_n, surf_n) > 1e-8);
-    // Pick a single cascade per reflection hit so SSR never double-samples and C1 never leaks
-    // into C0 wall gaps; fall back directly to C1 when RT GI is off (bit 64) or when baked
-    // areas only update C0 for dynamic combat bounce (bit 128).
-    if (flags & (64 | 128)) == 0 {
+    // C1 contains static light only. Baked rooms can also have local combat
+    // bounce in C0, but only while the near grid is updating (including decay).
+    let far_only = (flags & 64) != 0;
+    let baked_dynamic = (flags & 128) != 0;
+    let combat_active = (flags & 32) != 0;
+    var bounce = vec3<f32>(0.0);
+    if !far_only && (!baked_dynamic || combat_active) {
         let spacing0 = max(ddgi.header.near_spacing_frame.xyz, vec3<f32>(0.1));
         let p_bias0 = world_pos + n * 0.14;
         let d_rel0 = abs(p_bias0 - ddgi.header.cam_center.xyz) / (vec3<f32>(5.75, 2.15, 5.75) * spacing0);
-        if max(length(d_rel0.xz), d_rel0.y) < 0.80 {
-            let c0 = rt_ddgi_sample_cascade(false, world_pos, n);
-            return c0.rgb * c0.w;
+        let edge = max(length(d_rel0.xz), d_rel0.y);
+        if edge < select(0.80, 1.0, baked_dynamic) {
+            let c0 = rt_ddgi_sample_cascade(false, world_pos, n, baked_dynamic);
+            if !baked_dynamic {
+                // Full C0 already includes static and combat lighting.
+                return c0.rgb * c0.w;
+            }
+            bounce = c0.rgb * c0.w * (1.0 - smoothstep(0.68, 1.0, edge));
         }
     }
-    let c1 = rt_ddgi_sample_cascade(true, world_pos, n);
-    return c1.rgb * c1.w;
+    let c1 = rt_ddgi_sample_cascade(true, world_pos, n, false);
+    return c1.rgb * c1.w + bounce;
 }
 
 // What a ray-traced reflection gives: `found` is false when the surface is
@@ -316,7 +449,7 @@ fn rt_reflection_fallback(
     src_rgb: vec3<f32>,
     is_water_ssr: bool,
     cam_dist: f32,
-    half_mode: bool,
+    separate: bool,
 ) -> RtReflection {
     let debug_isolated = ssr.frame_debug.y != 0u || ssr.frame_debug.w != 0u;
     if !is_water_ssr && roughness > 0.36 {
@@ -337,8 +470,8 @@ fn rt_reflection_fallback(
     {
         hit_t = hit.t;
         let hit_pos = origin + refl_dir * hit.t;
-        let hit_n_raw = -refl_dir + vec3<f32>(0.0, 0.15, 0.0);
-        let hit_n = select(vec3<f32>(0.0, 1.0, 0.0), normalize(hit_n_raw), dot(hit_n_raw, hit_n_raw) > 1e-8);
+        let surface = lookup_hit_surface(hit.instance_custom_data, hit.geometry_index, hit.primitive_index, refl_dir);
+        let hit_n = surface.normal;
         var rad = rt_ddgi_sample(hit_pos, hit_n);
         if (ddgi.header.near_origin_flags.w & 2) == 0 && ddgi.header.sky_ambient.w > 0.01 {
             rad = rad + ddgi.header.sky_ambient.rgb * 0.20;
@@ -364,10 +497,19 @@ fn rt_reflection_fallback(
                 let c = max(lgt.color_multiplier.rgb, vec3<f32>(0.0));
                 let lcol = c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);
                 let lscale = select(0.30, 0.45, lgt.kind.z == LIGHT_COMBAT);
-                rad = rad + lcol * (lgt.color_multiplier.w * fall * fall * lscale);
+                // Only room triangles carry a geometric normal. Retain the
+                // omnidirectional approximation for untagged instances.
+                let facing = select(1.0, max(dot(hit_n, to_l) / max(d, 1e-4), 0.0), surface.has_normal);
+                rad = rad + lcol * (lgt.color_multiplier.w * fall * fall * lscale * facing);
             }
         }
-        hit_col = min(rad * 0.42, vec3<f32>(4.0));
+        // Emission is outgoing radiance, independent of the incident light.
+        // A whole triangle represents a lamp texel. Roll off that estimate
+        // by its peak channel so a single bright sample keeps its hue and
+        // cannot dominate the glossy footprint.
+        let peak = max(surface.emissive.r, max(surface.emissive.g, surface.emissive.b));
+        let lamp = surface.emissive / (1.0 + peak);
+        hit_col = min(rad * surface.albedo + lamp, vec3<f32>(4.0));
     }
 
     let hit_luma = dot(hit_col, vec3<f32>(0.299, 0.587, 0.114));
@@ -385,7 +527,7 @@ fn rt_reflection_fallback(
     ) * lit_conf;
     let atten_base = select(0.35, 0.55, is_water_ssr);
     let refl = sanitize_hdr(hit_col * weight);
-    if half_mode {
+    if separate {
         let atten = select(clamp(weight * atten_base, 0.0, 1.0), 1.0, debug_isolated);
         return RtReflection(true, vec4<f32>(refl, atten));
     }
@@ -510,14 +652,14 @@ fn surroundings_brdf(f0: f32, roughness: f32, ndotv: f32) -> f32 {
 // weighted as a screen hit would be, times their share. The ray from
 // `origin` is read where it leaves the sphere around the point the picture
 // was shot from, so nearby lights land where they stand.
-fn surroundings_reflection(src: vec4<f32>, origin: vec3<f32>, refl_dir: vec3<f32>, base_weight: f32, weight_cap: f32, atten_base: f32, roughness: f32, half_mode: bool) -> vec4<f32> {
+fn surroundings_reflection(src: vec4<f32>, origin: vec3<f32>, refl_dir: vec3<f32>, base_weight: f32, weight_cap: f32, atten_base: f32, roughness: f32, separate: bool) -> vec4<f32> {
     // Below the horizon the surroundings are the ground, which is on screen
     // or seen from the wrong place in the picture: a surface facing down
     // would mirror the lit floor in stripes.
     let above = smoothstep(-0.05, 0.15, refl_dir.y);
     let weight = clamp(base_weight * ssr.surroundings.x * above, 0.0, weight_cap);
     if weight <= 1e-4 {
-        return ssr_miss(src, half_mode);
+        return ssr_miss(src, separate);
     }
     // A ray that never leaves the sphere ahead of it, from a surface
     // outside the sphere, reads the picture as infinitely far.
@@ -536,7 +678,7 @@ fn surroundings_reflection(src: vec4<f32>, origin: vec3<f32>, refl_dir: vec3<f32
         }
     }
     let refl = sanitize_hdr(surroundings_sample(dir, roughness) * weight);
-    if half_mode {
+    if separate {
         let debug_isolated = ssr.frame_debug.y != 0u || ssr.frame_debug.w != 0u;
         return vec4<f32>(refl, select(clamp(weight * atten_base, 0.0, 1.0), 1.0, debug_isolated));
     }
@@ -547,8 +689,8 @@ fn surroundings_reflection(src: vec4<f32>, origin: vec3<f32>, refl_dir: vec3<f32
 }
 }
 
-fn ssr_miss(src: vec4<f32>, half_mode: bool) -> vec4<f32> {
-    if half_mode {
+fn ssr_miss(src: vec4<f32>, separate: bool) -> vec4<f32> {
+    if separate {
         return vec4<f32>(0.0, 0.0, 0.0, select(0.0, 1.0, ssr.frame_debug.y != 0u || ssr.frame_debug.w != 0u));
     }
     if ssr.frame_debug.y != 0u || ssr.frame_debug.w != 0u {
@@ -557,18 +699,18 @@ fn ssr_miss(src: vec4<f32>, half_mode: bool) -> vec4<f32> {
     return vec4<f32>(sanitize_hdr(src.rgb), 1.0);
 }
 
-fn trace_ssr(pixel_u: vec2<u32>, pixel_f: vec2<f32>, ign_xy: vec2<f32>, half_mode: bool) -> vec4<f32> {
+fn trace_ssr(pixel_u: vec2<u32>, pixel_f: vec2<f32>, ign_xy: vec2<f32>, separate: bool, reduced: bool) -> vec4<f32> {
     let tex_size_i = vec2<i32>(textureDimensions(scene_tex));
     let pixel_i = clamp(vec2<i32>(pixel_u), vec2<i32>(0), tex_size_i - vec2<i32>(1));
     let src = textureLoad(scene_tex, pixel_i, 0i);
     if any(pixel_u < ssr.bounds.xy) || any(pixel_u >= ssr.bounds.zw) {
-        if half_mode {
+        if separate {
             return vec4<f32>(0.0);
         }
         return vec4<f32>(sanitize_hdr(src.rgb), 1.0);
     }
     if src.a < 2.5 {
-        if half_mode {
+        if separate {
             return vec4<f32>(0.0);
         }
         if ssr.frame_debug.y != 0u {
@@ -580,7 +722,7 @@ fn trace_ssr(pixel_u: vec2<u32>, pixel_f: vec2<f32>, ign_xy: vec2<f32>, half_mod
     let depth_i = clamp(vec2<i32>(pixel_u), vec2<i32>(0), depth_size_i - vec2<i32>(1));
     let depth_val = textureLoad(depth_tex, depth_i, 0i);
     if depth_val <= 1e-6 {
-        if half_mode {
+        if separate {
             return vec4<f32>(0.0);
         }
         return vec4<f32>(sanitize_hdr(src.rgb), 1.0);
@@ -594,7 +736,7 @@ fn trace_ssr(pixel_u: vec2<u32>, pixel_f: vec2<f32>, ign_xy: vec2<f32>, half_mod
     @else let r_bin = min(packed >> 4u, 15u);
     let s_bin = min(packed & 15u, 15u);
     if s_bin == 0u {
-        return ssr_miss(src, half_mode);
+        return ssr_miss(src, separate);
     }
     let roughness = (f32(r_bin) / 15.0) * 0.52;
     let refl_str = f32(s_bin) / 15.0;
@@ -621,7 +763,7 @@ fn trace_ssr(pixel_u: vec2<u32>, pixel_f: vec2<f32>, ign_xy: vec2<f32>, half_mod
         let norm_i = clamp(vec2<i32>(pixel_u), vec2<i32>(0), norm_size_i - vec2<i32>(1));
         let raw_n = textureLoad(normal_tex, norm_i, 0i).rgb * 2.0 - vec3<f32>(1.0);
         if dot(raw_n, raw_n) <= 1e-6 {
-            if half_mode {
+            if separate {
                 return vec4<f32>(0.0);
             }
             return vec4<f32>(sanitize_hdr(src.rgb), 1.0);
@@ -637,7 +779,7 @@ fn trace_ssr(pixel_u: vec2<u32>, pixel_f: vec2<f32>, ign_xy: vec2<f32>, half_mod
     let view_dir = view_vec / max(cam_dist, 1e-4);
     if is_water_ssr {
         if cam_dist > 145.0 {
-            if half_mode {
+            if separate {
                 return vec4<f32>(0.0);
             }
             if ssr.frame_debug.y != 0u {
@@ -682,8 +824,19 @@ fn trace_ssr(pixel_u: vec2<u32>, pixel_f: vec2<f32>, ign_xy: vec2<f32>, half_mod
         h = (h ^ (h >> 15u)) * 2246822519u;
         h = (h ^ (h >> 13u)) * 3266489917u;
         h = h ^ (h >> 16u);
-        let radius = sqrt(f32(h & 65535u) / 65535.0);
-        let angle = f32(h >> 16u) / 65536.0 * 6.2831853;
+        var disk = vec2<f32>(f32(h & 65535u), f32(h >> 16u)) / 65536.0;
+@if(RAY_QUERIES) {
+        // One sample per sector of the disk in each 3x3 resolve footprint.
+        // Use trace pixels so the half-resolution pass also covers all nine.
+        let p = vec2<u32>(ign_xy);
+        // Cycle the radial stratum too, since edge rejection can leave a
+        // pixel without the full set of neighbours.
+        let sector = (p.x % 3u + (p.y % 3u) * 3u + ssr.frame_debug.x % 9u) % 9u;
+        let spin = f32(ssr.frame_debug.x % 256u) * (159.0 / 256.0);
+        disk = fract((vec2<f32>(f32(sector), f32(sector * 4u)) + disk) / 9.0 + vec2<f32>(0.0, spin));
+}
+        let radius = sqrt(disk.x);
+        let angle = disk.y * 6.2831853;
         let up = select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(base_n.y) < 0.99);
         let tangent = normalize(cross(up, base_n));
         let bitangent = cross(base_n, tangent);
@@ -710,7 +863,7 @@ fn trace_ssr(pixel_u: vec2<u32>, pixel_f: vec2<f32>, ign_xy: vec2<f32>, half_mod
     let max_weight = fresnel * refl_str * rough_fade * cam_fade * str_scale;
     let weight_fade = select(smoothstep(0.010, 0.025, max_weight), 1.0, is_water_ssr);
     if !is_water_ssr && max_weight < 0.010 {
-        return ssr_miss(src, half_mode);
+        return ssr_miss(src, separate);
     }
 
     // Reject reflections pointing predominantly back into the camera off grazing walls cleanly,
@@ -734,9 +887,9 @@ fn trace_ssr(pixel_u: vec2<u32>, pixel_f: vec2<f32>, ign_xy: vec2<f32>, half_mod
     // see the area's surroundings either.
     var blocked = false;
 }
-    let max_steps = select(select(18u, 10u, half_mode), select(22u, 14u, half_mode), is_water_ssr);
-    let max_dist = select(select(18.0, 12.0, half_mode), 140.0, is_water_ssr);
-    let step_mult = select(select(1.20, 1.32, half_mode), select(1.24, 1.32, half_mode), is_water_ssr);
+    let max_steps = select(select(18u, 10u, reduced), select(22u, 14u, reduced), is_water_ssr);
+    let max_dist = select(select(18.0, 12.0, reduced), 140.0, is_water_ssr);
+    let step_mult = select(select(1.20, 1.32, reduced), select(1.24, 1.32, reduced), is_water_ssr);
     let min_depth_val = select(1e-6, 1e-4, is_water_ssr);
     let clip_origin = view.clip_from_world * vec4<f32>(origin, 1.0);
     let clip_dir = view.clip_from_world * vec4<f32>(refl_dir, 0.0);
@@ -802,7 +955,7 @@ fn trace_ssr(pixel_u: vec2<u32>, pixel_f: vec2<f32>, ign_xy: vec2<f32>, half_mod
                 src.rgb,
                 is_water_ssr,
                 cam_dist,
-                half_mode,
+                separate,
             );
             if traced.found {
                 return traced.colour;
@@ -824,18 +977,18 @@ fn trace_ssr(pixel_u: vec2<u32>, pixel_f: vec2<f32>, ign_xy: vec2<f32>, half_mod
                 select(0.78, 0.82, is_water_ssr) * max(str_scale, 1.0),
                 select(0.42, 0.65, is_water_ssr),
                 roughness,
-                half_mode,
+                separate,
             );
         }
 }
-        return ssr_miss(src, half_mode);
+        return ssr_miss(src, separate);
     }
 
     // Binary refinement steps for sub-step contact accuracy.
     var lo_t = prev_t;
     var hi_t = hit_t;
     let binary_thick = select(1.35, 4.0, is_water_ssr);
-    let bin_steps = select(3u, 2u, half_mode);
+    let bin_steps = select(3u, 2u, reduced);
     let is_persp_ssr = view.clip_from_view[3][3] < 0.5;
     for (var j = 0u; j < bin_steps; j++) {
         let mid_t = 0.5 * (lo_t + hi_t);
@@ -878,7 +1031,7 @@ fn trace_ssr(pixel_u: vec2<u32>, pixel_f: vec2<f32>, ign_xy: vec2<f32>, half_mod
     let norm_size_i = vec2<i32>(textureDimensions(normal_tex));
     let hit_i = clamp(vec2<i32>(sample_texel), vec2<i32>(0), norm_size_i - vec2<i32>(1));
     if is_water_ssr && abs(textureLoad(scene_tex, hit_i, 0i).a - 17.0) < 0.6 {
-        if half_mode {
+        if separate {
             return vec4<f32>(0.0, 0.0, 0.0, select(0.0, 1.0, ssr.frame_debug.y != 0u));
         }
         if ssr.frame_debug.y != 0u {
@@ -913,7 +1066,7 @@ fn trace_ssr(pixel_u: vec2<u32>, pixel_f: vec2<f32>, ign_xy: vec2<f32>, half_mod
 
     let refl = sanitize_hdr(hit_col * weight);
     let atten_base = select(0.42, 0.65, is_water_ssr);
-    if half_mode {
+    if separate {
         return vec4<f32>(refl, clamp(weight * atten_base, 0.0, 1.0));
     }
     if ssr.frame_debug.y != 0u {
@@ -937,13 +1090,18 @@ fn trace_half(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let full_px = clamp(ssr.bounds.xy + half_u * 2u, ssr.bounds.xy, max_px);
 }
     let pixel_f = vec2<f32>(full_px) + vec2<f32>(0.5);
-    return trace_ssr(full_px, pixel_f, in.position.xy, true);
+    return trace_ssr(full_px, pixel_f, in.position.xy, true, true);
 }
 } @else {
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let pixel_u = vec2<u32>(in.position.xy);
-    return trace_ssr(pixel_u, in.position.xy, in.position.xy, false);
+@if(SSR_FULL_TRACE_RT) {
+    let origin = ssr.bounds.xy;
+    return trace_ssr(pixel_u + origin, in.position.xy + vec2<f32>(origin), in.position.xy, true, false);
+} @else {
+    return trace_ssr(pixel_u, in.position.xy, in.position.xy, false, false);
+}
 }
 }
 }

@@ -1,0 +1,45 @@
+title = "Endar Spire · Crew quarters workstations"
+
+[[section]]
+module = "end_m01aa"
+title = "Approach"
+note = "Compare the silhouette from the bunks and the shapes behind both sofas."
+[section.shots]
+wake = [15.43,17.97,0.10,90,4,68]
+seats = [15.43,23.15,0.13,90,2,72]
+front = [15.43,25.3,0.18,90,-3,68]
+port = [13.18,26.35,0.10,81,-4,70]
+starboard = [17.67,26.15,0.10,100,-5,72]
+
+[[section]]
+module = "end_m01aa"
+title = "At the desks"
+note = "Check each instrument, the chairs and the space for hands and knees."
+[section.shots]
+left = [14.32,28.31,0.04,87,-7,64]
+right = [16.40,28.31,0.04,92,-7,64]
+chair = [11.99,29.08,-0.03,8,-12,82]
+opposite = [18.88,29.20,0.04,172,-11,79]
+centre = [15.43,28.48,0.32,90,-18,78]
+
+[[section]]
+module = "end_m01aa"
+title = "Where the desk meets the hull"
+note = "Trace the returns where the lamps meet the wall and the counter."
+[section.shots]
+lights = [12.30,28.06,0.36,91,-2,78]
+lamps = [18.56,28.17,0.43,90,-3,76]
+edge = [11.94,28.13,-0.23,39,8,80]
+lip = [18.56,28.33,-0.24,146,9,80]
+underside = [15.42,27.70,-0.94,90,9,95]
+
+[[section]]
+module = "end_m01aa"
+title = "Footprint and circulation"
+note = "Compare the work surfaces, separation from the seats and the route past each end."
+[section.shots]
+plan = [15.43,29.04,1.73,90,-86,103]
+counter = [13.58,28.53,1.31,78,-61,70]
+surface = [17.25,28.43,1.31,98,-63,70]
+along = [11.58,26.20,0.46,52,-8,77]
+return = [19.41,26.10,0.26,131,-7,76]

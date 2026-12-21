@@ -36,6 +36,7 @@ const MAIN_CLAMPED: &[&str] = &[
     "ddgi.probes[",
     "ddgi.dyn_irrad[",
     "rt_direct.texels[",
+    "rt_direct.near_hits[",
     "shadow_rays_out.pixels[",
 ];
 
@@ -75,29 +76,33 @@ pub const EFFECTS_QUALITY: SystemShader =
     system_shader!(checked_by_build_script "effects_quality.wesl");
 pub const SHELL: SystemShader =
     system_shader!(checked_by_build_script "shell.wesl", clamped = ["sway["]);
-pub const SSR: SystemShader = system_shader!(checked_by_build_script "ssr.wesl", clamped = ["ddgi.probes[", "lights.lights["]);
+pub const SSR: SystemShader = system_shader!(checked_by_build_script "ssr.wesl", clamped = ["ddgi.probes[", "ddgi.dyn_irrad[", "lights.lights["]);
 pub const RT_DIRECT: SystemShader = system_shader!(checked_by_build_script
     "rt_direct.wesl",
     clamped = [
-        "res_prev[",
+        "previous[",
         "res_temp[",
-        "res_next[",
-        "irrad_prev[",
-        "irrad_next[",
+        "next_frame[",
         "out_grid.texels[",
-        "half_grid[",
+        "out_grid.near_hits[",
+        "half_grid.texels[",
+        "half_grid.near_hits[",
         "fitted[",
     ]
+);
+pub const RT_SURFACE: SystemShader = system_shader!(checked_by_build_script
+    "rt_surface.wesl",
+    clamped = ["ray_geoms[", "ray_tris["]
 );
 pub const RT_GI: SystemShader = system_shader!(checked_by_build_script
     "rt_gi.wesl",
     clamped = [
         "ddgi.probes[",
         "ddgi.dyn_irrad[",
+        "previous_gi.probes[",
+        "previous_gi.dyn_irrad[",
         "lights.lights[",
         "fitted[",
-        "ray_geoms[",
-        "ray_tris[",
     ]
 );
 pub const SHADOW_RAYS: SystemShader = system_shader!(checked_by_build_script
@@ -155,7 +160,7 @@ pub const RAIN_SPLASHES: SystemShader = system_shader!(checked_by_build_script
 );
 
 /// The hub's shaders but the main shader's modules.
-const OWN: [SystemShader; 28] = [
+const OWN: [SystemShader; 29] = [
     ODYSSEY,
     ODYSSEY_PREPASS,
     LIGHTING,
@@ -173,6 +178,7 @@ const OWN: [SystemShader; 28] = [
     SHELL,
     SSR,
     RT_DIRECT,
+    RT_SURFACE,
     RT_GI,
     SHADOW_RAYS,
     VOLUMETRICS,

@@ -190,32 +190,33 @@ def bulkhead(parent):
             splice.box('Lip', 'alloy', -0.24, 0, 0.01, 0.024, 0.293, 0.012, 0.002)
             for y in (-0.137, 0.137):
                 splice.box('Dog', 'rim', -0.241, y, 0.024, 0.027, 0.051, 0.052, 0.005)
-    # Recess the light in the actual channel. The metal lips are 213 mm
-    # inboard of the reference curve, the painted cheeks 229 mm.
+    # Close the centre of the casting in the same enamel above and below
+    # the lamp. Follow the curve through both reveals, including the split.
+    for section in (path[:5], path[8:]):
+        profile = ([(x - 0.227, z) for x, z in section]
+                   + [(x - 0.137, z) for x, z in reversed(section)])
+        s.profile('Centre skin', 'hull', profile, -0.209, 0.209, 0.009)
     arc = path[4:9]
-    for label, slot, lo, hi, w in (
-        ('Gasket', 'seal', -0.204, -0.145, 0.33),
-        ('Reflector', 'alloy', -0.217, -0.195, 0.272),
-        ('Lens', 'guide', -0.228, -0.211, 0.21),
+    # The cheeks stand 229 mm proud of the web datum. The two lenses sit
+    # 26 mm behind that face, with a narrow reveal on all four sides.
+    for label, slot, lo, hi, y, w in (
+        ('Gasket', 'seal', -0.184, -0.145, 0, 0.348),
+        ('Reflector', 'alloy', -0.193, -0.179, 0, 0.291),
+        ('Fore lens', 'guide', -0.203, -0.19, 0.066, 0.109),
+        ('Aft lens', 'guide', -0.203, -0.19, -0.066, 0.109),
+        ('Spline', 'iron', -0.209, -0.188, 0, 0.021),
     ):
         profile = [(x + lo, z) for x, z in arc] + [(x + hi, z) for x, z in reversed(arc)]
-        part = s.profile(label, slot, profile, -w / 2, w / 2, 0.004)
+        part = s.profile(label, slot, profile, y - w / 2, y + w / 2, 0.003)
         if slot == 'guide':
             fit_lens(part, 2, 1)
     for i in (4, 8):
         x, z = path[i]
         x0, z0 = path[i - 1]
         x1, z1 = path[i + 1]
-        stop = Section(parent, 'Ferrule', (x - 0.196, 0, z))
+        stop = Section(parent, 'Ferrule', (x - 0.197, 0, z))
         stop.frame @= Matrix.Rotation(atan2(x1 - x0, z1 - z0), 4, 'Y')
-        stop.box('Cap', 'iron', 0, 0, 0, 0.092, 0.329, 0.083, 0.009)
-    for x, z, angle in ((4.046, 0.738, 0.467), (4.076, 2.446, -0.582)):
-        vent = Section(parent, 'Return', (x, 0, z))
-        vent.frame @= Matrix.Rotation(angle, 4, 'Y')
-        vent.box('Frame', 'plate', 0.018, 0, 0, 0.112, 0.349, 0.285, 0.018)
-        vent.box('Inset', 'seal', -0.038, 0, 0, 0.032, 0.269, 0.227, 0.008)
-        for j in range(4):
-            vent.box('Vane', 'grate', -0.057, 0, (j - 1.5) * 0.054, 0.031, 0.249, 0.022, 0.004)
+        stop.box('Cap', 'rim', 0, 0, 0, 0.048, 0.329, 0.042, 0.006)
 
 
 def sleeve(parent):

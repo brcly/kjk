@@ -1,0 +1,44 @@
+title = "Endar Spire · Crew quarters walls and windows"
+
+[[section]]
+module = "end_m01aa"
+title = "Across the room"
+note = "Compare the colour bands, port window rhythm, lamps and the two lengths of starboard wall beside the hatch."
+[section.shots]
+port = [15.52,22.0,0.16,180,2,73]
+starboard = [15.36,25.96,0.12,0,3,68]
+berth = [15.45,26.38,-0.23,-90,5,65]
+sill = [12.40,21.98,0.35,180,4,74]
+cabinets = [17.31,27.81,0.05,-19,6,61]
+
+[[section]]
+module = "end_m01aa"
+title = "Glazing and returns"
+note = "Check the first and last bay, mullions, curved head, sill returns and the opening above the footlocker."
+[section.shots]
+forward = [12.74,17.11,0.24,180,6,70]
+aft = [12.81,27.13,0.26,180,6,70]
+reveal = [11.72,21.07,0.48,180,24,61]
+rake = [11.43,19.66,0.62,115,7,63]
+run = [12.56,28.16,0.23,248,2,70]
+
+[[section]]
+module = "end_m01aa"
+title = "Service and access"
+note = "Follow the locker fronts to the hatch and deck. Inspect the jamb, floor clearance and the counter-facing view."
+[section.shots]
+latch = [19.18,26.74,0.38,0,9,61]
+rail = [11.94,22.83,0.18,180,-13,54]
+hatch = [17.05,19.37,0.09,21,2,73]
+along = [18.69,23.63,0.04,63,3,67]
+seats = [15.36,18.29,0.23,89,1,57]
+
+[[section]]
+module = "end_m01aa"
+title = "Service runs"
+note = "Trace the pipes across cabinet seams and past the window divider. Check sleeves, clearance and terminations into the frames."
+[section.shots]
+pipes = [11.38,22.0,0.22,180,0,46]
+opposite = [19.96,27.67,0.20,0,0,46]
+joint = [11.16,20.93,0.15,128,3,46]
+endcap = [19.82,26.31,0.13,311,5,53]

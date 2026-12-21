@@ -4,7 +4,7 @@ For a complete cabin, command module and escape deck build from local surveys, s
 
 For the next environment, start with the [production workflow](PRODUCTION.md), [gameplay findings](REVIEW.md) and [KJK environment art skill](skills/kjk-environment-art/SKILL.md). The cabin is the specialist reference build. Shared static collections use `rooms.py`, `blender_republic.py` and `styles/republic.toml`. To install the skill elsewhere, copy its directory with symlinks dereferenced so its research reference travels with it.
 
-See [the art direction study](ART-DIRECTION.md) for visual references and the review cameras. For this pass regenerate the forward wall, seats and leather, lining, structure and openings together in a fresh staging directory. Keep any edited Blender sources separately. The air lines in `Lining` terminate beside the fuses in `Headwall`. The guarded lamp and service socket belong to `Collar`. Export both stationary opening collections before rebuilding the full room with the moving and story groups.
+See [the art direction study](ART-DIRECTION.md) for visual references and the review cameras. For this pass regenerate the bedding, forward wall, seats and leather, lining, structure, openings, workstations and story props together in a fresh staging directory. Keep any edited Blender sources separately. `Lining` uses the four staggered instrument recesses in `cabin_layout.py`. Blender checks their evaluated bounds and identifying features before export. Rebuild the liner together with the transverse frames in `Arches` and use the room bake for the cool return on the ceiling. `Collar` carries the stationary jambs, segmented lamps and threshold. Keep the cabin free of corridor alarm and reader fittings. Export both stationary opening collections before rebuilding the full room with the moving and story groups.
 
 This is the first environment study in the [graphics roadmap](../../docs/KOTOR-REMASTER.md). The preview replaces the opaque crew quarters from deck to vaulted ceiling, including the beds, curved seats, workstations and hatch surround. The optional moving parts use the original hatch and footlocker animations. The window glass, walkmesh and scripted opening stay in the game.
 
@@ -27,23 +27,29 @@ Stage all generated `rs_*.tga`, `rs_*.txi` and `rs_*.tpc` files from `target/ber
 
 ```sh
 export KJK_ROOM_ART="$PWD/target/berth/art/m01aa_01a.json"
-KJK_AA=taa KJK_SSR=full KJK_PBR=1 target/release/kjk play --lighting enhanced --stage end_m01aa
+python3 tools/remaster/preview.py target/release/kjk play --lighting enhanced --stage end_m01aa
 ```
 
 For independent reference captures, record **Original (Remaster off)** with `KJK_ROOM_ART` unset, then **Remaster on** with the current manifest. Relaunch for each capture. Keep the same camera, lens, exposure, resolution and frame timing. Show the original first or on the left. Use the following camera for a fixed comparison.
 
 ```sh
-KJK_AA=taa KJK_SSR=full KJK_PBR=1 target/release/kjk module k1 end_m01aa \
+python3 tools/remaster/preview.py target/release/kjk module k1 end_m01aa \
   --lighting enhanced --headless --size 1600x900 \
   --cmds 'camera 15.33 23.8 0.27 -95 4; wait 60f; screenshot berth; dump berth; quit'
 ```
 
 ## Live room preview
 
+The preview launcher, matched review and live switch check share [one graphics profile](preview.py). Full quality requests hardware shadows, direct lighting in lightmapped rooms, dynamic global illumination and full-resolution reflections. It uses TAA, physically based materials, high ambient occlusion and contact shadows. The engine still checks hardware support. Normal game preferences are unchanged.
+
+Full previews stabilise glossy reflections over time using motion vectors. Set `KJK_PREVIEW_RT=half` for half-resolution reflections with spatial filtering only or `KJK_PREVIEW_RT=off` for a raster comparison. F10 changes the environment while keeping the graphics profile fixed. Use the same profile for both sides of each art comparison. An explicit preview profile takes priority over individual graphics variables.
+
+Full and half previews use Ultra volumetrics at strength 1.0. Where the local light pass runs, scattering follows the length of fitted lamps. With hardware rays, a visibility check between the air and each significant source limits glow through intervening geometry. Raster previews use High. Check the [lighting review](REVIEW.md#light-in-the-air) for the intended contrast.
+
 With the same manifest and staged files, launch the viewer and press **F10** to switch between the original and replacement meshes. The room starts remastered. Both sets of meshes and textures stay resident and share the same animation nodes, lighting settings and scene data. Use the independent captures above to check for differences caused by shared data.
 
 ```sh
-KJK_ROOM_ART_LIVE=1 KJK_AA=taa KJK_SSR=full KJK_PBR=1 \
+KJK_ROOM_ART_LIVE=1 python3 tools/remaster/preview.py \
   target/release/kjk module k1 end_m01aa --lighting enhanced
 ```
 
@@ -73,7 +79,9 @@ blender --factory-startup -b -t 5 --python-exit-code 1 \
   -P tools/remaster/blender_bunk.py -- target/berth/spare.blend
 ```
 
-The script settles the blanket over two collision guides, then applies the cloth simulation. Save artist edits in the resulting file. Sculpt the base mesh or adjust the live smoothing, subdivision and thickness modifiers. The visible mattress and frame are placement guides. Only renderable meshes in the `Bedding` collection are exported. Work in metres with +Z up, the origin at the mattress surface and the pillow toward -Y. The active UV map uses one repeat per metre. Keep material slot names `rs_linen`, `rs_duvet` and optionally `rs_band`. KJK supplies the finishes. Blender shader nodes and lights stay in Blender.
+The script settles the blanket over two collision guides, then applies the cloth simulation. Save artist edits in the resulting file. Sculpt the base mesh or adjust the live smoothing, subdivision and thickness modifiers. The visible mattress and frame are placement guides. Only renderable meshes in the `Bedding` collection are exported. Work in metres with +Z up, the origin at the mattress surface and the pillow toward -Y.
+
+The pillow uses metre UVs with `rs_linen` and optional `rs_band` piping. Keep a single 0–1 UV map on the `rs_turnback` blanket with V starting at the pillow. Its binding, turned facing and repair follow the cloth through the simulation. The baker checks the facing direction and contact against the rounded mattress. Older scenes with a repeating `rs_duvet` still load. KJK supplies the finishes. Blender shader nodes and lights stay in Blender.
 
 After saving edits, rerun just the export and bake.
 
@@ -84,7 +92,7 @@ python3 -B tools/remaster/berth.py target/berth/art-blender target/berth/occlusi
   --bedding target/berth/bedding.npz
 ```
 
-Stage this output as above in its own disposable view. Use `camera 14.71 18.7 .04 -121 -24 48` to inspect the fold, pillow and stripe. Inspect both sides for clipping, especially after a new simulation. Omit `--bedding` for the standalone procedural build. Keep the editable scene and generated files outside the game installation.
+Stage this output as above in its own disposable view. Use `camera 14.71 18.7 .04 -121 -24 48` to inspect the fold, pillow and stripe. Use `reviews/quarters-berths.toml` to compare the head, foot and both long edges with the original. Check the pillow and shoulder contact through the scripted wake-up after changing the bedding. Omit `--bedding` for the standalone procedural build. Keep the editable scene and generated files outside the game installation.
 
 ## Optional Blender headwall
 
@@ -108,7 +116,7 @@ The two options are independent. Omit `--bedding` to keep both procedural beds. 
 
 ## Blender workstations and Cycles finishes
 
-The rear workstations use an editable Blender source with two scenes. **Crew stations** contains the port and starboard desks, pedestals, monitor housings, keyboards, rotary controls, sliders and lamp hoods. **Worktop tooling** contains the detailed machining model, the Principled materials and a separate flat bake receiver. Both worktops share a finish. Keep the centre aisle and the three existing chair positions clear.
+The rear workstations use two Blender scenes. **Crew stations** contains the cantilevered counters, amber terminals, swept housings, wall lining and recessed light banks. **Worktop tooling** contains the detailed machining model, the Principled materials and a separate flat bake receiver. Both counters share that finish. Keep the central gap and all three chair positions clear.
 
 Create the source once. The generator refuses to replace an existing file.
 
@@ -117,7 +125,7 @@ blender --factory-startup -b -t 6 --python-exit-code 1 \
   -P tools/remaster/blender_stations.py -- target/berth/Stations.blend
 ```
 
-Edit the source in Blender. The `Stations` collection uses metres, with the origin at the forward edge of the work surface on the room centerline. +Y points toward the monitors. The visible worktop spans 2.74 × 1.032 m per side. The room builder places this collection at local coordinates (-0.28, 6.478, -0.519). The room still supplies the background light banks, wall liners, loose tabletop props, chairs and instrument graphics.
+Edit the `Stations` collection in metres. The origin sits on the cabin centreline at the front edge of the work surface. +Y points toward the monitors. `berth.py` places it at (−0.28, 6.431, −0.563). The counter extends 850 mm across each outer arm and 1.82 m along the inner return. The light apertures use room heights measured independently of the counter. Rebuild `Watch` with the counter if you change `DESK_Z` in `cabin_layout.py`. The room supplies the chairs, headset and screen artwork.
 
 Re-export the geometry and rebake the finish after editing. Keep the material names and the active UV layers in the room collection. The tooling scene uses a mesh named `Bake receiver` and source materials with linked Base Color and Roughness inputs on a Principled BSDF, a numeric Metallic input and a `cavity` custom property. The exporter reads the Cycles results before any display transform and leaves the saved material nodes intact.
 
@@ -133,7 +141,7 @@ python3 -B tools/remaster/berth.py target/berth/art-stations target/berth/occlus
 
 Supply `--stations` and `--worktop` together. Omit both to keep the procedural desks. The other Blender options remain independent. The high-detail plates, fasteners and grip ribs contribute to 2048 × 768 color, tangent normal and packed roughness/metalness/cavity maps through a selected-to-active bake. KJK uses the exported maps on the low-poly tops. Other desk parts use the shared cabin finishes. The usual Embree lighting pass runs over the complete assembly after import.
 
-Check both stations from `15.44 24.7 .32 90 -6 53`, the rotary controls from `13.42 28.35 .15 80 -39 42` and the work surface from `16.3 28.23 -.01 94 -29 47`.
+Use `reviews/quarters-stations.toml`. Check the lamps and silhouette in `front`, chair clearance at `plan` and the work surface in `chair` and `opposite`. The importer checks both visible instrument faces, all twelve lamps, the clear end of each bank and the space beneath each desk. The dark housings intentionally overlap the upper lights.
 
 ## Blender seating
 
@@ -146,7 +154,9 @@ blender -b --factory-startup -t 6 --python-exit-code 1 \
   -P tools/remaster/blender_seats.py -- "$d/Seats.blend"
 ```
 
-Edit both curved seats in the `Cabin seats` scene. Keep the `Banquettes` collection centered on the aisle. Its room offset is (-0.269, 1.686, 0) metres. The importer checks the entire triangle span against the 0.998 m opening. Edit the single `Swivel` in the `Desk chair` scene at the original prop origin. All three instances reuse the existing positions and orientations.
+Edit both curved seats in the `Cabin seats` scene. Keep the `Banquettes` collection centered on the aisle. Its room offset is (-0.269, 1.686, 0) metres. The importer checks the entire triangle span against the 0.998 m opening. Edit the single `Swivel` in the `Desk chair` scene at the original prop origin. All three instances reuse the existing positions and orientations. `Swivel` is the export name for K1’s folded pedestal chair. Use the original open-backed shell, brace and two floor bars as the silhouette guide.
+
+The backrest uses `rs_hide` and the darker horizontal cushion uses `rs_seat`. Both dyes use the same baked grain, stitching and roughness. Re-export `Banquettes` to pick up the separate inserts. The bench pivot, aisle, radius and seat pitch in `cabin_layout.py` also locate the folding game on the second cushion.
 
 The cushions have fixed compression, folds and raised piping. The `Leather sample` scene supplies grain, recessed seams and thread for the shared 1536 × 1536 color, tangent normal and packed roughness/metalness/cavity maps. Save the edited file and run the following from the repository root to export both collections, bake the material and assemble the room with the previous Blender assets.
 
@@ -170,7 +180,9 @@ Omit `--seating` to keep the procedural seats. Check the end lights from `17.45 
 
 ## Blender ceiling and wall liners
 
-Generate the source once. Edit the `Lining` collection in room coordinates. The locker banks and port cabinets follow the section in `hull.py`. The four cabinet fronts behind the interactive footlocker share a vertical plane. The backing turns into the hull at the ends of the bank and under the sill. Regenerate the lining after changing this profile so the grips and doors stay aligned with the backing. The pressure frames, window reveals, hatch and end wall backing still come from the room builder.
+Edit the `Lining` collection in room coordinates. The recessed lower lockers use `locker_banks` and `locker_section` in `hull.py`. The latter gives the depth below the room datum and X at the painted surface. The backing, catches and flanges follow the same bends. Preserve the bunk vents and the shallower bank across the room. Regenerate and export `Lining` and `Deck` together when changing these profiles. Check the ends of the grating and the open footlocker lid with `reviews/quarters-lockers.toml` and in play.
+
+The ceiling pressings use a 3×3 atlas in `rs_crown`. The cover outlines in `cabin_layout.py` drive both the cuts in the liner and the wear in the material. Regenerate `Lining` and export its UVs before baking this finish. The room builder rejects older exports whose panels cross atlas cells. A flat export with compatible UVs can still pass that check, so inspect the recessed edges using the last three views in `reviews/quarters-ceiling.toml`.
 
 ```sh
 d=target/berth
@@ -190,7 +202,7 @@ python3 -B tools/remaster/berth.py "$d/art-lining" "$d/occlusion" \
   --seating "$d/seating" --lining "$d/Lining.npz"
 ```
 
-Inspect the ceiling from `15.64 20.23 .48 96 45 63`, the hatch from `15.5 20.24 -.04 5 4 58` and the locker fronts from `17.31 27.81 .05 -19 6 61`. The importer rejects triangle bounds crossing the hatch. For seating edits, check the tray ends at a grazing angle beside the horizontal lamps. The red return sits 8.8 mm behind the upright at a radius of 2 m on all four ends.
+Inspect the ceiling from `15.64 20.23 .48 96 45 63`, the hatch from `15.5 20.24 -.04 5 4 58` and the locker fronts from `17.31 27.81 .05 -19 6 61`. The importer rejects triangle bounds crossing the hatch. Check each seat end from a grazing angle. The opal lens, seal, trim and casting follow one curved L profile. The lens should meet only its gasket. Inspect the rolled cushion lip and the transition to the backrest from both sides. The blue kick panels must meet the end casting without projecting into the aisle.
 
 
 ## Blender deck and transverse arches
@@ -204,7 +216,9 @@ blender -b --factory-startup -t 8 --python-exit-code 1 \
   -P tools/remaster/blender_structure.py -- "$d/structure/Structure.blend"
 ```
 
-Edit the `Deck` and `Arches` collections in room coordinates. Each center plate has its own collection. Keep its upper surface at -1.317 m and leave the tread fittings below -1.310 m. The side walks and the hatch grating reach -1.275 m. The higher platform under the lockers ends before the door. The short starboard arch lands above the hatch collar. These meshes only affect rendering. The game supplies the walkmesh and moving hatch.
+Edit the `Deck` and `Arches` collections in room coordinates. Keep the central deck at −1.317 m. A continuous sloping edge meets the side walks and hatch grating at −1.275 m. The six clipped panels along the windows sit 9 mm proud of that walk. The higher platform under the lockers ends before the door. The short starboard arch lands above the hatch collar. These meshes only affect rendering. The game supplies the walkmesh and moving hatch.
+
+Regenerate `Lining`, `Deck` and `Arches` together when changing `hull.ARCH_BAYS`. Each triple gives the leading edge, centre and trailing edge in room coordinates. The three centres are at Y = −2.796, 2.304 and 7.404 m. The last arch closes the computer end of the room and sets the limit of the locker and pipe run. The importer checks for stale lining, missing spans, side lamps and diffuser geometry. Review both ends and the hatch with `reviews/quarters-arches.toml`.
 
 Re-export both collections after editing and assemble the room with the other Blender assets. Omit `--structure` for the original procedural floor and frames.
 
@@ -226,7 +240,9 @@ Check the service cover from `15.48 21.77 -.46 91 -40 47`, the door track from `
 
 ## Blender hatch and windows
 
-Generate the editable source once. The `Collar` collection contains the curved returns, pressure seals, lamps and sill rails. The `Windows` collection holds three paired recesses with separate mullions, louvers and illuminated sills. The first pair reaches 1.165 m back to the glazing and the other two reach 0.315 m. The original door leaves, glass and interactive locker remain in the game.
+The `Collar` collection contains the curved returns, pressure seals, lamps and sill rails. The `Windows` collection holds three paired recesses with separate mullions, pale bevels and bolted sills. The first pair reaches 1.165 m back to the glazing and the other two reach 0.315 m. The original door leaves, glass and interactive locker remain in the game.
+
+When upgrading earlier cabin exports, regenerate and export both `Windows` and `Lining` before baking. The new window returns use `rs_frit`. The pipe runs sit in the lining and continue under each pair of panes. Mixing the old and new collections can leave competing sill details. Use `reviews/quarters-walls.toml` to compare the bays, tray ends and route past the locker.
 
 ```sh
 d=target/berth
@@ -285,17 +301,21 @@ python3 -B tools/remaster/berth.py "$d/art-cabin" "$d/occlusion" \
 
 The loader matches the template and room-local anchor, then checks the model name, rigid nodes and source triangle counts before changing that instance. A binding mismatch leaves the original prop in place. The inverse rest transform puts the new geometry in each node's local coordinates. The original animation hierarchy, door transition plane, inventory and interactions stay intact. Surfaces with a local reflection probe take indirect light from its coarsest mip along their current normals. No lightmap is attached to moving geometry.
 
-Check `end_door01` from `16.32 20.83 .08 -1 1 53` and `end_locker01` from `12.22 22.39 -.21 199 -19 48`. Watch the shutter clear the lintel, the tongues slide between the two skins of each wing, and the lid catches clear the latch shoes. Compare each pose against the original with `KJK_ROOM_ART` unset.
+Check `end_door01` from `16.32 20.83 .08 -1 1 53` and `end_locker01` from `12.22 22.39 -.21 199 -19 48`. Watch the shutter clear the lintel, the tongues slide between the two skins of each wing, and the lid clear the blue keypad. Compare each pose against the original with `KJK_ROOM_ART` unset.
 
 ## Interrupted watch
 
-The environment review standard is in [the graphics plan](../../docs/KOTOR-REMASTER.md#environment-review-standard). The spare bunk, one seat and the navigation desk carry the story in this room. The player berth, aisle and interactive objects stay clear. The cards, headset, kit bag and spilled drink are static scenery.
+The environment review standard is in [the graphics plan](../../docs/KOTOR-REMASTER.md#environment-review-standard). The board, spare cards and headset are static scenery. The occupants work opposite shifts. The game on the sofa is an imagined pastime and the players remain unidentified. Both berths, the aisle and interactive objects stay clear. The editable kit bag is held in reserve.
 
 The travel board depicts the deciding set of a K1 Pazaak match. Two gold markers on each rail show two sets won apiece. The near player drew 9 and 8, played +2 and stood on 19. The far player drew 10, 5 and 8, then used −4 to return to 19. Read each row from its own side. The face-down stack is the main deck.
 
-For card changes, check the K1 bindings in `crates/game/src/pazaak_view.rs`. The yellow-green main cards have unsigned values. The blue and red side cards show the sign in both the central window and the corner badge. The Blender model builds these details from geometry and the built-in font. Check the deal from `16.593 25.196 -.075 65.36 -73.2 40` and the far player's view from `16.79 25.632 -.201 245.36 -61 43`.
+For card changes, check the K1 bindings in `crates/game/src/pazaak_view.rs`. The yellow-green main cards have unsigned values. The blue and red side cards show the sign in both the central window and the corner badge. The Blender model builds these details from geometry and the built-in font.
 
-Generate the source once and save any artist edits in the Blender file. The three collections share the room origin. The bag straps follow the same cross sections as the canvas. The felt under the board settles into one cushion. The cup rests on the two rolled rims. Keep the contact points when moving a prop.
+Use [the lounge cameras](reviews/quarters-lounge.toml) for the deal. Check `left` and `right` from the adjacent seats, `over` for the open aisle side of the draw pile and `low` for contact. Each player should read their own row upright. The blue modifier belongs by the aisle and the red one by the outer seat. Only the soft pad touches the upholstery. `check_game_fit` checks the side cards, cushion seams, rigid case and felt against the imported bench. Re-export `Cards` with the updated `Banquettes` before baking. Older boards facing into the backrest fail this check.
+
+The two desks share the `Watch` collection. The headset lead runs from the ear shell to a plug on the curved return. At the opposite terminal, a hinged case holds two strapped stacks of spares made with the same builder as the board. Only one −3 face is visible. They do not count towards either player's score. Keep the case on a single panel. Leave the release slots on the service covers clear.
+
+Generate the source once and save any artist edits in the Blender file. The collections share the room origin. Keep each prop in contact with its support. Only `Cards` and `Watch` are placed in the cabin.
 
 ```sh
 d=target/berth
@@ -308,7 +328,7 @@ Export after editing. Use the Blender bedding, seats and workstations as the sup
 
 ```sh
 d=target/berth
-for group in BerthKit Cards Watch
+for group in Cards Watch
 do
   blender -b "$d/story/Watch.blend" -t 8 --python-exit-code 1 \
     -P tools/remaster/blender_export.py -- "$d/story/$group.npz" "$group"
@@ -320,7 +340,7 @@ python3 -B tools/remaster/berth.py "$d/art-cabin" "$d/occlusion" \
   --openings "$d/openings" --moving "$d/moving" --story "$d/story" --polish
 ```
 
-The importer checks each group against a room-local box. The worktop uses denser lighting samples under the headset and drink. If either moves, check the sampling regions in `desk_contacts` in station coordinates before rebaking. Inspect the bag from `13.83 18.46 -.072 -104 -24 41`, the board from `16.19 24.7 .052 55 -51 39`, and the spill from `18.38 28.68 -.316 135 -19 42`. Inspect the whole room from the occupied berth and both sides of the hatch. Render the same shots again without `KJK_ROOM_ART` for the original.
+The importer checks each group against a room-local box. `check_watch_fit` checks the desk footprints and contacts after the Blender transforms. `desk_contacts` locates fine lighting samples from the exported low points, including the cable. Re-export `Watch` when changing either desk prop. Use [the crew review](reviews/quarters-crew.toml) to follow the lead from the earpiece to the socket, check the case at grazing height and inspect the deal from the aisle. Compare the original and remastered rooms with the same camera and lighting settings.
 
 
 ## Deck lighting and furniture contact
@@ -335,7 +355,7 @@ Inspect both sides of the live switch. At `16.53 20.02 -.91 -65 -9 51`, look for
 
 ## Reviewing the materials
 
-Use a fresh export of the Blender structure with the full room command above. The deck now uses three staggered plate finishes, two traffic directions and a separate finish under the raised grips by the hatch. Keep the UVs of the lift sockets and quarter-turn fasteners aligned with the hardware. The bake supplies abrasion and contact shadows around those parts. The visible shapes come from the Blender mesh.
+Generate a fresh Blender structure with the full room command above. The two pressings use the separate UV spans of `object69` in K1's `m01aa_01a`. A texture tile contains four repeats with different wear. Preserve the smaller pattern past the transverse strip and the paired slots in each repeat. Keep the stampings shallow in the normal map. Use `reviews/quarters-deck.toml` to check the shape at `aisle`, the line weight at `grazing` and the abrasion at `worn`.
 
 The `--polish` pass gives the occupied bunk a dedicated blanket surface, a fitted vinyl pad and a painted rail. Keep the animation clearance down the center of the blanket when adjusting the folds in `tucked`. The spare bunk still uses the Blender cloth simulation. Both blankets use the same twill pattern. Regenerate all maps and the lighting bake together when changing either bed.
 
@@ -343,13 +363,23 @@ Compare off then on at `17.04 18.95 -.34 -66 -23 46` for the binding and pad. Ch
 
 ## First watch
 
-Regenerate the Blender structure and re-export the deck and arches together. The center aisle and the turn toward the hatch have separate finishes. Their roughness maps follow the direction of foot traffic. Rebuild the complete room with the interrupted watch command above, including `--polish`. Replacing only the deck leaves the reflections and lamp bake out of date.
+Regenerate the Blender structure and re-export the deck and arches together. `cabin_layout.py` supplies the deck limits and inlay positions to both Blender and the floor lightmap. The importer checks the exported faces against these landmarks. Rebuild the complete room with the interrupted watch command above, including `--polish`. Replacing only the deck leaves the reflections and lamp bake out of date.
 
-With Enhanced lighting, the guarded warning light above the hatch pulses every 2.85 seconds. The glass, moving panels and nearby deck share one renderer clock. This is an art preview independent of mission events. The light uses distance, surface orientation, cavity and gloss. It casts no dynamic shadows and does not relight the baked air or actors.
+Use `reviews/quarters-watch.toml` for the original and remastered cabin. Check the upright lamp pockets with `glass`, `grazing` and `reverse`. The bake tests the nearest surface on 180 rays into the five arch lights and 54 rays into the shared spine and tube banks. Run a full room import after changing the lining, arch cheeks or bunk fittings. An isolated Blender export cannot catch one collection hiding another.
 
-The **base** TXI for the lens and each receiving material carries eight finite values. Set `pulse_x`, `pulse_y`, `pulse_z` in Odyssey world metres, `pulse_range` between 0.05 and 32 metres, `pulse_r`, `pulse_g`, `pulse_b` between 0 and 16 in linear light with at least one positive channel, and `pulse_seconds` between 1 and 120. An incomplete or out-of-range set disables the pulse. Only the emissive room lens should use this setting among the light sources.
+For other locations that call for a warning pulse, the renderer supports the following settings. The **base** TXI for the lens and each receiving material carries eight finite values. Set `pulse_x`, `pulse_y`, `pulse_z` in Odyssey world metres, `pulse_range` between 0.05 and 32 metres, `pulse_r`, `pulse_g`, `pulse_b` between 0 and 16 in linear light with at least one positive channel, and `pulse_seconds` between 1 and 120. An incomplete or out-of-range set disables the pulse. Only the emissive room lens should use this setting among the light sources.
 
-Hold the camera at `15.5 20.76 -.06 0 1 56` for two cycles. Check the lens and its reflection on the red door band. Watch the white rim and adjacent lockers for unwanted flashes. Compare the original first, then switch on the preview without moving the camera.
+Build `Collar` for the quarters and `PassageCabinSeal` for the corridor faces of doors 01 and 02. Both use `reveal_lights` in `blender_openings.py`. The export checks the depth and inward-facing area of the five panes per jamb and reserves space for the moving shutters. Use [the passage hatch views](reviews/passage-seals.toml) and `reviews/quarters-hatch.toml`. Check the header and threshold at grazing angles, then walk through both openings in both directions.
+
+When reusing Blender exports for `02a`, regenerate both `blender_passage.py` and `blender_passage_liner.py`. The first supplies the complete end walls, including the recessed lamps, thresholds and tread pads. The second fits the skins, narrow frames, deck and lighting to this corridor. Rebuild the room manifest with `passage.py` and bake the whole room. A fresh `ship.py` build selects both libraries automatically. Use [the first passage cameras](reviews/passage-hull.toml) to check the fit, especially the broken sheets at deck height.
+
+Use `reviews/quarters-light.toml` to inspect the complete light bake. Compare `view` and `back` first, then check `deck`, `lid`, `work` and both sides of the hatch. The lamp power in `berth.py` feeds the offline visibility, bounce, air and reflection bake. `quarters.py` supplies the soft return around the light banks, lockers, seats and fixed jambs. Rebuild the full cabin after changing either.
+
+The broad maroon returns have shaded borders. `jamb_faces` samples their inward faces so the vertex bake can distinguish the open surface from the contact shadow. Door 01 uses rigid nodes with no secondary UVs. `cabin_hatch` splits the cabin-facing enamel at export and supplies a low, constant blue fill through the surface glow term. The original node transforms still drive both sides. Inspect the moving edge as well as the closed leaves, since the fill travels with the paint.
+
+Enhanced lighting can add a pair of finite strips to explicitly named receiving materials. See `cabin_strips` in `berth.py`. Set all 14 keys in the base texture's TXI. The pair is centred at module coordinates `strip_x/y/z` with opposite XY offsets `strip_dx/dy`. Use metres for `strip_length`, `strip_width` and `strip_range`. Set `strip_r/g/b` to the linear light intensity per channel. A zero vector for `strip_face_x/y` gives two upright, two-sided strips. A horizontal facing vector gives horizontal bars perpendicular to it that fade behind the fixture.
+
+The shader evaluates the two strips at the shaded world position, so a sliding leaf moves through the light. Keep `strip_diffuse` at 1 for that paint and 0 for specular response alone on surfaces with baked diffuse lighting. There is no shadow query. Limit the range to the local bay and check all surfaces sharing that texture, including the opposite side of a closed door. The cabin uses separate receivers for the hatch, the deck at the bunks and the worktop.
 
 ## Viewports and instrument glass
 

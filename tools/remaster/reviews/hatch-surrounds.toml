@@ -1,0 +1,49 @@
+title = "Endar Spire · Hatch surrounds"
+
+[[section]]
+module = "end_m01ab"
+title = "Escape pods"
+note = "Check the recessed lights against the liner, the deck joint and the reverse view from Carth."
+[section.shots]
+pods = [82.35,45.35,1.54,88,-2,87]
+returning = [82.22,42.5,1.5,89,-2,83]
+side = [83.63,47.53,1.27,131,-3,76]
+pilot = [82.4,47.61,1.46,90,27,81]
+threshold = [82.39,47.37,0.49,90,-4,91]
+low = [83.47,47.94,0.28,42,-12,90]
+port = [81.04,47.89,1.5,150,0,94]
+desk = [82.36,44.96,1.45,55,-2,87]
+
+[[section]]
+module = "end_m01ab"
+title = "Power room"
+note = "Follow both offset openings past the bench, locker doors and conduit."
+[section.shots]
+power = [82.56,51.6,1.55,-90,0,80]
+bench = [82.68,54.64,1.43,-92,-3,84]
+cheek = [83.4,49.99,1.51,-39,2,91]
+foot = [81.87,50.33,0.41,-145,-16,86]
+inside = [79.61,61.39,1.44,90,0,78]
+socket = [78.15,63.11,1.44,122,-3,82]
+upper = [80.17,63.95,1.95,68,24,95]
+
+[[section]]
+module = "end_m01ab"
+title = "Stores"
+note = "Look across the terminal, both sides of the route into power and back towards the passage."
+[section.shots]
+store = [79.61,68.84,1.42,-90,0,78]
+terminal = [80.99,69.52,1.44,-77,0,90]
+jamb = [78.5,66.16,1.45,-135,0,77]
+cargo = [76.86,77.71,1.52,90,-1,82]
+back = [76.88,84.96,1.42,-90,0,78]
+
+[[section]]
+module = "end_m01aa"
+title = "Transfer station"
+note = "Check the same rails on the first deck including the return into the crossing."
+[section.shots]
+junction = [46.57,47.16,0.09,90,0,78]
+aisle = [46.56,54.07,0.11,-90,-1,79]
+arch = [45.49,49.66,0.15,139,6,87]
+control = [47.96,52.64,0.24,-38,2,87]

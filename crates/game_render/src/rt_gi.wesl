@@ -11,6 +11,8 @@
 // doors; characters excluded via `RAY_STATIC = 6u`) with unified `max_ray_dist` (40 m) and
 // `sun_reach` (42 m), and clamp Chebyshev moment distances per cascade to preserve occlusion.
 
+import kjk::rt_surface::{decode_22, lookup_hit_surface};
+
 enable wgpu_ray_query;
 
 const DDGI_NEAR_DIM_X: u32 = 16u;
@@ -36,8 +38,6 @@ const FITTED_COLOUR_MOST: f32 = 4.0;
 const FIGHT_CORE: f32 = 0.45;
 // Rooms (bit 1) + placeables/doors (bit 2), excluding characters (bit 0 only).
 const RAY_STATIC: u32 = 6u;
-const RAY_ROOM: u32 = 0x40000u;
-const NO_ROOM: u32 = 255u;
 const GOLDEN_ANGLE: f32 = 2.39996323;
 
 struct DdgiHeader {
@@ -123,19 +123,13 @@ struct LightList {
     world_phase_xz: vec4<f32>,
 }
 
-struct RayTri {
-    w0: u32,
-    w1: u32,
-    w2: u32,
-}
-
 @group(0) @binding(0) var<storage, read_write> ddgi: DdgiVolume;
 @group(0) @binding(1) var<uniform> gi_params: RtGiParams;
 @group(0) @binding(2) var scene_rays: acceleration_structure;
 @group(0) @binding(3) var<storage, read> lights: LightList;
 @group(0) @binding(4) var<storage, read> fitted: array<vec4<u32>>;
-@group(0) @binding(5) var<storage, read> ray_geoms: array<vec2<u32>>;
-@group(0) @binding(6) var<storage, read> ray_tris: array<RayTri>;
+// Bindings 5 and 6 belong to rt_surface. Neighbours can be in other workgroups.
+@group(0) @binding(7) var<storage, read> previous_gi: DdgiVolume;
 
 var<workgroup> w_dir: array<vec4<f32>, 64>;
 var<workgroup> w_rad: array<vec4<f32>, 64>;
@@ -153,10 +147,6 @@ fn sanitize_scalar(x: f32, hi: f32) -> f32 {
 
 fn luma3(c: vec3<f32>) -> f32 {
     return dot(c, vec3<f32>(0.299, 0.587, 0.114));
-}
-
-fn decode_22(c: vec3<f32>) -> vec3<f32> {
-    return pow(max(c, vec3<f32>(0.0)), vec3<f32>(2.2));
 }
 
 fn probe_valid_weight(back_ratio: f32) -> f32 {
@@ -200,80 +190,6 @@ fn fitted_room_scale(room: u32, len_words: u32) -> f32 {
     }
     let s = bitcast<f32>(fitted_word(FITTED_SCALES + room, len_words));
     return select(1.0, s, s > 1e-4 && s < 64.0);
-}
-
-fn unpack_rgb9e5(v: u32) -> vec3<f32> {
-    if v == 0u {
-        return vec3<f32>(0.0);
-    }
-    let exp_i = i32((v >> 27u) & 31u) - 24;
-    let scale = exp2(f32(exp_i));
-    return vec3<f32>(
-        f32(v & 511u),
-        f32((v >> 9u) & 511u),
-        f32((v >> 18u) & 511u),
-    ) * scale;
-}
-
-fn oct_decode_n(packed: u32) -> vec3<f32> {
-    let e = unpack2x16snorm(packed);
-    var v = vec3<f32>(e.x, e.y, 1.0 - abs(e.x) - abs(e.y));
-    if v.z < 0.0 {
-        let sx = select(-1.0, 1.0, v.x >= 0.0);
-        let sy = select(-1.0, 1.0, v.y >= 0.0);
-        let vx = (1.0 - abs(v.y)) * sx;
-        let vy = (1.0 - abs(v.x)) * sy;
-        v.x = vx;
-        v.y = vy;
-    }
-    return select(vec3<f32>(0.0, 1.0, 0.0), normalize(v), dot(v, v) > 1e-8);
-}
-
-struct HitSurface {
-    albedo: vec3<f32>,
-    emissive: vec3<f32>,
-    normal: vec3<f32>,
-    room: u32,
-    has_emissive: bool,
-    has_normal: bool,
-}
-
-fn lookup_hit_surface(custom_data: u32, geom_idx: u32, prim_idx: u32, ray_dir: vec3<f32>) -> HitSurface {
-    let fallback_raw = -ray_dir + vec3<f32>(0.0, 0.2, 0.0);
-    let fallback_n = select(vec3<f32>(0.0, 1.0, 0.0), normalize(fallback_raw), dot(fallback_raw, fallback_raw) > 1e-8);
-    if (custom_data & RAY_ROOM) == 0u {
-        return HitSurface(vec3<f32>(0.42), vec3<f32>(0.0), fallback_n, NO_ROOM, false, false);
-    }
-    let n_geoms = arrayLength(&ray_geoms);
-    let n_tris = arrayLength(&ray_tris);
-    if n_geoms == 0u || n_tris == 0u {
-        return HitSurface(vec3<f32>(0.42), vec3<f32>(0.0), fallback_n, NO_ROOM, false, false);
-    }
-    let geom_slot = (custom_data & 0xffffu) + geom_idx;
-    if geom_slot >= n_geoms {
-        return HitSurface(vec3<f32>(0.42), vec3<f32>(0.0), fallback_n, NO_ROOM, false, false);
-    }
-    let gm = ray_geoms[min(geom_slot, n_geoms - 1u)];
-    let room = gm.y & 0xffu;
-    let tri_count = gm.y >> 8u;
-    if tri_count == 0u {
-        return HitSurface(vec3<f32>(0.42), vec3<f32>(0.0), fallback_n, room, false, false);
-    }
-    let tri_idx = gm.x + min(prim_idx, tri_count - 1u);
-    let tri = ray_tris[min(tri_idx, n_tris - 1u)];
-    let srgb = vec3<f32>(
-        f32(tri.w0 & 0xffu),
-        f32((tri.w0 >> 8u) & 0xffu),
-        f32((tri.w0 >> 16u) & 0xffu),
-    ) / 255.0;
-    let albedo = decode_22(srgb);
-    let has_emissive = ((tri.w0 >> 24u) & 1u) != 0u;
-    let emissive = select(vec3<f32>(0.0), unpack_rgb9e5(tri.w1), has_emissive);
-    var wn = oct_decode_n(tri.w2);
-    if dot(wn, -ray_dir) < 0.0 {
-        wn = -wn;
-    }
-    return HitSurface(albedo, emissive, wn, room, has_emissive, true);
 }
 
 fn eval_fitted_at(pos: vec3<f32>, surf_n: vec3<f32>, hit_room: u32, max_eval: u32, seed_in: u32) -> vec3<f32> {
@@ -565,27 +481,42 @@ fn sample_cascade_prev(is_far: bool, pos: vec3<f32>, n: vec3<f32>, use_dyn: bool
                 }
                 let abs_cell = cell + cell_bias;
                 let slot = select(near_slot_of_cell(abs_cell), far_slot_of_cell(abs_cell), is_far);
-                let cs = ddgi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].cell_state;
-                let rel_w = ddgi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].reloc.w;
-                if cs.w <= 0 || any(cs.xyz != abs_cell) || abs(rel_w - gen) >= 0.5 {
+                let cs = previous_gi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].cell_state;
+                let relocation = previous_gi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].reloc;
+                if cs.w <= 0 || any(cs.xyz != abs_cell) || abs(relocation.w - gen) >= 0.5 {
                     continue;
                 }
-                let back_r = ddgi_unpack_aux(ddgi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].irrad[0]);
+                let back_r = ddgi_unpack_aux(previous_gi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].irrad[0]);
                 let valid_w = probe_valid_weight(back_r);
                 if valid_w <= 1e-4 {
                     continue;
                 }
-                let w = trilinear * valid_w;
+                // Use the distance distribution facing the hit. Back-facing and
+                // occluded probes must not carry light through a bulkhead on later bounces.
+                let probe_pos = (vec3<f32>(cell) + vec3<f32>(0.5)) * spacing + relocation.xyz;
+                let delta = pos - probe_pos;
+                let dist = max(length(delta), 1e-4);
+                let dir = delta / dist;
+                let facing = smoothstep(-0.35, 0.2, -dot(n, dir));
+                let d2 = dir * dir;
+                let i = min(slot, DDGI_TOTAL_COUNT - 1u);
+                let moments = previous_gi.probes[i].vis[select(1u, 0u, dir.x > 0.0)].xy * d2.x
+                    + previous_gi.probes[i].vis[select(3u, 2u, dir.y > 0.0)].xy * d2.y
+                    + previous_gi.probes[i].vis[select(5u, 4u, dir.z > 0.0)].xy * d2.z;
+                let variance = max(moments.y - moments.x * moments.x, 0.01);
+                let excess = max(0.0, dist - moments.x);
+                let visibility = variance / (variance + excess * excess);
+                let w = trilinear * valid_w * facing * visibility * visibility;
                 var irr: vec3<f32>;
                 if use_dyn {
-                    let x = ddgi_unpack_rgb(ddgi.dyn_irrad[min(slot, DDGI_NEAR_COUNT - 1u)].faces[ax]);
-                    let y = ddgi_unpack_rgb(ddgi.dyn_irrad[min(slot, DDGI_NEAR_COUNT - 1u)].faces[ay]);
-                    let z = ddgi_unpack_rgb(ddgi.dyn_irrad[min(slot, DDGI_NEAR_COUNT - 1u)].faces[az]);
+                    let x = ddgi_unpack_rgb(previous_gi.dyn_irrad[min(slot, DDGI_NEAR_COUNT - 1u)].faces[ax]);
+                    let y = ddgi_unpack_rgb(previous_gi.dyn_irrad[min(slot, DDGI_NEAR_COUNT - 1u)].faces[ay]);
+                    let z = ddgi_unpack_rgb(previous_gi.dyn_irrad[min(slot, DDGI_NEAR_COUNT - 1u)].faces[az]);
                     irr = x * nw.x + y * nw.y + z * nw.z;
                 } else {
-                    let x = ddgi_unpack_rgb(ddgi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].irrad[ax]);
-                    let y = ddgi_unpack_rgb(ddgi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].irrad[ay]);
-                    let z = ddgi_unpack_rgb(ddgi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].irrad[az]);
+                    let x = ddgi_unpack_rgb(previous_gi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].irrad[ax]);
+                    let y = ddgi_unpack_rgb(previous_gi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].irrad[ay]);
+                    let z = ddgi_unpack_rgb(previous_gi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].irrad[az]);
                     irr = x * nw.x + y * nw.y + z * nw.z;
                 }
                 acc = acc + irr * w;
@@ -593,7 +524,8 @@ fn sample_cascade_prev(is_far: bool, pos: vec3<f32>, n: vec3<f32>, use_dyn: bool
             }
         }
     }
-    return vec4<f32>(select(vec3<f32>(0.0), acc / max(w_sum, 1e-4), w_sum > 1e-4), w_sum);
+    // Never amplify a single nearly hidden probe to full strength.
+    return vec4<f32>(acc / max(w_sum, 0.12), w_sum);
 }
 
 fn sample_prev_ddgi_near(pos: vec3<f32>, surf_n: vec3<f32>) -> vec3<f32> {
@@ -797,14 +729,14 @@ fn write_axis_and_finish(
     if same_cell {
         let age = f32(max(prev_age, 1));
         let alpha_static = select(max(base_alpha, 1.0 / (age + 1.0)), 1.0, escaped);
-        let prev_irr = ddgi_unpack_rgb(ddgi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].irrad[axis]);
+        let prev_irr = ddgi_unpack_rgb(previous_gi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].irrad[axis]);
         irrad_rgb = sanitize_hdr(mix(prev_irr, cur_r, alpha_static));
         if need_dyn {
-            let prev_dyn = ddgi_unpack_rgb(ddgi.dyn_irrad[min(slot, DDGI_NEAR_COUNT - 1u)].faces[axis]);
+            let prev_dyn = ddgi_unpack_rgb(previous_gi.dyn_irrad[min(slot, DDGI_NEAR_COUNT - 1u)].faces[axis]);
             dyn_rgb = sanitize_hdr(mix(prev_dyn, cur_d, alpha_dyn));
             dyn_max = max(dyn_rgb.x, max(dyn_rgb.y, dyn_rgb.z));
         }
-        let prev_vis = ddgi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].vis[axis];
+        let prev_vis = previous_gi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].vis[axis];
         // Snap back_r on escape so the one-shot reset does not repeat for multiple noisy frames;
         // otherwise keep 0.25 hysteresis on back_ratio so wall-edge probes do not flicker.
         let alpha_back = select(0.25, 1.0, escaped);
@@ -920,9 +852,9 @@ fn update_far(
     let abs_cell = vec3<i32>(abs_cx, abs_cy, abs_cz);
     let cell = abs_cell - cell_bias;
 
-    let cs = ddgi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].cell_state;
-    let reloc = ddgi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].reloc;
-    let vis0_w = ddgi_unpack_aux(ddgi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].irrad[0]);
+    let cs = previous_gi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].cell_state;
+    let reloc = previous_gi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].reloc;
+    let vis0_w = ddgi_unpack_aux(previous_gi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].irrad[0]);
     let same_cell = all(cs.xyz == abs_cell) && abs(reloc.w - gen) < 0.5 && cs.w > 0;
 
     // Pair-aligned stagger keeps both probes in a 64-thread workgroup on the same cadence.
@@ -997,9 +929,9 @@ fn update_near(
     let abs_cell = vec3<i32>(abs_cx, abs_cy, abs_cz);
     let cell = abs_cell - cell_bias;
 
-    let cs = ddgi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].cell_state;
-    let reloc = ddgi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].reloc;
-    let vis0_w = ddgi_unpack_aux(ddgi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].irrad[0]);
+    let cs = previous_gi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].cell_state;
+    let reloc = previous_gi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].reloc;
+    let vis0_w = ddgi_unpack_aux(previous_gi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].irrad[0]);
     let same_cell = all(cs.xyz == abs_cell) && abs(reloc.w - gen) < 0.5 && cs.w > 0;
 
     let prev_reloc = select(vec3<f32>(0.0), reloc.xyz, same_cell);
@@ -1010,12 +942,12 @@ fn update_near(
         && length(probe_pos - gi_params.combat_bounds.xyz) <= gi_params.combat_bounds.w;
     var has_prev_dyn = false;
     if dyn_active && !in_combat && same_cell {
-        has_prev_dyn = ddgi_unpack_aux(ddgi.dyn_irrad[min(slot, DDGI_NEAR_COUNT - 1u)].faces[0]) > 1e-4
-            || ddgi_unpack_aux(ddgi.dyn_irrad[min(slot, DDGI_NEAR_COUNT - 1u)].faces[1]) > 1e-4
-            || ddgi_unpack_aux(ddgi.dyn_irrad[min(slot, DDGI_NEAR_COUNT - 1u)].faces[2]) > 1e-4
-            || ddgi_unpack_aux(ddgi.dyn_irrad[min(slot, DDGI_NEAR_COUNT - 1u)].faces[3]) > 1e-4
-            || ddgi_unpack_aux(ddgi.dyn_irrad[min(slot, DDGI_NEAR_COUNT - 1u)].faces[4]) > 1e-4
-            || ddgi_unpack_aux(ddgi.dyn_irrad[min(slot, DDGI_NEAR_COUNT - 1u)].faces[5]) > 1e-4;
+        has_prev_dyn = ddgi_unpack_aux(previous_gi.dyn_irrad[min(slot, DDGI_NEAR_COUNT - 1u)].faces[0]) > 1e-4
+            || ddgi_unpack_aux(previous_gi.dyn_irrad[min(slot, DDGI_NEAR_COUNT - 1u)].faces[1]) > 1e-4
+            || ddgi_unpack_aux(previous_gi.dyn_irrad[min(slot, DDGI_NEAR_COUNT - 1u)].faces[2]) > 1e-4
+            || ddgi_unpack_aux(previous_gi.dyn_irrad[min(slot, DDGI_NEAR_COUNT - 1u)].faces[3]) > 1e-4
+            || ddgi_unpack_aux(previous_gi.dyn_irrad[min(slot, DDGI_NEAR_COUNT - 1u)].faces[4]) > 1e-4
+            || ddgi_unpack_aux(previous_gi.dyn_irrad[min(slot, DDGI_NEAR_COUNT - 1u)].faces[5]) > 1e-4;
     }
 
     let pair_id = wg_id.x;

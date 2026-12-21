@@ -1,7 +1,7 @@
 """Quarter-turn, junction deck and pressure closures for the Republic passage kit."""
 
 import sys
-from math import atan2, cos, pi, radians, sin
+from math import atan2, cos, pi, radians, sin, sqrt
 from pathlib import Path
 
 from mathutils import Matrix
@@ -10,8 +10,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_casualty import ASSEMBLIES as CASUALTY
 from blender_export import export
 from blender_headwall import Section
+from blender_openings import reveal_lights, sweep
 from blender_passage import DECK, DRAIN_BAR, DRAIN_CENTER, DRAIN_PITCH, DRAIN_RAILS, roll, tube
+from blender_passage_liner import fan_skin
+from blender_passage_liner import roll as liner_roll
 from blender_republic import library
+from runs import LINER_RIB, THROAT_HALF
 
 RADIUS = 5.04
 
@@ -39,8 +43,16 @@ def elbow(parent, *, damaged=False):
             (RADIUS + y, z) for i in range(14) for y, z in [roll(top, a + (b - a) * i / 13, depth)]
         ]
 
+    def around(u, d, z):
+        angle = u*pi/2
+        return (-(RADIUS-d)*cos(angle), (RADIUS-d)*sin(angle), z)
+
     for top in (True, False):
         sweep('Return seal', 'seal', shell(top, 0, 1, -0.025) + shell(top, 0, 1, -0.081)[::-1])
+        if not damaged:
+            # The drain already carries the bottom fifth of the lower sheet.
+            fan_skin(s, around, top, collar=True, profile=roll, begin=0. if top else .196)
+            continue
         for a, b, mat in [(0.002, 0.19, 'pearl'), (0.196, 0.748, 'hull'), (0.755, 1, 'locker')]:
             if not top and a == 0.002:
                 # The curved foot panel shares the deck's drain datum.
@@ -69,7 +81,7 @@ def elbow(parent, *, damaged=False):
     rail('Lower lip', 'alloy', 2.447, 0.142, 1.535, 0.063)
 
 
-def curved_drain(s, base, point, sx, sy, span):
+def curved_drain(s, base, point, sx, sy, span, *, curb=False):
     """Carry the passage drain and foot panel around the same quarter ellipse."""
     s.frame = base
 
@@ -108,6 +120,10 @@ def curved_drain(s, base, point, sx, sy, span):
                 for side, dz in [(-1, -0.082), (1, -0.082), (1, 0), (-1, 0)]
             ]
             sweep('Drain rail', slot, profile, a, b, 0.004)
+        if curb:
+            sweep('Enamel curb', 'frame',
+                  [(x, DECK+z, 0) for x,z in ((2.5295,-.078), (2.6105,-.078),
+                                                (2.6105,.012), (2.5295,.012))], a, b, .004)
         sweep('Foot liner', 'kick', panel(0.003, 0.196, 0, -0.055), a + 0.003, b - 0.003, 0.008)
         sweep(
             'Inspection strip',
@@ -131,7 +147,7 @@ def curved_drain(s, base, point, sx, sy, span):
     s.frame = base
 
 
-def junction_deck(parent, *, cross=False):
+def junction_deck(parent):
     """Continuous treads. In room space the branch runs east and the trunk north."""
     s = Section(parent, 'Junction deck')
     # Author along local X so the trunk length can be fitted without
@@ -151,26 +167,13 @@ def junction_deck(parent, *, cross=False):
 
     # Buried backing stops light leaks through the expansion joints.
     plate('Trunk pan', 'seal', 0, 0, half * 2, span * 2, -0.038)
-    branches = (-1, 1) if cross else (1,)
+    branches = (1,)
     for side in branches:
         plate('Branch pan', 'seal', side * (RADIUS + half) / 2, 0, RADIUS - half, half * 2, -0.038)
 
     for sx in (-1, 1):
         for sy in (-1, 1):
-            if cross:
-                # Cut the four surrounding plates to the actual service ring.
-                arc = [
-                    (sx * 1.197 * cos(i * pi / 36), sy * 1.197 * sin(i * pi / 36))
-                    for i in range(19)
-                ]
-                end = half - 0.007
-                sheet(
-                    'Cover quadrant',
-                    'walk',
-                    arc + [(0, sy * end), (sx * end, sy * end), (sx * end, 0)],
-                )
-            else:
-                plate('Hub', 'walk', sx * half / 2, sy * half / 2, half - 0.014, half - 0.014)
+            plate('Hub', 'walk', sx * half / 2, sy * half / 2, half - 0.014, half - 0.014)
 
     # Match the paired corridor plates, inset catches and centre seam.
     for along, length, sides in [(True, span, (-1, 1)), (False, RADIUS, branches)]:
@@ -221,25 +224,24 @@ def junction_deck(parent, *, cross=False):
                 sheet('Corner tread', 'walk', [(sx * half, sy * half), *arc])
                 sheet('Corner pan', 'seal', [(sx * half, sy * half), *arc], -0.038)
 
-    if not cross:
-        # Continuous service strip along the wall opposite the branch.
-        plate('Side pan', 'seal', -1.947, 0, 1.446, span * 2, -0.038)
-        for x, width, top, slot in DRAIN_RAILS:
-            plate('Drain rail', slot, -x, 0, width, span * 2, top)
-        count = 2 * round(span / DRAIN_PITCH)
-        width, length, top, bevel = DRAIN_BAR
-        for i in range(count):
-            y = (i + 0.5 - count / 2) * (2 * span / count)
-            plate('Drain', 'grate', -DRAIN_CENTER, y, length, width, top, bevel)
-        for i in range(4):
-            y = (i - 1.5) * span / 2
-            plate('Load strip', 'border', -1.681, y, 0.899, span / 2 - 0.014, -0.001)
-            plate('Edge paint', 'oxide', -2.101, y, 0.041, span / 2 - 0.035, 0.001, 0.001)
-            for j in range(8):
-                plate('Grip', 'grate', -1.928, y + (j - 3.5) * 0.112, 0.181, 0.069, 0.002, 0.003)
-            for dy in (-0.858, 0.858):
-                plate('Flush lift', 'iron', -1.45, y + dy, 0.063, 0.215, 0.0015, 0.003)
-                plate('Hand slot', 'seal', -1.45, y + dy, 0.031, 0.138, 0.0035, 0.002)
+    # Continuous service strip along the wall opposite the branch.
+    plate('Side pan', 'seal', -1.947, 0, 1.446, span * 2, -0.038)
+    for x, width, top, slot in DRAIN_RAILS:
+        plate('Drain rail', slot, -x, 0, width, span * 2, top)
+    count = 2 * round(span / DRAIN_PITCH)
+    width, length, top, bevel = DRAIN_BAR
+    for i in range(count):
+        y = (i + 0.5 - count / 2) * (2 * span / count)
+        plate('Drain', 'grate', -DRAIN_CENTER, y, length, width, top, bevel)
+    for i in range(4):
+        y = (i - 1.5) * span / 2
+        plate('Load strip', 'border', -1.681, y, 0.899, span / 2 - 0.014, -0.001)
+        plate('Edge paint', 'oxide', -2.101, y, 0.041, span / 2 - 0.035, 0.001, 0.001)
+        for j in range(8):
+            plate('Grip', 'grate', -1.928, y + (j - 3.5) * 0.112, 0.181, 0.069, 0.002, 0.003)
+        for dy in (-0.858, 0.858):
+            plate('Flush lift', 'iron', -1.45, y + dy, 0.063, 0.215, 0.0015, 0.003)
+            plate('Hand slot', 'seal', -1.45, y + dy, 0.031, 0.138, 0.0035, 0.002)
 
 
 def transfer(parent):
@@ -314,65 +316,135 @@ def isolation(parent):
         panel.rotation_euler.z = radians(6 - 3 * i)
 
 
-def vestibule(parent):
+def throat_side(s, sign, *, duel=False):
+    """Wrap the end of the long passage liner around the open side of the hatch."""
+    # The longitudinal wall ends 3.33 m either side of the hatch axis.
+    # Follow its two rolls back to the waist, leaving the cross view open.
+    face, edge = [], []
+    for top in (False, True):
+        for i in range(25):
+            t = (24-i if top else i) / 24
+            if duel:
+                # The duel jamb is capped by a complete pressed rib. Back
+                # that rib up to the shutter without burying the lamp face.
+                y, z = liner_roll(top, t, -.06)
+                near = THROAT_HALF-.012
+                outer = THROAT_HALF+LINER_RIB-.008
+                face.append([(sign*x, depth, z) for x, depth in
+                             ((near, -.054), (outer, -.054),
+                              (outer, y+5.345), (near, y+5.345))])
+                inner_y, inner_z = liner_roll(top, t, .012)
+                edge.append([(sign*x, depth, h) for x, depth, h in
+                             ((near-.008, y+5.327, z), (near+.026, y+5.327, z),
+                              (near+.026, inner_y+5.345, inner_z), (near-.008, inner_y+5.345, inner_z))])
+                continue
+            y, z = roll(top, t, .076)
+            inner_y, inner_z = roll(top, t, .190)
+            if top:
+                # The transverse ceiling is lower than the main run.
+                z = .51 + .90 * (z - .51)
+                inner_z = .51 + .90 * (inner_z - .51)
+            y += 5.366
+            inner_y += 5.366
+            face.append([(sign * x, depth, z) for x, depth in
+                         ((2.947, -.054), (3.37, -.054), (3.37, y), (2.947, y))])
+            edge.append([(sign * x, d, h) for x, d, h in
+                         ((2.923, y-.012, z), (3.36, y-.012, z),
+                          (3.36, inner_y, inner_z), (2.923, inner_y, inner_z))])
+    # Continue behind the deck and overhead liner at the ends of the roll.
+    face.insert(0, [(x, y, DECK-.02) for x, y, _ in face[0]])
+    if not duel:
+        face.append([(x, y, 1.64) for x, y, _ in face[-1]])
+    # Both ends sit under the trim. Add samples across the exposed enamel
+    # so the bake does not stretch the contact shadow over the whole face.
+    for row in face:
+        x, y, z = row[3]
+        row.extend((x, y + (-.054-y)*i/18, z) for i in range(1, 18))
+    n = len(face[0])
+    last = (len(face)-1)*n
+    faces = [tuple(range(n)), tuple(range(last, last+n))]
+    for a in range(0, last, n):
+        for j in range(n):
+            k = (j+1) % n
+            faces.append((a+j, a+k, a+n+k, a+n+j))
+    s.solid('Liner return', 'hull', [p for row in face for p in row], faces, .003)
+    sweep(s, 'Rolled edge', 'claret', edge, .003 if duel else .005)
+    if duel:
+        s.box('Waist stripe', 'claret', sign*2.931, .23, .18, .019, .428, .63, .003)
+        return
+    s.box('Waist stripe', 'claret', sign * 2.944, .269, .18, .018, .576, .66, .004)
+
+
+def vestibule(parent, *, duel=False):
     """Short threshold between the transverse hatch and the deck. +Y leads in."""
     s = Section(parent, 'Entry throat')
     b = s.box
     b('Frame', 'iron', 0, 1.504, DECK - 0.059, 5.995, 3.021, 0.099, 0.004)
     for side in (-1, 1):
-        x = side * 2.254
-        b('Side plate', 'plate', x, 1.51, DECK - 0.029, 1.436, 2.969, 0.056, 0.008)
-        for j in range(3):
-            y = 0.53 + j * 0.965
-            b('Light well', 'seal', x, y, DECK - 0.018, 1.129, 0.723, 0.047, 0.009)
-            for k in range(4):
-                b(
-                    'Deck light',
-                    'cove',
-                    x,
-                    y + (k - 1.5) * 0.144,
-                    DECK + 0.006,
-                    0.881,
-                    0.082,
-                    0.016,
-                    0.004,
-                )
-            for dx in (-0.379, 0.379):
-                b('Reinforcement', 'rim', x + dx, y, DECK + 0.012, 0.029, 0.704, 0.012, 0.002)
-        b('Guard', 'ruby', side * 1.59, 1.494, DECK - 0.014, 0.107, 2.948, 0.049, 0.005)
-        b('Brace', 'belt', side * 2.822, 1.295, 1.391, 0.267, 2.522, 0.285, 0.031)
-        b('Fairlead', 'hull', side * 2.811, 1.482, 1.262, 0.238, 2.576, 0.113, 0.022)
+        throat_side(s, side, duel=duel)
         for x in (side * 2.194, side * 1.589):
             b('Sleeve', 'iron', x, 1.32, 1.577, 0.119, 2.659, 0.155, 0.012)
-    for j in range(3):
-        y = 0.529 + j * 0.965
-        b('Tread', 'walk', 0, y, DECK - 0.026, 3.047, 0.942, 0.052, 0.009)
-        for side in (-1, 1):
-            for i in range(5):
-                b(
-                    'Grip',
-                    'grate',
-                    side * 1.215,
-                    y + (i - 2) * 0.118,
-                    DECK + 0.001,
-                    0.348,
-                    0.044,
-                    0.005,
-                    0.002,
-                )
-    # End the liner against a continuous reveal. Corner panels stop light
-    # leaks around the circular portal without touching the moving door.
+        b('Margin', 'iron', side * 2.625, 1.49, DECK-.023, .728, 2.98, .044, .004)
+        b('Guard', 'rim', side * 2.257, 1.49, DECK-.012, .024, 2.98, .029, .003)
+        for y, length in ((.349, .68), (1.397, 1.387), (2.536, .865)):
+            b('Mat', 'matting', side * 1.925, y, DECK-.018, .636, length, .041, .006)
+        for y in (.72, 2.073):
+            b('Tie', 'alloy', side * 2.63, y, DECK-.003, .67, .102, .016, .003)
+            for dx in (-.218, .218):
+                b('Recess', 'seal', side * 2.63 + dx, y, DECK+.005, .083, .035, .004, .001)
+    # Object2761 locates the two ties either side of the luminous crossing.
+    # Keep the central tread flush with the rubber strips and the shutter.
+    for y, length in ((.349, .68), (2.536, .865)):
+        b('Apron', 'oxide', 0, y, DECK-.018, 3.194, length, .041, .005)
+    b('Bed', 'seal', 0, 1.397, DECK-.013, 3.192, 1.388, .033, .004)
+    for x in (-1.05, 0, 1.05):
+        if duel:
+            for y in (1.02, 1.774):
+                b('Prism rim', 'alloy', x, y, DECK+.002, 1.046, .532, .009, .003)
+                prism = b('Deck prism', 'lens', x, y, DECK+.006, 1.022, .485, .009, .003)
+                for loop in prism.data.uv_layers.active.data:
+                    u, v = loop.uv
+                    loop.uv = (.5+.86*(u-x), .5+.91*(v-y))
+            b('Divider', 'oxide', x, 1.397, DECK+.001, 1.037, .212, .018, .003)
+        else:
+            for i in range(4):
+                y = 1.397 + (i-1.5) * .33
+                b('Deck prism', 'guide', x, y, DECK+.004, 1.008, .273, .012, .003)
+                b('Cross strap', 'alloy', x, y, DECK+.009, .035, .298, .005, .001)
+    # The side camera rides the original throat wall. Keep the lights in
+    # the 262 mm reveal between the door slot and the face of object2746.
     for sign in (-1, 1):
-        b('Jamb', 'iron', sign * 2.966, 1.322, 0.13, 0.154, 2.782, 3.04, 0.008)
-        b('Cheek', 'hull', sign * 2.874, 1.29, 0.13, 0.131, 2.53, 2.752, 0.012)
-        b('Stripe', 'ruby', sign * 2.793, 1.295, 0.059, 0.057, 2.577, 0.605, 0.006)
-        b('Bumper', 'alloy', sign * 2.757, 1.295, -0.247, 0.048, 2.55, 0.077, 0.006)
-        b('Arch stop', 'frame', sign * 2.679, 0.036, 0.141, 0.678, 0.157, 2.972, 0.018)
-        b('Reveal', 'alloy', sign * 2.472, 0.117, 0.073, 0.081, 0.08, 2.569, 0.009)
-        for z in (-0.76, 0.902):
-            b('Catch', 'iron', sign * 2.749, 0.426, z, 0.115, 0.316, 0.173, 0.018)
-            b('Check', 'lamp', sign * 2.684, 0.42, z, 0.025, 0.183, 0.071, 0.005)
+        def point(depth, radius, angle, sign=sign):
+            return sign * (1.045 + radius * cos(angle)), depth, .096 + radius * sin(angle)
+
+        reveal_lights(s, point, -.134, 1.347)
+        # The pale waist crosses the burgundy corners on both sides.
+        for low, high, mat in ((-1.28, -.245, 'frame'), (-.245, .362, 'hull'), (.362, 1.55, 'frame')):
+            rows = []
+            for i in range(33):
+                z = low + (high - low) * i / 32
+                u = 1.045 + sqrt(max(.508**2, 1.37**2 - (z - .096)**2))
+                rows.append([(sign * x, y, z) for x, y in
+                             ((u, -.060), (3.01, -.060), (3.01, -.004), (u, -.004))])
+            if duel:
+                # The track ends 8 mm in front of the nominal wall plane.
+                rows = [[(x, y+.048, z) for x, y, z in row] for row in rows]
+            sweep(s, 'Hatch corner', mat, rows, .003)
+    b('Header', 'hull', 0, .014 if duel else -.034, 1.505, 3.15, .045, .157, .004)
     b('Lid', 'belt', 0, 1.267, 1.631, 5.89, 2.746, 0.14, 0.014)
+    if duel:
+        # Meet the pressing at the cut ends of the two strainers.
+        b('Apron lip', 'oxide', 0, 3.067, DECK-.019, 5.894, .198, .038, .002)
+        # The disabled hatch is lit from below. The ceiling carries three
+        # transverse painted bands between two rows of ventilation slots.
+        b('Cap', 'pearl', 0, 1.294, 1.564, 3.035, 2.545, .096, .015)
+        for y in (.87, 1.294, 1.718):
+            b('Band', 'wine', 0, y, 1.514, 2.97, .136, .012, .003)
+        for y in (.361, 2.227):
+            for row in (-1, 1):
+                for i in range(-9, 10):
+                    b('Slot', 'seal', i*.152, y+row*.069, 1.513, .094, .054, .013, .005)
+        return
     for x in (-0.946, 0.946):
         b('Cap', 'pearl', x, 1.294, 1.564, 1.812, 2.545, 0.096, 0.015)
         b('Recess', 'iron', x, 1.305, 1.513, 0.46, 1.727, 0.04, 0.01)
@@ -384,7 +456,6 @@ ASSEMBLIES = [
     ('Turn', elbow),
     ('Landing', transfer),
     ('BranchDeck', junction_deck),
-    ('CrossDeck', lambda p: junction_deck(p, cross=True)),
     ('Closure', isolation),
     ('Throat', vestibule),
     *CASUALTY,

@@ -26,6 +26,49 @@ def subdivide(triangles, max_length):
     return np.concatenate(done)
 
 
+def ease_shoulder(points, normals, centre, radius, extension):
+    """Widen one side of a quarter turn, including the pre-curved deck.
+
+    Use the same room-space field for every piece. Positive extends the
+    outside, negative opens the inside. The shift and its slope vanish
+    at both axis-aligned tangents, the lane centre and the waist rail.
+    """
+    if not 0 < abs(extension) <= .5 or radius < 5.2:
+        raise ValueError('Check bend dimensions')
+    sign = np.sign(extension)
+    delta = points[:, :2] - centre
+    r = np.linalg.norm(delta, axis=1)
+    lateral = sign * (r - radius)
+    z = points[:, 2]
+    use = (lateral > .4) & (z < 1.16)
+    if not use.any():
+        return
+    r = r[use]
+    if (r <= abs(extension)).any():
+        raise ValueError('Shoulder reaches the bend centre')
+    u = delta[use] / r[:, None]
+    t = np.column_stack((-u[:, 1], u[:, 0]))
+    angle = 2 * np.arctan2(u[:, 1], u[:, 0])
+    a = np.sin(angle)**2
+    b = np.clip((lateral[use] - .4) / 1.7, 0, 1)
+    h = np.clip((1.16 - z[use]) / .94, 0, 1)
+    width = extension * b*b*(3-2*b)
+    height = h*h*(3-2*h)
+    shift = width * height * a
+    points[use, :2] += u * shift[:, None]
+
+    # Inverse transpose of the radial displacement in the local r,t,z basis.
+    dr = extension * sign * 6*b*(1-b)/1.7 * height * a
+    dt = width * height * 2*np.sin(2*angle)/r
+    dz = -width * 6*h*(1-h)/.94 * a
+    n = normals[use]
+    nr = (n[:, :2]*u).sum(axis=1) / (1+dr)
+    nt = ((n[:, :2]*t).sum(axis=1) - nr*dt) / (1+shift/r)
+    n[:, :2] = u*nr[:, None] + t*nt[:, None]
+    n[:, 2] -= nr*dz
+    normals[use] = n / np.linalg.norm(n, axis=1, keepdims=True)
+
+
 def align(positions, normals, scale, radius, grade):
     """Transform points in place and apply the local inverse transpose to normals.
 

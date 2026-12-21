@@ -207,12 +207,34 @@ fn ddgi_sample(world_pos: vec3<f32>, surf_n: vec3<f32>, view_dir: vec3<f32>, dyn
     return vec4<f32>(out_irr, clamp(acc_w, 0.0, 1.0));
 }
 
+// The ranges of `near_hits`, the same in `rt_direct.wesl` and `odyssey_ray_gi.wesl`.
+// Zero bits mean no tint, no glow and no contact.
+const NEAR_TINT_MOST: f32 = 8.0;
+const NEAR_GLOW_MOST: f32 = 4.5;
+const NEAR_NO_TINT: u32 = 0x1ff7fdffu;
+
 struct RtDirectSample {
     irrad: vec3<f32>,
     dom_packed: vec3<f32>,
     sun1_vis: f32,
     sun2_vis: f32,
+    tint: vec3<f32>,
+    glow: vec3<f32>,
+    contact: f32,
     weight: f32,
+}
+
+// The colour that nearby paint adds, from `pack_near_hit` in `rt_direct.wesl`.
+fn rt_di_near_tint(packed: u32) -> vec3<f32> {
+    let bits = packed ^ NEAR_NO_TINT;
+    let s = (vec3<f32>(vec3<u32>(bits, bits >> 10u, bits >> 20u) & vec3<u32>(1023u)) - 511.0) / 511.0;
+    return s * abs(s) * NEAR_TINT_MOST;
+}
+
+// The light of a nearby glowing surface, and the contact shadow in alpha.
+fn rt_di_near_glow(packed: u32) -> vec4<f32> {
+    let g = unpack4x8unorm(packed);
+    return vec4<f32>(g.rgb * g.rgb * NEAR_GLOW_MOST, g.a);
 }
 
 fn rt_direct_sample_full(pixel_xy: vec2<f32>, view_dist: f32) -> RtDirectSample {
@@ -249,7 +271,13 @@ fn rt_direct_sample_full(pixel_xy: vec2<f32>, view_dist: f32) -> RtDirectSample 
         let depth_w = select(0.0, exp(-abs(stored_dist - view_dist) * inv_d_scale), stored_dist > 1e-4);
         w = bw.y * depth_w;
     }
-    return RtDirectSample(vec3<f32>(rg.x, rg.y, bw.x), dom_vec, sun1, sun2, w);
+    var packed_near = vec2<u32>(0u);
+    if w >= 0.05 {
+        packed_near = rt_direct.near_hits[min(idx, RT_DI_FULL_PIXELS - 1u)];
+    }
+    let glow_contact = rt_di_near_glow(packed_near.y);
+    return RtDirectSample(vec3<f32>(rg.x, rg.y, bw.x), dom_vec, sun1, sun2,
+        rt_di_near_tint(packed_near.x), glow_contact.rgb, glow_contact.a, w);
 }
 
 fn rt_di_oct8_decode(packed: u32) -> vec3<f32> {
@@ -283,6 +311,9 @@ fn rt_direct_sample(pixel_xy: vec2<f32>, view_dist: f32, geom_n: vec3<f32>, has_
     var acc_dom = vec3<f32>(0.0);
     var acc_sun1 = 0.0;
     var acc_sun2 = 0.0;
+    var acc_tint = vec3<f32>(0.0);
+    var acc_glow = vec3<f32>(0.0);
+    var acc_contact = 0.0;
     var acc_w = 0.0;
     var best_w = -1.0;
     var best_irr = vec3<f32>(0.0);
@@ -325,16 +356,22 @@ fn rt_direct_sample(pixel_xy: vec2<f32>, view_dist: f32, geom_n: vec3<f32>, has_
             acc_dom = acc_dom + dom_vec * w;
             acc_sun1 = acc_sun1 + sun1 * w;
             acc_sun2 = acc_sun2 + sun2 * w;
+            let packed_near = rt_direct.near_hits[min(idx, RT_DI_PIXELS - 1u)];
+            let glow_contact = rt_di_near_glow(packed_near.y);
+            acc_tint = acc_tint + rt_di_near_tint(packed_near.x) * w;
+            acc_glow = acc_glow + glow_contact.rgb * w;
+            acc_contact = acc_contact + glow_contact.a * w;
             acc_w = acc_w + w;
         }
     }
     if acc_w <= 1e-4 {
         if best_w >= 0.0 {
-            return RtDirectSample(best_irr, best_dom, best_s1, best_s2, acc_w);
+            return RtDirectSample(best_irr, best_dom, best_s1, best_s2, vec3<f32>(0.0), vec3<f32>(0.0), 0.0, acc_w);
         }
-        return RtDirectSample(vec3<f32>(0.0), vec3<f32>(0.0), 1.0, 1.0, 0.0);
+        return RtDirectSample(vec3<f32>(0.0), vec3<f32>(0.0), 1.0, 1.0, vec3<f32>(0.0), vec3<f32>(0.0), 0.0, 0.0);
     }
     let inv = 1.0 / acc_w;
-    return RtDirectSample(acc_irr * inv, acc_dom * inv, acc_sun1 * inv, acc_sun2 * inv, acc_w);
+    return RtDirectSample(acc_irr * inv, acc_dom * inv, acc_sun1 * inv, acc_sun2 * inv,
+        acc_tint * inv, acc_glow * inv, clamp(acc_contact * inv, 0.0, 1.0), acc_w);
 }
 }

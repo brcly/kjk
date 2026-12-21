@@ -9,9 +9,47 @@ from mathutils import Matrix
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_export import export
 from blender_headwall import Section
-from blender_junction import RADIUS, elbow, vestibule
-from blender_passage import outline, pocket, roll, tube
+from blender_lifeboats import backstop
+from blender_junction import RADIUS, curved_drain, elbow, vestibule
+from blender_passage import (
+    DECK, DRAIN_BAR, DRAIN_CENTER, DRAIN_PITCH, DRAIN_RAILS, PITCH, outline, pocket, roll, tube,
+)
 from blender_republic import library
+
+
+def approach_deck(parent, *, fork=False):
+    """One continuous pressing inside the drain, including both quarter turns."""
+    half = 4.975 if fork else PITCH / 2
+    edge = DRAIN_RAILS[1][0] - .004
+    base = Matrix.Rotation(-pi / 2, 4, 'Z')
+    deck = Section(parent, 'Pressed passage')
+    contour = [(-edge, -half)]
+    if fork:
+        # Fit both drain arcs to the same tangencies as the curved foot panels.
+        for side in (-1, 1):
+            def point(angle, inset, side=side):
+                return (RADIUS - (RADIUS - inset)*cos(angle),
+                        side*(half - (half - inset)*sin(angle)))
+
+            curved_drain(deck, base, point, 1, side, half, curb=True)
+            arc = [point(i*pi/96, edge) for i in range(49)]
+            contour.extend(arc if side < 0 else reversed(arc))
+    else:
+        contour.extend([(edge, -half), (edge, half)])
+    contour.append((-edge, half))
+    deck.frame = base @ Matrix.Rotation(-pi / 2, 4, 'X')
+    deck.profile('Walking surface', 'passdeck', contour, -DECK, -DECK+.048, 0)
+    deck.frame = base
+    count = round(2*half/DRAIN_PITCH)
+    for side in ((-1,) if fork else (-1, 1)):
+        deck.box('Enamel curb', 'frame', side*2.57, 0, DECK-.033, .081, 2*half, .09, .004)
+        for x, width, height, slot in DRAIN_RAILS:
+            deck.box('Rail', slot, side*x, 0, DECK+height-.041, width, 2*half, .082, .004)
+        width, length, top, bevel = DRAIN_BAR
+        for i in range(count):
+            y = (2*i+1-count)*half/count
+            deck.box('Drain', 'grate', side*DRAIN_CENTER, y, DECK+top-.041,
+                     length, width, .082, bevel)
 
 
 def feed(parent):
@@ -124,47 +162,14 @@ def failed_turn(parent):
                     0.15 - j * 0.105, 0.158, 0.027, 0.041)
 
 
-def emergency_throat(parent):
-    """Finish the exposed backs of both jambs where they meet a rolled liner."""
-    vestibule(parent)
-    for sign in (-1, 1):
-        s = Section(parent, 'Flank', (sign * 3.043, 2.713, 0))
-        s.frame @= Matrix.Rotation(-sign * pi / 2, 4, 'Z')
-        # Local X runs back from the mouth to the door. Stop each panel
-        # short of the curved liner rather than hiding the seam with a box.
-        def panel(label, slot, contour, low, high, edge, s=s, sign=sign):
-            s.profile(label, slot, [(sign * x, z) for x, z in contour], low, high, edge)
-
-        panel('Upper fairing', 'hull', [
-            (0.122, 0.469), (2.222, 0.469), (2.087, 0.856),
-            (1.655, 1.162), (1.023, 1.38), (0.122, 1.452),
-        ], -0.02, 0.038, 0.014)
-        panel('Kick plate', 'kick', [
-            (0.122, -1.112), (0.929, -1.044), (1.606, -0.858),
-            (2.061, -0.544), (2.232, -0.141), (0.122, -0.141),
-        ], -0.02, 0.038, 0.014)
-        b = s.box
-        b('Belt return', 'ruby', sign * 1.191, 0.026, 0.155, 2.164, 0.071, 0.575, 0.017)
-        b('Light trap', 'seal', sign * 1.235, 0.068, 0.276, 2.047, 0.057, 0.226, 0.009)
-        for i in range(3):
-            b('Reserve strip', 'cove', sign * (0.746 + i * 0.593), 0.105, 0.276,
-              0.542, 0.037, 0.109, 0.007)
-        b('Edge guard', 'belt', sign * 0.123, 0.035, 0.13, 0.209, 0.153, 2.71, 0.029)
-        b('Nose', 'ruby', sign * 0.086, 0.094, 0.132, 0.141, 0.092, 2.533, 0.019)
-        b('Inspection cover', 'locker', sign * 0.871, 0.046, 0.872, 0.923, 0.046, 0.545, 0.02)
-        for dx in (-0.37, 0.37):
-            for dz in (-0.193, 0.193):
-                s.bolt(sign * (0.871 + dx), 0.069, 0.872 + dz)
-        for i in range(6):
-            b('Louvre', 'iron', sign * (0.56 + i * 0.111), 0.071, -0.589,
-              0.055, 0.077, 0.429, 0.009)
-        for z in (-0.81, 1.024):
-            b('Clamp', 'alloy', sign * 0.116, 0.13, z, 0.177, 0.061, 0.106, 0.008)
-
-
+# The transverse hatch uses the same rolled cheek as the crossing.
+# A second jamb here would mask the damaged door from the approach.
 ASSEMBLIES = [
+    ('PassagePress', approach_deck),
+    ('PassageFork', lambda p: approach_deck(p, fork=True)),
+    ('PassageBlind', lambda p: backstop(p, passage=True)),
     ('PassageFeed', feed), ('PassageKeeper', keeper),
-    ('FailedTurn', failed_turn), ('EmergencyThroat', emergency_throat),
+    ('FailedTurn', failed_turn), ('EmergencyThroat', lambda p: vestibule(p, duel=True)),
 ]
 
 

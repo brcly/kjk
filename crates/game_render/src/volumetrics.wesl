@@ -15,12 +15,14 @@ const VOL_LIGHTS: u32 = 32u;
 const PI: f32 = 3.14159265;
 
 struct VolumetricLight {
-    // xyz: world position, w: radius
+    // xyz: camera-relative center, w: bounding sphere radius
     pos_radius: vec4<f32>,
     // rgb: linear color * intensity
     color_strength: vec4<f32>,
     // xyz: normalized aim direction, w: cone threshold (0 = omnidirectional)
     aim_cone: vec4<f32>,
+    // Unit tangent and half-length of the emitting strip, or zero for points.
+    axis: vec4<f32>,
 }
 
 struct VolumetricUniform {
@@ -36,7 +38,7 @@ struct VolumetricUniform {
     sun2_color: vec4<f32>,
     // x: user strength scale, y: local cone density, z: sun shaft density, w: max march dist.
     settings: vec4<f32>,
-    // x: frame_count, y: light_count (<= 32), z: debug_mode, w: quality (1 = low, 2/0 = high).
+    // x: frame_count, y: light_count (<= 32), z: debug_mode, w: quality (1 = low, 2/0 = high, 3 = ultra).
     counts: vec4<u32>,
     lights: array<VolumetricLight, 32>,
 }
@@ -93,6 +95,10 @@ const VOL_RAY_WALLS: u32 = 3u;
 const VOL_RAY_REACH: f32 = 160.0;
 
 fn rt_sun_vis(sample_pos: vec3<f32>, sun_dir: vec3<f32>) -> f32 {
+    return rt_visibility(sample_pos, sun_dir, 0.05, VOL_RAY_REACH);
+}
+
+fn rt_visibility(origin: vec3<f32>, direction: vec3<f32>, start: f32, end: f32) -> f32 {
     var q: ray_query;
     rayQueryInitialize(
         &q,
@@ -100,10 +106,10 @@ fn rt_sun_vis(sample_pos: vec3<f32>, sun_dir: vec3<f32>) -> f32 {
         RayDesc(
             RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_TERMINATE_ON_FIRST_HIT,
             VOL_RAY_WALLS,
-            0.05,
-            VOL_RAY_REACH,
-            sample_pos,
-            sun_dir,
+            start,
+            end,
+            origin,
+            direction,
         ),
     );
     _ = rayQueryProceed(&q);
@@ -214,7 +220,9 @@ fn march_half(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let far_world = world_from_screen(frame_uv, select(d, 0.02, d <= 1e-6));
     let ray_vec = far_world - view.world_position;
     let ray_dir = select(vec3<f32>(0.0, 0.0, 1.0), normalize(ray_vec), dot(ray_vec, ray_vec) > 1e-8);
-    let scene_dist = select(min(raw_dist, vol.settings.w), vol.settings.w, is_sky);
+    let ultra = vol.counts.w == 3u;
+    // March in metres along the ray. Preserve axial depth for the bilateral pass.
+    let scene_dist = select(min(select(raw_dist, length(ray_vec), ultra), vol.settings.w), vol.settings.w, is_sky);
 
     let has_sun1 = vol.sun_dir.w > 0.5;
     let has_sun2 = vol.sun2_dir.w > 0.5;
@@ -317,11 +325,13 @@ fn march_half(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
                 continue;
             }
             let chord_len = t_end - t_start;
-            let local_steps: u32 = select(4u, 3u, vol.counts.w == 1u);
+            let axis = vol.lights[min(l, VOL_LIGHTS - 1u)].axis;
+            let local_steps = select(select(4u, 3u, vol.counts.w == 1u), 6u, ultra);
             let step_len = chord_len / f32(local_steps);
             let local_step_scale = step_len * vol.settings.y;
-            let r2 = radius * radius;
-            let perp_sq = max(r2 - disc, 0.0);
+            let reach = max(radius - axis.w, 0.001);
+            let r2 = reach * reach;
+            let perp_sq = max(radius * radius - disc, 0.0);
             let inv_r2 = 1.0 / r2;
             let core_scale = 1.0 / max(r2 * 0.1764, 0.0225);
             let color = vol.lights[min(l, VOL_LIGHTS - 1u)].color_strength.rgb;
@@ -334,26 +344,53 @@ fn march_half(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
             let fade_lo = vol.settings.w * 0.6;
             let fade_hi = vol.settings.w;
 
+            // Fixed midpoints keep the visibility ray stable on stationary views.
+            let offset = select(0.2 + 0.8 * jitter, 0.5, ultra);
             var acc_w = 0.0;
+            var moment = 0.0;
             for (var s = 0u; s < local_steps; s++) {
-                let march_t = t_start + (f32(s) + 0.2 + 0.8 * jitter) * step_len;
-                let dt = proj - march_t;
-                let dist_sq = perp_sq + dt * dt;
+                let march_t = t_start + (f32(s) + offset) * step_len;
+                var dt = proj - march_t;
+                var dist_sq = perp_sq + dt * dt;
+                var aim = aim_dot_c + aim_dot_ray * march_t;
+                if axis.w > 0.0 {
+                    let delta = to_c - ray_dir * march_t;
+                    let toward = delta - axis.xyz * clamp(dot(delta, axis.xyz), -axis.w, axis.w);
+                    dist_sq = dot(toward, toward);
+                    dt = dot(toward, ray_dir);
+                    aim = -dot(aim_cone.xyz, toward);
+                }
                 let inv_d = inverseSqrt(max(dist_sq, 1e-8));
                 let edge2 = dist_sq * inv_r2;
                 let win = saturate(1.0 - edge2 * edge2);
                 let atten = (win * win) / (1.0 + dist_sq * core_scale);
                 var cone = 1.0;
                 if has_cone {
-                    let out_cos = (aim_dot_c + aim_dot_ray * march_t) * inv_d;
+                    let out_cos = aim * inv_d;
                     cone = smoothstep(cone_lo, cone_hi, out_cos);
                 }
                 let near_fade = smoothstep(0.5, 2.2, march_t);
                 let dist_fade = 1.0 - smoothstep(fade_lo, fade_hi, march_t);
                 let phase = min(hg_phase(dt * inv_d, 0.62), 0.85);
-                acc_w += atten * cone * phase * near_fade * dist_fade;
+                let weight = atten * cone * phase * near_fade * dist_fade;
+                acc_w += weight;
+                moment += weight * march_t;
             }
-            scatter = scatter + color * (acc_w * local_step_scale);
+            var energy = acc_w * local_step_scale;
+@if(VOL_RT_OCCLUSION) {
+            // Trace once at the scattering centroid, instead of once per step.
+            // Skip negligible contributions and stop short of the lamp housing.
+            if ultra && energy * max(max(color.r, color.g), color.b) > 0.00005 {
+                let along = ray_dir * (moment / acc_w);
+                let delta = to_c - along;
+                let toward = delta - axis.xyz * clamp(dot(delta, axis.xyz), -axis.w, axis.w);
+                let dist = length(toward);
+                if dist > 0.12 {
+                    energy *= rt_visibility(view.world_position + along, toward / dist, 0.015, dist - 0.10);
+                }
+            }
+}
+            scatter = scatter + color * energy;
         }
     }
 

@@ -1488,7 +1488,10 @@ fn main_env(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     if is_unlit {
         let rt_here = is_room && !rt_excluded && rt_direct_on;
-        let skip_rs = rt_here && rt_gi_on && ddgi_full_coverage(world_pos, geom_normal);
+        // Bit 16 says that the room keeps its lightmaps. Their light needs the shadow.
+        let keeps_lightmaps = (sr_params.dims_flags.z & 16u) != 0u;
+        let skip_rs = rt_here && rt_gi_on && !keeps_lightmaps
+            && ddgi_full_coverage(world_pos, geom_normal);
         if has_normal && !skip_rs {
             let mult = room_shadow_factor(world_pos, geom_normal, room, near, noise);
             w1 = pack_u8(mult.x) | (pack_u8(mult.y) << 8u) | (pack_u8(mult.z) << 16u);

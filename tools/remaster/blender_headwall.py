@@ -8,6 +8,10 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cabin_layout import (BED_DEPTH_SCALE, BED_MOUTH, LAMP_FACE, LAMP_START,
+                          LOWER_WELL, UPPER_WELL, lamp_tubes)
+
 
 # Material names are the bindings to the KJK finish library. Swatches are for
 # the solid viewport. The two end bays share tooling but can be edited separately.
@@ -16,7 +20,7 @@ with (Path(__file__).with_name('styles') / 'republic.toml').open('rb') as source
         name.removeprefix('rs_'): bytes(rgb).hex()
         for name, (rgb, *_) in tomllib.load(source)['materials'].items() if any(rgb)
     }
-SWATCHES.update(vitals='16404a', escut='9da6ae')
+SWATCHES.update(pilot='f04b23', escut='778599', watchtube='defbff')
 
 
 class Section:
@@ -81,12 +85,14 @@ class Section:
         outline = [(x+a*w/2, z+b*h/2) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
         return self.profile(name, mat, outline, y-d/2, y+d/2, edge, artwork=artwork)
 
-    def rim(self, name, mat, outer, inner, back, front, edge=.005):
+    def rim(self, name, mat, outer, inner, back, front, edge=.005, *, horizontal=False):
         # Two closed loops form a real opening. Its return is visible at grazing angles.
         n = len(outer)
         assert n == len(inner)
         points = [(x, y, z) for y, contour in ((back, outer), (front, outer),
                                              (front, inner), (back, inner)) for x, z in contour]
+        if horizontal:
+            points = [(x,z,y) for x,y,z in points]
         faces = []
         for row in range(4):
             for i in range(n):
@@ -104,48 +110,56 @@ class Section:
         self.knob('Hex recess', 'seal', x, y+.003, z, .006, .002, 6)
 
 
+def lamp_bank(section, upper, *, reflector):
+    """Shared cabin bank. Local +Y runs into the well from the mouth at Y=0."""
+    # Each pair is the outer edge (radius from room centre, height).
+    back = UPPER_WELL if upper else LOWER_WELL
+    if upper:
+        mouth = [(4.29,.114),(4.29,.481),(4.22,.785),(4.061,1.111),(3.87,1.36)]
+    else:
+        mouth = [(3.87,-.765),(4.061,-.516),(4.22,-.19)]
+    front = [(1.70,mouth[0][1]),*mouth,(1.70,mouth[-1][1])]
+    recess = [(1.825,back[0][1]),*back,(1.825,back[-1][1])]
+    # Build the four sides of the well with a small return into the
+    # surrounding panel. Only the flared inner surfaces are visible.
+    def grow(contour):
+        h = (contour[0][1]+contour[-1][1])/2
+        return [(x+.019*(x-3), z+.026*(z-h)) for x,z in contour]
+    points = [(x,y,z) for y,ring in ((0,front),(.425,recess),
+              (.428,grow(recess)),(.004,grow(front))) for x,z in ring]
+    n = len(front)
+    faces = []
+    for k in range(4):
+        a,b = k*n,(k+1)%4*n
+        for i in range(n):
+            j = (i+1)%n
+            faces.append((a+i,a+j,b+j,b+i))
+    section.solid('Recessed reflector',reflector if upper else 'iron',points,faces,.002)
+    section.profile('Socket tray','seal',grow(recess),.416,.457,.003)
+    # Fit the outboard sockets to the sloping cheek at the top and bottom
+    # of each diffuser. A square cap leaves a staircase of black gaps.
+    start = LAMP_START
+    for lo,hi,a,b in lamp_tubes(upper):
+        section.profile('Frosted tube','watchtube',[(start,lo),(a,lo),(b,hi),(start,hi)],
+                        LAMP_FACE,LAMP_FACE+.05,.009,artwork=True)
+        section.profile('Outer socket','alloy',[(a-.005,lo),(a+.018,lo),
+                        (b+.018,hi),(b-.005,hi)],.365,.418,.003)
+        section.box('Ceramic socket','alloy',start-.008,.392,(lo+hi)/2,.026,.059,hi-lo,.004)
+    return front
+
+
 def lamps(parent, side):
     bay = Section(parent, '01   /   Diffuser cassette')
     box = bay.box
-
-    def outline(inset):
-        # The outer cheek follows the hull down to the waist rail.
-        left, right = 1.49+inset, 4.555-inset
-        low, high = .082+inset, 1.403-inset
-        arc = [(right-(.525-inset)*(1-cos(a)), high-(.877-inset)*(1-sin(a)))
-               for a in (i*pi/32 for i in range(17))]
-        contour = [(left, low+.077), (left+.077, low), (right-.056, low),
-                   (right, low+.056), *arc, (left+.077, high), (left, high-.077)]
-        return [(side*x, z) for x, z in contour]
-
-    bay.profile('Recess pan', 'iron', outline(0), .026, .137, .019)
-    for name, mat, lo, hi, back, front, edge in [
-        ('Clamshell', 'iron', .004, .196, .128, .274, .018),
-        ('Enamel surround', 'pearl', .014, .132, .267, .332, .015),
-        ('Fine reveal', 'rim', .13, .152, .272, .315, .004),
-        ('Light trap', 'seal', .15, .215, .128, .277, .009),
-    ]:
-        bay.rim(name, mat, outline(lo), outline(hi), back, front, edge)
-    # Four tapered lengths echo the original fixture. Each has an individual
-    # diffuser, ceramic end sockets and a projecting metal visor.
-    for i, end in enumerate((4.321, 4.301, 4.227, 4.079)):
-        z = .399+i*.227
-        x, width = side*(end+1.74)/2, end-1.74
-        box('Lamp trough', 'alloy', x, .149, z, width+.05, .036, .202, .01)
-        glass = 'alloy' if side < 0 and i == 2 else 'slat'
-        box('Fluted opal glass', glass, x, .20, z, width-.066, .093, .181, .025, True)
-        box('Cutoff blade', 'iron', x, .217, z+.102, width+.014, .146, .022, .006)
-        box('Polished leading edge', 'rim', x, .29, z+.10, width, .01, .012, .003)
-        for sign in (-1, 1):
-            dx = x+sign*(width/2-.011)
-            box('End socket', 'iron', dx, .207, z, .073, .114, .176, .017)
-            box('Ferrule', 'rim', dx-sign*.034, .214, z, .019, .087, .16, .004)
-            bay.knob('Socket screw', 'alloy', dx, .264, z, .018, .009, 8)
-    for dx in (1.9, 3.925):
-        for z in (.082+.071, 1.403-.071):
-            box('Keeper', 'alloy', side*dx, .333, z, .158, .026, .085, .009)
-            for sign in (-1, 1):
-                bay.bolt(side*dx+.047*sign, .346, z)
+    # Same opening, glass and sockets as the upper desk lights. The shallower
+    # bed wall has less room behind it, so only the depth changes.
+    bank = Section(bay.parts, 'Upper lights', (0, BED_MOUTH, 0))
+    bank.frame @= Matrix.Diagonal((side, -BED_DEPTH_SCALE, 1, 1))
+    mouth = lamp_bank(bank, True, reflector='arch')
+    surround = [(1.49,.082),(4.555,.082),(4.555,.526),(4.515,.858),
+                (4.39,1.167),(4.133,1.403),(1.49,1.403)]
+    bay.rim('Enamel surround', 'arch', [(side*x,z) for x,z in surround],
+            [(side*x,z) for x,z in mouth], .026, BED_MOUTH, .009)
     for x, z in ((1.56, .234), (1.56, 1.246), (4.475, .238), (4.09, 1.33)):
         bay.bolt(x*side, .332, z)
     # The upper crossmember captures the ends of the ceiling rails.
@@ -157,186 +171,99 @@ def lamps(parent, side):
     box('Track lock', 'ruby', side*1.804, .215, 1.662, .351, .313, .117, .016)
 
 def headrail(parent, side):
-    bed = Section(parent, '02   /   Bunk recess', (side*(1.897 if side < 0 else 1.913), 0, 0))
-    box = bed.box
-    box('Recess', 'oxide', 0, .087, -.316, 1.764, .109, .794, .023)
-    for j in range(6):
-        box('Padded bolster', 'iron', (j-2.5)*.244, .144, -.384, .23, .099, .63, .03)
-    box('Reading ledge', 'ruby', 0, .176, .012, 1.785, .218, .11, .022)
-    box('Downlight recess', 'seal', 0, .196, -.045, 1.368, .144, .026, .009)
-    box('Task light', 'read', 0, .191, -.058, 1.283, .103, .021, .008)
-    box('Switch plinth', 'seal', side*.786, .169, -.271, .123, .124, .359, .022)
-    for j, name in enumerate(('lamp', 'rim', 'led')):
-        bed.knob('Reading control', name, side*.786, .23, -.171-j*.093, .028, .019)
-
-    bay = Section(parent, '03   /   Service lockers')
+    """A single waist rail continues from each bunk to the side wall."""
+    bay = Section(parent, '02   /   Headboard and air return')
     box = bay.box
-    x = side*3.729
-    box('Kick recess', 'iron', x, .111, -1.224, 1.695, .192, .184, .029)
-    box('Floor light', 'read', x, .205, -1.19, .803, .024, .019, .007)
-    box('Locker surround', 'iron', x, .076, -.775, 1.695, .141, .806, .026)
-    for sign in (-1, 1):
-        dx = x+sign*.413
-        box('Access hatch', 'locker', dx, .14, -.78, .802, .118, .742, .028, True)
-        box('Handle recess', 'seal', dx, .199, -.56, .325, .019, .097, .009)
-        box('Flush pull', 'alloy', dx, .215, -.545, .249, .041, .049, .009)
-        box('Grip', 'rim', dx, .237, -.539, .193, .009, .014, .003)
-        for j in range(3):
-            box('Stamping', 'hull', dx, .202, -.827-j*.061, .486, .012, .022, .005)
-        for s in (-1, 1):
-            bay.bolt(dx+s*.316, .199, -1.07)
-    box('Waist rail', 'oxide', x, .107, -.171, 1.736, .203, .495, .024)
-    for j in range(3):
-        dx = x+(j-1)*.562
-        box('Shutoff cover', 'ruby', dx, .222, -.166, .549, .096, .431, .017)
-        box('Louver pocket', 'oxide', dx, .269, -.132, .439, .021, .204, .009)
-        for i in range(3):
-            box('Return louver', 'ruby', dx, .285, -.063-i*.067, .414, .056, .038, .008)
-        box('Latch', 'alloy', dx, .27, -.305, .098, .035, .038, .006)
+    x = side*2.737
+    box('Sill','pearl',x,.078,-.851,3.733,.146,.967,.014)
+    box('Toe seal','iron',x,.112,-1.264,3.726,.137,.138,.009)
+    box('Waist rail','oxide',x,.108,-.147,3.746,.214,.473,.009)
+    # A folded lip around each of the two rows of stamped covers.
+    for i in range(4):
+        dx = side*(1.34+i*.928)
+        for z in (-.034,-.258):
+            def opening(a,b):
+                return [(dx+u,z+v) for u,v in ((-a,-b),(a,-b),(a,b),(-a,b))]
+            bay.rim('Rolled lip','frame',opening(.448,.099),opening(.412,.071),.211,.246,.007)
+            box('Inset','oxide',dx,.217,z,.818,.012,.136,.005)
+        for s in (-1,1):
+            bay.bolt(dx+s*.430,.246,-.257)
+    box('Lamp guard','ruby',x,.196,.096,3.739,.104,.034,.005)
+    box('Reading recess','seal',side*1.904,.191,-.384,1.341,.119,.024,.006)
+    box('Under rail diffuser','cove',side*1.904,.189,-.397,1.241,.086,.015,.003)
 
 
 def tower(parent):
-    spine = Section(parent, '04   /   Distribution column')
-    box = spine.box
-    # The column and the wedge share a continuous silhouette in side elevation.
-    outline = [(0, -1.332), (2.204, -1.332), (2.204, -1.202), (1.68, -.784),
-               (1.23, -.35), (.73, .098), (.53, .729), (.445, 1.437), (.29, 1.56), (0, 1.56)]
-    spine.profile('Console casting', 'iron', outline, -.814, .814, .037, across=True)
-    base = [(1.002, -1.285), (2.214, -1.285), (2.214, -1.2), (1.691, -.761),
-            (1.64, -.76), (1.04, -.87)]
-    spine.profile('Toe guard', 'hull', base, -.836, .836, .02, across=True)
-    box('Recessed foot', 'seal', 0, 2.208, -1.29, 1.508, .027, .077, .01)
-    box('Guide light', 'read', 0, 2.225, -1.283, .674, .018, .015, .005)
-    rail = [(.318, .1), (.792, .097), (.622, .754), (.57, 1.246), (.318, 1.246)]
-    for s in (-1, 1):
-        box('Shoulder fairing', 'alloy', s*.929, .185, .857, .342, .359, 1.352, .036)
-        box('Vertical flange', 'rim', s*.96, .356, .863, .055, .04, 1.189, .01)
-        box('Service channel', 'iron', s*1.288, .12, .709, .386, .211, 1.406, .029)
-        for j in range(2):
-            z = .404+j*.634
-            box('Panel door', 'escut', s*1.288, .242, z, .355, .113, .619, .019, True)
-            if j:
-                # The air manifold takes up the inboard half of this panel.
-                box('Manifold backing strip','iron',s*1.364,.301,z,.123,.029,.429,.012)
-                for i in range(7):
-                    box('Cooling fin','alloy',s*1.364,.321,z+(i-3)*.055,.105,.043,.025,.004)
-                continue
-            box('Pair of fuses', 'seal', s*1.288, .30, z+.152, .151, .026, .149, .01)
-            for sign in (-1, 1):
-                dx = s*1.288+sign*.033
-                box('Fuse', 'oxide', dx, .319, z+.152, .048, .039, .109, .008)
-                box('Amber flag', 'lamp', dx, .338, z+.158, .017, .008, .059, .003)
-            for i in range(5):
-                box('Bleed slot', 'seal', s*1.288, .300, z-.071-i*.036, .214, .004, .016, .001)
-        for z in (1.293, .66):
-            for sign in (-1, 1):
-                spine.bolt(s*1.288+sign*.115, .298, z)
-        lo, hi = sorted((s*.254, s*.791))
-        spine.profile('Cheek', 'pearl', rail, lo, hi, .022, across=True)
-        # Sweep the side armor along the same rake as the spine.
-        wing = [(.329, -.78), (1.62, -.78), (1.652, -.745), (1.255, -.35), (.781, .098), (.33, .098)]
-        lo, hi = sorted((s*.777, s*.875))
-        spine.profile('Console side rail', 'ruby', wing, lo, hi, .019, across=True)
-        box('Spine stringer', 'alloy', s*.196, .617, .788, .057, .36, 1.359, .016)
-        # A replacement breaker block on the port side interrupts the
-        # original matched covers. Keep the common mounting flange.
-        access = Section(parent, 'Column hatch', (s*.522, .702, .445), 14.5)
-        access.box('Panel seam', 'iron', 0, .009, 0, .391, .023, .549, .009)
-        if s < 0:
-            access.box('Replacement tray','seal',0,.033,0,.373,.042,.528,.011)
-            for j in range(3):
-                x = (j-1)*.105
-                access.box('Ceramic block','alloy',x,.067,.026,.095,.046,.377,.009)
-                access.box('Breaker slot','iron',x,.09,.009,.079,.021,.274,.004)
-                access.box('Flag','lamp' if j != 1 else 'oxide',x,.093,.181,.061,.017,.034,.003)
-                access.box('Paddle','hull' if j != 1 else 'ruby',x,.12,
-                           .06 if j != 1 else -.068,.063,.081,.094,.012)
-            access.box('Bus clamp','rim',0,.079,-.211,.312,.063,.042,.004)
-            for x in (-.124,.124):
-                access.bolt(x,.11,-.211)
-        else:
-            access.box('Actuator cover', 'escut', 0, .026, 0, .371, .021, .524, .008, True)
-            access.box('Pull tab', 'alloy', 0, .044, .137, .2, .032, .045, .008)
-            access.box('Registration', 'oxide', 0, .039, -.146, .21, .009, .038, .003)
-            for i in range(5):
-                access.box('Service marking', 'rim', (i-2)*.034, .044, -.146,
-                           .012 if i%2 else .021, .004, .018, .001)
-        # Twin banding terminates in the sloped side rail.
-        for j in range(2):
-            stripe = [(.458, -.597+j*.114), (1.285-j*.145, -.597+j*.114),
-                      (1.195-j*.145, -.536+j*.114), (.458, -.536+j*.114)]
-            lo, hi = sorted((s*.871, s*.881))
-            spine.profile('Recess bead', 'oxide', stripe, lo, hi, .003, across=True)
-    # A narrow vertical diffuser and its protective cage anchor the centerline.
-    box('Center channel', 'seal', 0, .57, .783, .398, .339, 1.366, .026)
-    box('Reflector', 'rim', 0, .736, .78, .295, .053, 1.305, .012)
-    box('Glass spine', 'slat', 0, .772, .78, .228, .085, 1.228, .025, 'vertical')
-    for z in (.183, 1.377):
-        for s in (-1, 1):
-            spine.bolt(s*.102, .829, z)
-        box('Lamp cap', 'iron', 0, .788, z, .31, .082, .066, .012)
-    box('Equipment crown', 'iron', 0, .409, 1.517, 1.721, .257, .199, .031)
-    box('Cooling mesh', 'grate', 0, .541, 1.518, 1.471, .023, .142, .01)
-    for i in range(21):
-        box('Intake vane', 'alloy', (i-10)*.069, .56, 1.516, .028, .044, .137, .005)
+    """Profile of object52, including the shallow toe and recessed spine."""
+    wall = Section(parent, '04   /   Shared service column')
+    box = wall.box
+    wedge = [(0,-1.303),(2.218,-1.303),(2.218,-1.275),(1.115,-.837),
+             (.605,-.398),(.271,.305),(.102,.955),(0,.955)]
+    wall.profile('Console casting','pearl',wedge,-.85,.85,.012,across=True)
+    box('Kick gasket','iron',0,2.138,-1.302,1.59,.156,.035,.006)
+    box('Service back','alloy',0,.026,.58,1.706,.115,1.882,.01)
+    for s in (-1,1):
+        # The two small red pairs are all that breaks the flat service panels.
+        box('Service riser','alloy',s*1.17,.091,.742,.648,.221,1.403,.011)
+        box('Access face','escut',s*1.17,.204,.742,.633,.027,1.383,.006)
+        for z in (.405,1.062):
+            box('Tell-tale recess','iron',s*1.17,.219,z,.181,.016,.121,.005)
+            for i in (-1,1):
+                x = s*1.17+i*.041
+                box('Socket','seal',x,.23,z,.064,.012,.097,.003)
+                box('Status lens','pilot',x,.238,z,.038,.01,.069,.003)
+        for z in (.104,1.377):
+            for x in (.918,1.422):
+                wall.bolt(s*x,.218,z)
+        lo,hi = sorted((s*.162,s*.241))
+        wall.profile('Lamp cheek','iron',[(.069,-.4),(.713,-.4),(.713,.96),
+                     (.092,.96)],lo,hi,.006,across=True)
+    box('Spine channel','seal',0,.331,.276,.332,.65,1.369,.007)
+    box('Recessed spine','slat',0,.662,.279,.262,.042,1.298,.014,'vertical')
+    for z in (-.383,.941):
+        box('Lens keeper','alloy',0,.695,z,.343,.043,.033,.005)
+        for s in (-1,1):
+            wall.bolt(s*.129,.716,z)
 
 
 def controls(parent):
-    # Local +Y is the outward normal, +Z points up the slope.
-    fascia = Section(parent, '05   /   Sloping instrument deck', (0, 1.455, -.567), 46)
+    # A light enamel field with unequal black switch groups under the
+    # centre lamp. Provide the same reach from either side of the divider.
+    fascia = Section(parent, '05   /   Bedside controls', (0,.866,-.615), 49)
     box = fascia.box
-    box('Armored bezel', 'hull', 0, .012, 0, 1.765, .118, .652, .025)
-    box('Gasket', 'seal', 0, .073, 0, 1.653, .033, .566, .015)
-    box('Brushed escutcheon', 'alloy', 0, .091, 0, 1.603, .023, .522, .01)
-    box('Glass recess', 'iron', 0, .106, .047, .802, .046, .372, .012)
-    box('Instrument glass', 'seal', 0, .13, .047, .758, .025, .34, .009)
-    box('Berth diagnostics', 'vitals', 0, .144, .047, .723, .01, .305, .004, True)
-    for i in range(11):
-        x = (i-5)*.068
-        box('Mode socket', 'seal', x, .114, -.191, .061, .026, .075, .006)
-        box('Mode key', 'rim' if i%4 else 'oxide', x, .138, -.19, .05, .029, .061, .005)
-        box('Index', 'led' if i in (2, 3, 6) else 'iron', x, .154, -.174, .03, .005, .009, .002)
-    for s in (-1, 1):
+    box('Panel flange','alloy',0,.002,0,1.553,.053,.561,.013)
+    box('Gasket','iron',0,.033,0,1.517,.017,.53,.006)
+    box('Enamel plate','pearl',0,.043,0,1.493,.012,.508,.004)
+    fascia.rim('Rolled edge','alloy',
+               [(-.781,-.29),(.781,-.29),(.781,.29),(-.781,.29)],
+               [(-.747,-.258),(.747,-.258),(.747,.258),(-.747,.258)],.018,.073,.007)
+    for s in (-1,1):
         x = s*.58
-        box('Control field', 'seal', x, .109, 0, .304, .024, .457, .009)
-        for i, mat in enumerate(('lamp', 'lamp', 'iron', 'led', 'iron')):
-            dx = x+s*(i-2)*.054
-            box('Telltale', 'alloy', dx, .124, .174, .04, .018, .074, .004)
-            box('Lens', mat, dx, .134, .174, .027, .012, .057, .004)
-        fascia.knob('Selector ring', 'rim', x, .12, .01, .108, .026, 40)
-        fascia.knob('Detent track', 'seal', x, .145, .01, .095, .019, 40)
-        fascia.knob('Selector', 'alloy', x, .161, .01, .077, .066, 28)
-        fascia.knob('Inset grip', 'iron', x, .225, .01, .055, .01, 28)
-        for j in range(24):
-            a = pi*j/12
-            fascia.knob('Grip flute', 'iron', x+.076*cos(a), .174, .01+.076*sin(a), .004, .044, 8)
-        for j in range(-4, 5):
-            a = j*pi/6
-            fascia.knob('Scale division', 'rim', x+.12*sin(a), .118, .01+.12*cos(a),
-                        .0055 if j%2 else .008, .006, 8)
-        a = -.52 if s < 0 else 1.047
-        pointer = box('Pointer', 'read', x+.044*sin(a), .236, .01+.044*cos(a), .009, .005, .041, .002)
-        pointer.matrix_world = pointer.matrix_world @ Matrix.Rotation(a, 4, 'Y')
-        for i in range(3):
-            dx = x+(i-1)*.087
-            box('Rocker', 'ruby' if i==1 else 'pearl', dx, .142, -.162, .071, .051, .083, .008)
-        for j in (-1, 1):
-            fascia.bolt(s*.766, .103, j*.21)
-    # Secondary upper panel and the lower vent follow the two adjacent planes.
-    upper = Section(parent, '06   /   Upper grille', (0, .98, -.126), 48)
-    upper.box('Sloping collar', 'alloy', 0, .017, 0, 1.584, .07, .67, .019)
-    upper.box('Inset pocket', 'iron', 0, .056, 0, 1.422, .024, .46, .01)
-    upper.box('Black screen', 'grate', 0, .07, 0, 1.328, .015, .38, .006)
-    for i in range(6):
-        upper.box('Cooling fin', 'alloy', 0, .092, (i-2.5)*.063, 1.34, .052, .026, .005)
-    lower = Section(parent, '07   /   Toe plate', (0, 1.95, -.981), 50)
-    lower.box('Knee panel', 'escut', 0, .011, 0, 1.57, .043, .56, .016, True)
-    lower.box('Toe vent', 'iron', 0, .034, -.064, 1.258, .018, .177, .008)
-    for s in (-1, 1):
-        lower.bolt(s*.689, .032, .169)
-        lower.bolt(s*.689, .032, -.169)
-    for i in range(23):
-        lower.box('Vent bar', 'alloy', (i-11)*.052, .052, -.064, .022, .036, .158, .005)
+        box('Pair housing','iron',x,.05,.158,.279,.016,.116,.005)
+        for j in (-1,1):
+            dx = x+j*.07
+            box('Flag','pilot' if j==s else 'seal',dx,.059,.158,.093,.011,.057,.003)
+        for i in range(4):
+            dx = x+(i-1.5)*.064
+            box('Slide recess','seal',dx,.052,-.061,.046,.014,.269,.003)
+            for edge in (-1,1):
+                box('Runner','alloy',dx+edge*.023,.057,-.061,.009,.020,.267,.002)
+            box('Slide','lamp' if i==2 else 'alloy',dx,.062,-.06,.024,.011,.224,.002)
+            box('Tab','iron',dx,.075,-.109+.038*((i+int(s))%4),.054,.023,.039,.004)
+        for z in (-.22,.22):
+            fascia.bolt(s*.716,.05,z)
+    box('Vertical strip','seal',.238,.052,0,.261,.015,.436,.003)
+    for j in range(3):
+        box('Interlock','alloy',.238+.073*(j-1),.065,.104,.053,.021,.136,.004)
+        box('Witness','white',.238+.073*(j-1),.077,.088,.029,.006,.018,.002)
+    for j in range(4):
+        w = .456 if j<2 else .297
+        x = .056-w/2
+        box('Switch bank','seal',x,.052,.174-.113*j,w,.013,.087,.003)
+        for k in range(3):
+            box('Key','iron',.051-w*(k+.5)/3,.064,.174-.113*j,w/3-.013,.017,.068,.004)
+    for i in range(3):
+        box('Power mark','lamp' if i==0 else 'rim',-.36+.046*i,.061,-.128,.029,.014,.128,.002)
 
 def build(path):
     if path.exists() or path.suffix != '.blend':

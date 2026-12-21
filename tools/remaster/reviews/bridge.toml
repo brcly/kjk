@@ -2,6 +2,23 @@ title = "Endar Spire · Command bridge"
 
 [[section]]
 module = "end_m01aa"
+title = "Chart gallery and watch desk construction"
+note = "Check both pipe bays, the angled return, the post sockets, the projection slots and the desk edges from underneath."
+[section.shots]
+landing_pipe = [31.04, 138.22, 1.48, -52, 3, 78]
+exit_pipe = [37.34, 138.48, 1.54, -132, 1, 78]
+lintel = [28.18, 137.86, 2.14, -56, 28, 82]
+chart_rail = [29.33, 139.97, 2.73, 153, 15, 77]
+island_end = [31.37, 148.64, 1.17, -27, -4, 81]
+island_foot = [31.99, 140.5, 0.49, 44, 7, 80]
+island_joint = [36.46, 144.9, 1.26, 139, -6, 78]
+island_poles = [35.7, 141.15, 1.53, 142, 19, 81]
+wing_lip = [30.22, 146.59, 0.55, 137, 6, 78]
+wing_to_bow = [37.58, 152.33, 0.8, 42, 3, 76]
+desk_return = [33.95, 161.75, 1.49, 21, -17, 84]
+
+[[section]]
+module = "end_m01aa"
 title = "Chart room"
 note = "Check the hatch seal and the clearance around both amber projections."
 [section.shots]
@@ -68,7 +85,7 @@ returning = [39.51, 136.85, 1.49, 90, 0, 78]
 [[section]]
 module = "end_m01aa"
 title = "Crew stations and main frame"
-note = "Check the light strips between the keys, access to the low course plot and clearance beside both pilot seats."
+note = "Check sightlines above the instruments, the console edges at the main frame and clearance beside both pilot seats."
 [section.shots]
 through = [33.12, 150.36, 1.78, 96, 5, 78]
 step = [34.38, 152.04, 1.29, 90, 0, 75]
@@ -83,7 +100,7 @@ pilot = [34.33, 162.19, 1.56, 58, -13, 79]
 [[section]]
 module = "end_m01aa"
 title = "Arch and deck lamps"
-note = "Check that the curved glass sits inside its retaining lips. Look for gaps at grazing angles and shadows across a continuous lens."
+note = "Check the paired tubes inside the arch recess and the joint where the pale arch reaches the deck lamps."
 [section.shots]
 leg = [31.58, 153.16, 1.42, 143, 12, 63]
 legside = [31, 152.95, 1.35, 130, 21, 55]
@@ -94,7 +111,7 @@ nose = [33.61, 152.29, 0.61, 46, -11, 58]
 [[section]]
 module = "end_m01aa"
 title = "Overhead light fittings"
-note = "The bright area should end at each socket. Check the roof channels and both sizes of window light."
+note = "Look along the window heads for a second bright rim or a new shadow over the original roof channels."
 [section.shots]
 bus = [33.03, 152.28, 2.1, 76, 29, 66]
 upper = [31.18, 149.64, 1.81, 164, 30, 68]
@@ -113,3 +130,379 @@ hatch = [39.69, 139.37, 1.5, -91, 1, 79]
 approach = [29.18, 132.31, 1.48, 90, 1, 78]
 steel = [33.13, 150.46, 0.64, 75, -7, 73]
 seated = [33.96, 159.93, 1.51, 46, 1, 74]
+
+[[section]]
+module = "end_m01aa"
+title = "Deck and aisle transitions"
+note = "Inspect the clipped corners, the cross deck and the two routes around the well from above."
+[section.shots]
+aftdeck = [29.8, 140.4, 2.92, 90, -88, 95]
+middeck = [34.37, 150.5, 2.83, 90, -88, 100]
+landing = [34.37, 153.64, 2.68, 90, -88, 100]
+welldeck = [34.37, 157.7, 2.84, 90, -88, 100]
+bowdeck = [34.37, 161.28, 2.72, 90, -88, 97]
+
+[[section]]
+module = "end_m01aa"
+title = "Window reveals and frame"
+note = "Check the sill and head of each run, the end facets against the glass, the arch recess and the view from the pilot seats."
+[section.shots]
+wing_aft = [29.02, 148.82, 1.63, 231, 8, 76]
+wing_forward = [29.49, 150.09, 1.64, 111, 2, 76]
+starboard = [39.51, 151.84, 1.74, -47, 1, 76]
+port_lamp = [30.9, 153.37, 1.86, 148, 0, 61]
+starboard_lamp = [37.65, 155.07, 1.68, -35, 4, 74]
+long_sill = [30.64, 156.09, 1.46, 90, -6, 76]
+long_head = [37.74, 158.3, 2.31, -61, 13, 75]
+bow_port = [32.62, 163.08, 1.45, 132, 12, 75]
+bow_starboard = [36.12, 163.08, 1.45, 48, 12, 75]
+pilot_eye = [33.54, 162.66, 1.32, 87, 5, 81]
+
+[[section]]
+module = "end_m01aa"
+title = "Bridge ceiling and supports"
+note = "Follow the ladder of grilles down the sloping roof, check the six chart lamps, then inspect the beam where it meets the paired risers and both pale legs."
+[section.shots]
+aft_watch = [31.9, 139.64, 1.62, 42, 41, 84]
+lamp_row = [33.21, 145.24, 2.12, -63, 22, 74]
+wing_roof = [34.27, 146.42, 1.59, 90, 48, 88]
+port_bays = [30.62, 148.48, 2.1, 113, 45, 90]
+crossbar = [34.36, 151.96, 1.42, 90, 51, 98]
+beam_port = [31.87, 152.54, 2.29, 127, 29, 75]
+risers = [35.4, 156.55, 2.07, -120, 38, 74]
+spine = [34.33, 155.98, 1.98, 90, 38, 84]
+tray = [34.34, 160.5, 1.16, -90, 72, 94]
+bows = [34.39, 160.36, 1.88, 90, 50, 82]
+slot_pair = [36.65, 157.26, 2.47, 10, 42, 83]
+edge_aft = [30.83, 158.75, 2.21, -93, 31, 83]
+edge_forward = [37.9, 155.6, 2.46, 106, 30, 81]
+top_return = [34.31, 162.81, 1.7, -90, 23, 82]
+gallery_exit = [37.8, 139.3, 1.81, 136, 44, 90]
+chart_shoe = [33.46, 143.73, 2.6, 75, 36, 79]
+wing_joint = [38.3, 149.33, 2.74, 88, 27, 84]
+beam_starboard = [37.01, 152.54, 2.29, 53, 29, 75]
+fore_joint = [34.75, 154.65, 2.82, 116, 47, 83]
+vent_end = [36.11, 162.2, 2.52, 32, 39, 84]
+
+[[section]]
+module = "end_m01aa"
+title = "Deck and recessed station"
+note = "Follow the pads from each hatch across the grilles. Check the thin edge around the well, the open port recess and the original amber instruments from both seats."
+[section.shots]
+chart_lane = [29.09, 137.35, 1.26, 91, -35, 87]
+chart_turn = [39.42, 142.81, 1.14, -100, -31, 87]
+wing_floor = [34.39, 147.33, 1.64, 90, -37, 91]
+diagonal = [33.48, 148.62, 1.13, 56, -37, 75]
+deck_grille = [33.12, 152.02, 1.35, 100, -34, 78]
+grille_edge = [36.17, 154.63, 0.64, -137, -21, 75]
+station_aft = [34.53, 155.11, 1.82, 92, -49, 88]
+station_fore = [34.25, 159.93, 1.73, -89, -41, 86]
+rungs = [34.78, 157.61, 0.37, 177, -35, 91]
+ladder_side = [34.46, 157.75, -0.14, 173, -14, 83]
+lower_aft = [34.36, 156.67, -0.04, -90, -37, 87]
+lower_fore = [34.39, 158.81, -0.03, 90, -28, 89]
+well_port = [33.39, 157.38, 1.37, 25, -54, 84]
+well_starboard = [35.44, 158.11, 1.49, 192, -49, 84]
+pads = [34.42, 159.85, 0.7, 90, -26, 81]
+return_walk = [34.42, 162.4, 1.47, -90, -23, 91]
+
+[[section]]
+module = "end_m01aa"
+title = "Bridge watch and pilot instruments"
+note = "Compare the taper of each chair, the leg space under the sloped fascia, sightlines through all amber displays and the gaps beside the light strips."
+[section.shots]
+chair_profile = [32.66, 143.18, 0.82, -82, -8, 72]
+chair_front = [33.91, 141.66, 1.41, 151, -42, 79]
+chart_left = [32.99, 142.24, 1.29, 0, -23, 88]
+chart_right = [35.13, 143.55, 1.26, 180, -21, 88]
+chart_end = [31.35, 139.52, 1.44, 42, -19, 80]
+cross_panel = [36.02, 149.37, 1.49, -64, -19, 84]
+wing_first = [29.01, 147.66, 1.25, 168, -20, 88]
+wing_second = [29.39, 149.66, 1.27, 169, -22, 89]
+wing_lamp = [38.66, 151.26, 1.3, 13, -25, 83]
+wing_reverse = [37.48, 153.11, 1.47, -68, -18, 84]
+port_bank = [32.86, 155.55, 1.58, 119, -16, 85]
+starboard_bank = [35.94, 160.82, 1.6, -57, -23, 85]
+watch_eye = [31.42, 156.45, 1.26, 168, -19, 82]
+plot_eye = [37.12, 158.1, 1.27, 12, -18, 89]
+switch_eye = [36.7, 159.75, 1.24, 13, -17, 86]
+pilot_pair = [34.37, 160.88, 1.5, 90, -14, 78]
+pilot_keys = [35.18, 162.73, 1.26, 86, -19, 84]
+pilot_edge = [35.99, 162.85, 1.18, 153, -13, 77]
+pilot_base = [34.47, 162.24, 0.41, 141, -4, 86]
+well_chairs = [33.68, 157.73, 1.1, 4, -59, 99]
+well_seat = [34.28, 157.69, 0.5, -79, -37, 85]
+well_boards = [34.35, 158.58, 0.23, 90, -34, 96]
+
+# Gallery equipment bays, then each type of window terminal from the sill.
+chart_canopy = [30.29, 140.64, 1.54, 90, 79, 99]
+starboard_canopy = [38.41, 140.62, 1.54, -90, 80, 99]
+chart_skim = [27.68, 137.14, 3.02, 62, 13, 86]
+chart_louvre = [39.79, 142.31, 2.57, -87, 52, 77]
+wing_shell = [27.82, 147.6, 1.48, 64, -23, 72]
+flight_shell = [30.07, 157.39, 1.53, -70, -23, 77]
+opposite_shell = [38.02, 158.96, 1.57, -102, -25, 80]
+bow_shell = [34.44, 164.4, 1.62, -153, -28, 76]
+bow_over = [34.32, 163.41, 2.08, 98, -65, 96]
+
+# Chart returns, station ends and both faces of the forward window corners.
+chart_recess = [42.12, 141.35, 1.56, 5, 4, 103]
+chart_recess_port = [26.48, 140.83, 1.56, -171, 7, 102]
+chart_bulkhead = [39.36, 142.06, 1.58, 57, 5, 87]
+gallery_lamp = [30.37, 145.54, 1.59, 176, 6, 84]
+gallery_lamp_r = [38.45, 146.74, 1.44, -30, 8, 82]
+gallery_foot = [29.18, 144.42, 0.55, 116, 0, 88]
+wing_header = [29.74, 147.11, 2.43, 126, 19, 87]
+wing_header_r = [38.67, 152.73, 2.64, -55, 14, 84]
+wing_end = [39.23, 147.4, 1.25, -26, -10, 85]
+bank_end = [31.5, 155.43, 1.34, -173, -16, 88]
+wing_return = [30.31, 153.06, 1.22, 135, -10, 82]
+bank_corner = [36.36, 163.44, 1.62, 47, 12, 84]
+bank_corner_port = [32.66, 162.98, 1.34, 126, 6, 89]
+bow_shelf = [35.57, 162.47, 1.65, 47, -24, 77]
+bow_crown = [32.48, 163.04, 2.44, 126, 34, 82]
+
+[[section]]
+module = "end_m01aa"
+title = "Instrument glass and pressure seals"
+note = "Look along the lit strips, the paired chart divider and the returns inside each window."
+[section.shots]
+pilot_orbit = [33.54, 162.83, 1.23, 90, -4, 54]
+pilot_crest = [35.21, 162.83, 1.23, 90, -4, 54]
+pilot_rake = [34.42, 163.14, 1.31, 43, -11, 65]
+plot_pair = [37.04, 158.04, 1.51, 13, -32, 80]
+plot_return = [31.9, 158.03, 1.45, 169, -26, 72]
+wing_glass = [39.81, 148.47, 1.28, 12, -14, 57]
+flight_plan = [31.84, 159.8, 1.39, 168, -16, 55]
+bow_clamp = [36.41, 164.15, 1.98, 31, 0, 58]
+bank_clamp = [30.92, 163.20, 1.98, 131, -2, 66]
+wing_clamp = [27.99, 147.4, 1.96, -125, 1, 72]
+seal_skim = [35.94, 164.39, 2.38, 19, 12, 74]
+
+[[section]]
+module = "end_m01aa"
+title = "Recessed watch controls"
+note = "From each seat check the paired signals, the short console at the knees, the side recess and the gap under the deck lip."
+[section.shots]
+aft_keys = [34.372, 156.72, -0.119, -90, -26, 70]
+aft_canted = [34.663, 156.85, -0.006, -119, -28, 76]
+aft_below = [34.377, 156.67, -0.455, -118, -9, 83]
+fore_keys = [34.372, 158.69, -0.119, 90, -26, 74]
+fore_port = [34.54, 158.75, -0.097, 167, -27, 87]
+fore_starboard = [34.194, 158.53, -0.109, 19, -18, 87]
+shutter = [34.652, 157.52, -0.215, -157, 0, 93]
+shutter_r = [34.128, 157.58, -0.256, -23, 1, 89]
+toe_plates = [34.335, 158.92, -0.427, 80, -45, 87]
+
+[[section]]
+module = "end_m01aa"
+title = "Upper watch stations"
+note = "Check the control wells and grip height below the live pictures, the folded wrist rail and both ends of each bank."
+[section.shots]
+course_skim = [33.18, 141.34, 1.057, 62, -6, 81]
+chart_face = [33.1, 142.08, 1.52, 0, -49, 100]
+transfer_keys = [36.39, 146.58, 1.42, 90, -34, 86]
+wing_rail = [28.87, 148.07, 1.024, 102, -8, 84]
+wing_hand = [39.33, 150.03, 1.19, 13, -28, 89]
+bow_levers = [33.56, 162.78, 1.127, 88, -23, 73]
+bow_lip = [33.12, 162.88, 1.009, 30, -8, 81]
+receiver = [31.35, 156.52, 1.36, 166, -12, 70]
+receiver_r = [36.94, 159.94, 1.39, 11, -14, 68]
+lamp_skim = [37.19, 156.87, 1.11, 78, -16, 82]
+
+[[section]]
+module = "end_m01aa"
+title = "Desk supports and window shelves"
+note = "Check the service panels at walking height, the operator space below each tray and both turns of the window shelf."
+[section.shots]
+plot_walk = [31.08, 139.55, 1.48, 49, -15, 81]
+plot_base = [32.09, 140.98, 0.44, 16, 1, 84]
+plot_bend = [32.66, 148.93, 0.69, -34, -6, 86]
+wing_legs = [30.06, 148.16, 0.47, 134, -1, 89]
+wing_aisle = [36.98, 147.28, 1.38, 37, -17, 79]
+flight_legs = [35.98, 157.05, 0.4, 35, 1, 86]
+flight_end = [35.71, 155.99, 0.51, -24, -2, 83]
+bow_wrap = [34.37, 162.12, 0.39, 89, 5, 95]
+bow_turn = [34.68, 162.05, 0.3, 36, 10, 92]
+pilot_sill = [33.23, 162.72, 1.47, 128, -22, 87]
+pilot_sill_r = [35.51, 162.72, 1.47, 52, -22, 87]
+bow_walk = [34.0, 159.91, 1.58, 83, -13, 81]
+
+[[section]]
+module = "end_m01aa"
+title = "Watch chairs and bridge lighting"
+note = "Check the pale inserts, crown and seat edge from both sides. Follow the warm chart light out to the cool pilot stations."
+[section.shots]
+seat_aft = [32.09, 161.66, 1.16, 29, -16, 62]
+seat_helm = [34.37, 162.99, 1.13, -149, -20, 78]
+seat_side = [34.32, 162.41, 0.69, 169, 1, 77]
+seat_shoe = [34.22, 162.22, 0.195, 151, 5, 71]
+seat_chart = [31.85, 143.67, 1.41, 44, -23, 72]
+seat_skin = [33.18, 143.63, 1.18, -111, -23, 53]
+chart_light = [28.93, 138.19, 1.55, 49, -6, 81]
+wing_light = [34.23, 146.72, 1.54, 33, -6, 78]
+well_light = [33.51, 155.56, 1.54, 78, -13, 81]
+pilot_light = [34.36, 160.87, 1.49, 89, -11, 81]
+
+[[section]]
+module = "end_m01aa"
+title = "Forward roof and recessed arch lights"
+note = "Check the whole stretch above the watch deck, both tube returns, and the joins with the window headers and amber displays."
+[section.shots]
+roof_approach = [34.35, 155.88, 1.32, 90, 46, 82]
+roof_under = [34.35, 158.42, 1.58, 90, 80, 88]
+roof_reverse = [34.37, 163.27, 1.52, -90, 50, 86]
+roof_centre = [34.27, 157.91, 2.75, 90, 69, 77]
+roof_covers = [34.39, 159.93, 2.6, -90, 71, 82]
+roof_bow = [34.25, 160.88, 2.5, 86, 50, 80]
+roof_side = [36.86, 156.1, 2.64, 49, 34, 84]
+roof_window = [31.99, 162.84, 2.18, -129, 35, 89]
+rib_watch = [32.12, 155.27, 1.77, -177, 7, 77]
+rib_pair = [38.08, 154.05, 1.74, 0, 5, 67]
+rib_return = [30.46, 153.41, 1.38, 136, 22, 69]
+rib_gallery = [39.67, 145.78, 1.79, -7, 3, 70]
+rib_foot = [28.78, 146.44, 0.91, -135, 39, 84]
+
+[[section]]
+module = "end_m01aa"
+title = "Window channels, middle roof and chart gallery"
+note = "Compare the fine lines above the aft windows with the two larger forward pipes. Check both ends of the beams, the dark slots and the six hanging lamps."
+[section.shots]
+channel_aft = [38.85, 149.54, 2.92, 11, 17, 68]
+channel_fore = [31.47, 159.51, 2.84, 192, 21, 74]
+channel_port = [29.42, 150.92, 2.69, -123, 21, 82]
+channel_starboard = [38, 156.05, 2.64, 58, 20, 84]
+channel_corner = [32.54, 163.06, 2.8, 132, 27, 82]
+channel_bow = [34.35, 162.59, 2.23, 90, 25, 87]
+wing_ceiling = [34.24, 147.82, 2.15, 87, 63, 91]
+wing_left = [30.55, 147.58, 2.71, 112, 43, 89]
+wing_right = [38.13, 151.8, 2.65, -56, 40, 82]
+gallery_high = [33, 139.55, 1.66, 57, 57, 93]
+gallery_under = [33.99, 140.48, 2.05, 90, 49, 77]
+gallery_lens = [32.96, 141.96, 2.55, 1, 21, 73]
+gallery_case = [36.28, 142.01, 2.17, -104, 73, 80]
+gallery_pipes = [32.59, 143.51, 2.8, -106, 56, 78]
+gallery_back = [35.64, 145.65, 1.82, -106, 36, 84]
+gallery_join = [35.66, 146.96, 2.41, -118, 49, 87]
+
+[[section]]
+module = "end_m01aa"
+title = "Pilot consoles and wing lamps"
+note = "Check the taper of the two outer lights, the register between pilots, the backs of the monitors and the sill above the footwell."
+[section.shots]
+helm_port = [33.12, 162.66, 1.23, 124, -28, 70]
+helm_starboard = [35.61, 162.63, 1.23, 57, -28, 70]
+helm_tabs = [34.37, 163.22, 1.89, 90, -85, 83]
+helm_lamp = [36, 162.82, 1.04, 58, -22, 63]
+helm_joint = [32.67, 162.55, 0.86, 46, 1, 81]
+helm_left = [33.54, 162.65, 1.21, 90, -23, 79]
+helm_right = [35.21, 162.65, 1.21, 90, -23, 79]
+helm_centre = [34.37, 162.72, 1.13, 90, -19, 80]
+helm_underside = [34.37, 162.83, 0.29, 90, 25, 100]
+helm_back = [34.35, 164.41, 1.46, -88, -16, 109]
+helm_west = [33.55, 163.22, 1.61, 146, -23, 84]
+helm_east = [35.16, 163.22, 1.61, 34, -23, 84]
+helm_to_deck = [34.36, 162.97, 1.61, -90, -25, 103]
+helm_approach = [34.37, 161.51, 1.62, 90, -13, 83]
+
+[[section]]
+module = "end_m01aa"
+title = "Side consoles along the bridge windows"
+note = "Follow the controls and the three-lens lights to the wall. Compare the flat charts between the forward chairs and both sides of the arch."
+[section.shots]
+aft_port_run = [29.67, 149.65, 2.35, 168, -52, 112]
+aft_star_run = [39.07, 149.65, 2.35, 12, -52, 112]
+aft_port_dial = [28.96, 148.43, 1.35, 170, -35, 65]
+aft_star_dial = [39.21, 148.39, 1.35, 12, -35, 65]
+aft_port_fold = [29.73, 152.09, 1.33, 163, -32, 88]
+aft_star_fold = [39.02, 152.09, 1.33, 17, -32, 88]
+side_register = [28.93, 149.77, 1.63, 168, -62, 92]
+side_lenses = [38.94, 151, 1.06, 35, -19, 65]
+side_rail = [29.27, 150.9, 0.924, -114, 0, 82]
+bank_port_run = [32.19, 158.18, 2.31, 168, -47, 106]
+bank_star_run = [36.55, 158.18, 2.31, 12, -47, 106]
+bank_port_keys = [31.49, 156.31, 1.34, 168, -32, 82]
+bank_star_keys = [37.23, 156.31, 1.34, 12, -32, 82]
+bank_port_plot = [31.82, 158.08, 1.48, 168, -28, 89]
+bank_star_plot = [36.92, 158.08, 1.48, 12, -28, 89]
+bank_port_rail = [31.54, 157.07, 1.04, 113, -12, 85]
+bank_star_rail = [36.67, 160.54, 1.09, -69, -12, 83]
+bank_port_last = [32.15, 159.74, 1.33, 168, -34, 83]
+bank_star_last = [36.6, 159.74, 1.33, 12, -34, 83]
+bank_lens = [31.46, 157.28, 1.26, 164, -31, 70]
+bank_sill = [32.46, 161.03, 1.24, 156, -28, 74]
+bank_arch = [32.49, 154.01, 1.56, 174, -15, 98]
+
+[[section]]
+module = "end_m01aa"
+title = "Central command island"
+note = "Read the port and starboard instruments from the seats. Check the ends of the light trays against the rail, the amber charts and the hand rests."
+[section.shots]
+command_port = [32.67, 142.07, 1.36, 0, -25, 92]
+command_star = [35.32, 143.99, 1.36, 180, -25, 92]
+command_port_high = [33.08, 143.71, 2.32, 0, -69, 116]
+command_star_high = [34.99, 143.71, 2.32, 180, -69, 116]
+command_port_first = [32.91, 140.92, 1.25, 0, -25, 70]
+command_port_last = [32.91, 144.30, 1.25, 0, -25, 70]
+command_star_first = [35.08, 141.76, 1.25, 180, -25, 70]
+command_star_last = [35.08, 145.14, 1.25, 180, -25, 70]
+command_port_keys = [32.82, 145.46, 1.47, 0, -41, 90]
+command_star_keys = [35.23, 140.49, 1.43, 180, -39, 94]
+command_port_rail = [33.02, 144.95, 1.08, -67, -8, 74]
+command_star_rail = [35.04, 141.11, 1.11, 115, -11, 82]
+command_return = [36.15, 146.58, 1.49, 90, -37, 103]
+command_return_back = [37.20, 148.92, 1.48, -90, -35, 100]
+command_return_side = [38.44, 147.91, 1.21, -162, -12, 84]
+command_reverse = [38.09, 146.15, 1.71, -134, -12, 90]
+command_approach = [31.10, 139.07, 1.55, 40, -10, 88]
+command_leg = [32.48, 143.69, 0.50, -27, 6, 91]
+
+[[section]]
+module = "end_m01aa"
+title = "Recessed command stations"
+note = "Compare the projection of the aft desk with the flush forward panels. Follow the repeating controls around the corners, then check the narrow passage between the chairs."
+[section.shots]
+watch_slot = [33.60, 155.74, 1.59, 66, -31, 81]
+watch_bow = [34.372, 158.60, 0.206, 90, -34, 91]
+watch_stern = [34.372, 156.92, 0.206, -90, -29, 87]
+watch_table = [34.372, 156.715, -0.035, -90, -33, 68]
+watch_table_end = [34.69, 156.835, -0.18, -122, -16, 80]
+watch_select = [34.372, 156.566, -0.104, -90, 0, 67]
+watch_bow_high = [34.372, 158.712, -0.102, 90, -3, 83]
+watch_bow_low = [34.372, 158.646, -0.456, 90, -14, 88]
+watch_bow_port = [34.59, 158.457, -0.393, 152, -19, 92]
+watch_bow_star = [34.16, 158.40, -0.392, 28, -19, 92]
+watch_bow_join = [34.69, 158.72, -0.383, 59, -25, 87]
+watch_port = [34.55, 157.215, -0.10, 180, -6, 103]
+watch_star = [34.19, 157.215, -0.10, 0, -6, 103]
+watch_stern_port = [34.27, 156.95, -0.328, -160, -19, 104]
+watch_stern_star = [34.47, 156.95, -0.328, -20, -19, 104]
+watch_corner = [34.34, 156.401, -0.41, -140, -12, 91]
+watch_below = [34.21, 156.549, -0.537, -78, -4, 102]
+watch_seats = [35.34, 157.746, 1.39, 180, -60, 98]
+watch_deck = [35.63, 159.613, 1.54, -117, -30, 82]
+watch_clear = [34.37, 157.686, 1.77, 90, -89, 110]
+
+[[section]]
+module = "end_m01aa"
+title = "Bridge deck, tread edges and grate crossings"
+note = "Follow the staggered pads past the chart, across both gratings and up to the bow. Check the cut corners and the junctions at the mast, hatch and well."
+[section.shots]
+sole_hatch = [29.13, 136.74, 1.51, 90, -46, 85]
+sole_chart = [29.56, 141.63, 1.56, -107, -76, 91]
+sole_lane = [39.57, 139.22, 0.39, 99, -23, 82]
+sole_aft = [31.52, 144.25, 1.51, 69, -50, 93]
+sole_bound = [31.52, 144.59, 0.26, 59, -19, 74]
+sole_cross = [34.37, 145.704, 1.39, 90, -89, 101]
+sole_foot = [39.55, 146.88, 0.53, -43, -19, 83]
+sole_cut = [34.63, 149.98, 0.36, 46, -23, 80]
+sole_diagonal = [35.33, 150.05, 1.85, 90, -88, 94]
+sole_aisle = [35.81, 151.34, 1.39, 91, -39, 92]
+sole_mast = [33.23, 152.99, 0.29, 49, -13, 78]
+sole_return = [35.46, 155.59, 0.8, -88, -36, 89]
+sole_port = [31.12, 152.7, 1.2, 127, -48, 74]
+sole_star = [38.09, 154.85, 1.24, -71, -44, 80]
+sole_rim = [35.13, 157.31, 0.33, 120, -32, 83]
+sole_plate = [33.83, 159.92, 0.47, 80, -48, 79]
+sole_bow = [34.42, 159.05, 1.29, 90, -45, 81]
+sole_back = [34.38, 162.98, 0.25, -96, -12, 80]

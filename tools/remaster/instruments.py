@@ -47,7 +47,29 @@ def screen(name):
         d.line((80, y, 944, y), (17, 35, 45), 2)
     for x in range(128, 931, 64):
         d.line((x, 84, x, 919), (17, 35, 45), 2)
-    if name == 'rs_orbit':
+    if name == 'rs_relay':
+        # Four phases of one amber instrument family, packed into one atlas.
+        d.rectangle((0, 0, 1024, 1024), fill=(149, 65, 4))
+        gold, hot = (213, 121, 12), (255, 193, 47)
+        for i in range(4):
+            x, y = 256 + 512*(i % 2), 256 + 512*(i // 2)
+            d.rectangle((x-217, y-217, x+217, y+217), outline=gold, width=4)
+            for j in range(-5, 6):
+                d.line((x-200, y+j*34, x+200, y+j*34), (173, 89, 4), 2)
+                d.line((x+j*34, y-200, x+j*34, y+200), (173, 89, 4), 2)
+                d.rectangle((x+j*34, y+187, x+j*34+19, y+199), fill=hot if j < i else gold)
+            if i < 2:
+                for r in (42, 104, 150):
+                    d.ellipse((x-r, y-r, x+r, y+r), outline=gold, width=5)
+                d.arc((x-166, y-166, x+166, y+166), i*130+12, i*130+109, hot, 8)
+                d.line((x-191, y, x+191, y), hot, 4)
+                d.line((x, y-193, x, y+168), hot, 4)
+            else:
+                for j in range(3):
+                    v = y-126+j*118
+                    d.line([(x-194+k*6, v+30*sin(k*.18*i+j)+8*sin(k*.96))
+                            for k in range(65)], hot if j == i-2 else gold, 5)
+    elif name == 'rs_orbit':
         orbit(d)
     elif name == 'rs_plot':
         for r in (78, 144, 210, 305, 325):
@@ -99,9 +121,10 @@ def screen(name):
             7,
         )
         d.line((112, 167, 903, 167), blue, 5)
-    for i in range(36):
-        x = 110 + i * 22
-        d.rectangle((x, 868, x + 14, 896), fill=amber if i < 6 else blue)
+    if name != 'rs_relay':
+        for i in range(36):
+            x = 110 + i * 22
+            d.rectangle((x, 868, x + 14, 896), fill=amber if i < 6 else blue)
     blur = np.asarray(canvas.filter(ImageFilter.GaussianBlur(7)), dtype=float)
     phosphor = np.asarray(canvas, dtype=float)
     phosphor[::3] *= 0.8

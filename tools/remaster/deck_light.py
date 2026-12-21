@@ -1,6 +1,7 @@
 """Planar lightmap for the Endar Spire deck and its raised side walks."""
 import numpy as np
 from PIL import Image
+from cabin_layout import DECK_X, DECK_Y, DECK_Z, INLAY_X, INLAY_Z, PORT_INLAYS, WALK_Z
 
 
 # 64 samples per metre, with padding beyond the limits of the walkways.
@@ -13,10 +14,14 @@ MAP = 'rs_floorlit'
 def receivers(part):
     """Route only the flat top faces to the planar map. Preserve all bevels."""
     name, p, n, _, faces = part
-    if name in ('rs_aisle', 'rs_crossing', 'rs_step', 'rs_tread', 'rs_tread2', 'rs_tread3'):
-        plane = abs(p[:, 2]+1.317) < .0003
-    elif name == 'rs_deck':
-        plane = abs(p[:, 2]+1.275) < .0003
+    if name == 'rs_deckpress':
+        plane = abs(p[:, 2]-DECK_Z) < .0003
+    elif name == 'rs_border':
+        plane = (abs(p[:, 2]-WALK_Z) < .0003) | (abs(p[:, 2]-DECK_Z) < .0003)
+    elif name == 'rs_inlay':
+        plane = abs(p[:, 2]-INLAY_Z) < .0003
+    elif name == 'rs_grate':
+        plane = (abs(p[:, 2]+1.275) < .0003) | (abs(p[:, 2]+1.105) < .0003)
     elif name in ('rs_alloy', 'rs_rim'):
         # Grille blades, stringers and walk strips. Avoid other props
         # made from the same stock, in particular the end stops.
@@ -47,9 +52,15 @@ def samples():
     y, x = np.indices((h,w),dtype=np.float32)
     x = LOW[0]+(x+.5)/RATE
     y = LOW[1]+(y+.5)/RATE
-    center = (x > -3.335) & (x < 2.866) & (y > -5.304) & (y < 6.541)
+    center = (x > DECK_X[0]) & (x < DECK_X[1]) & (y > DECK_Y[0]) & (y < DECK_Y[-1])
     raised = (x < -4.439) | ((x > 3.879) & ((y < -4.50) | (y > 1.456)))
-    z = np.where(center, -1.317, np.where(raised, -1.105, -1.275))
+    z = np.where(center, DECK_Z, np.where(raised, -1.105, WALK_Z))
+    # Start the rays on top of each panel, following the clipped corners.
+    dx = np.minimum(x-INLAY_X[0], INLAY_X[1]-x)
+    for lo, hi in PORT_INLAYS:
+        dy = np.minimum(y-lo, hi-y)
+        cut = .084 if hi < -3 else .093
+        z[(dx >= 0) & (dy >= 0) & (dx/.062+dy/cut >= 1)] = INLAY_Z
     p = np.column_stack((x.ravel(), y.ravel(), z.ravel()))
     n = np.broadcast_to([0., 0., 1.], p.shape)
     return 'rs_iron', p, n, None, np.empty((0,3),dtype=np.int64)
@@ -92,7 +103,7 @@ def smooth(values, levels, passes):
     return values
 
 
-def write(folder, sample, rays, light):
+def write(folder, sample, rays, light, profile):
     """Reconstruct the room's cool and warm illumination in linear space."""
     _, p, n, _, _ = sample
     shape = SIZE[::-1]
@@ -115,7 +126,9 @@ def write(folder, sample, rays, light):
     energy = direct + (ambient*(.41+.5*openness) + 3.65*bounce)*shelter
     radiance = energy.sum(axis=2,keepdims=True)
     total = (radiance/(.45+.85*radiance))**(1/2.2)
-    rgb = energy @ np.array([[164,209,255],[255,172,96]])
-    rgb *= total.clip(.005,.995) / np.maximum(radiance,1.e-7)
+    # Match the light ramp on adjacent bevels and the hull.
+    exponent, cool_rgb, warm_rgb = profile
+    rgb = energy @ np.array([cool_rgb, warm_rgb])
+    rgb *= total.clip(.005,.995)**exponent / np.maximum(radiance,1.e-7)
     # TGA rows are top-down. KJK's second UV set starts at bottom left.
     Image.fromarray(np.rint(rgb[::-1]).clip(0,255).astype('uint8')).save(folder/(MAP+'.tga'))

@@ -8,12 +8,39 @@ import numpy as np
 CX = -.28
 FORE, AFT = -7.047, 8.253
 PORT_BAYS = (-5.346, -.245, 4.853)
-# The middle window bay has a straight cabinet bank. Turn its backing
-# into the hull in the narrow reveal between each end and the red pier.
+# Width of the port opening. The straight cabinet return below is for the
+# procedural fallback. Blender builds recessed wells with locker_section.
 CABINET_HALF = 1.695
 CABINET_RETURN = .024
 CABINET_SILL, CABINET_TOP = 6.794, 6.815
-FRAMES = (-2.796, 2.304)
+# Room-local Y, measured on m01aa_01a object113 and object3253.
+# The final crown returns into the workstation bulkhead.
+ARCH_BAYS = ((-3.660, -2.796, -1.965), (1.451, 2.304, 3.130), (6.554, 7.404, AFT))
+FRAMES = tuple(center for _, center, _ in ARCH_BAYS)
+AFT_JAMB = AFT-.184
+LOCKER_BAY = (ARCH_BAYS[1][2]+.014, ARCH_BAYS[2][0]-.014)
+
+
+def locker_banks(side):
+    """Openings in the lower skin, shared by the lining, side returns and deck."""
+    if side < 0:
+        return [(max(FORE+.182, y-CABINET_HALF), y+CABINET_HALF) for y in PORT_BAYS]
+    return [LOCKER_BAY]
+
+
+def locker_section(side, berth=False):
+    """Depth below datum and room X on the pale faces of m01aa_01a.
+
+    object3275 and its surround object3279 share a section. The opposite
+    bank is 1.160 m closer in, and the bunk vents follow object3249.
+    """
+    if berth:
+        return np.array([.190, .483, .732, 1.072]), np.array([-6.285, -6.142, -5.952, -5.560])
+    return (np.array([.190, .516, .765, 1.105]),
+            np.array([-6.285, -6.133, -5.942, -5.551]) if side < 0
+            else np.array([5.125, 4.973, 4.782, 4.391]))
+
+
 # Section station, distance from center, height over room origin.
 STATION, RADIUS, HEIGHT = np.array([
     [-.5, -.5, 2.13], [0, 0, 2.13], [1.64, 1.64, 2.13],
@@ -171,7 +198,8 @@ def vault(kit):
         run('rs_cove', 3.81, 3.866, -.041)
         run('rs_alloy', 3.892, 4.022, -.067)
         run('rs_rim', 4.021, 4.081, -.074)
-        for lo, hi in zip((FORE, *FRAMES), (*FRAMES, AFT)):
+        # The terminal frame occupies the end of the last bay.
+        for lo, hi in zip((FORE, *FRAMES[:-1]), (*FRAMES[:-1], AFT)):
             length = (hi-lo)/3
             for i in range(3):
                 y0 = lo+i*length+.013
@@ -216,10 +244,9 @@ def service_rail(kit, side, lo, hi, count):
 
 
 
-def sidewalls(kit, custom_lining=False):
-    # The two port piers meet the vaulted ribs. Their flanks close the
-    # difference in depth between the armor and the recessed windows.
-    for center in FRAMES:
+def sidewalls(kit, custom_lining=False, recessed_frames=False):
+    # The port piers close the difference in depth between armor and glass.
+    for center in FRAMES[:-1]:
         panel(kit, -1, 'rs_iron', 4.42, 7.9, center-.903, center+.903, .035, 0)
         for sign in (-1, 1):
             y = center+sign*.595
@@ -232,20 +259,29 @@ def sidewalls(kit, custom_lining=False):
         panel(kit, -1, mat, a, b, y0, y1, d, lip,
               return_depth=.088 if lip and mat in ('rs_pearl', 'rs_frame') else 0)
 
-    wall('rs_seal', 5.68, 7.9, FORE-.12, AFT+.12, .115, 0)
+    # Leave the recessed locker wells open below the waist trim. Their
+    # backs, jambs and soffits are part of the Blender lining.
+    def skirt(side, mat, a, b, lo, hi, depth, lip=0):
+        if custom_lining:
+            for start, end in locker_banks(side):
+                if start >= hi or end <= lo:
+                    continue
+                if lo < start:
+                    panel(kit, side, mat, a, b, lo, start, depth, lip)
+                panel(kit, side, mat, a, 6.475, max(lo,start), min(hi,end), depth, lip)
+                lo = end
+        if lo < hi:
+            panel(kit, side, mat, a, b, lo, hi, depth, lip)
+
+    skirt(-1, 'rs_seal', 5.68, 7.9, FORE-.12, AFT+.12, .115)
     wall('rs_seal', 4.43, 4.63, FORE-.12, AFT+.12, .036, 0)
     wall('rs_iron', 4.43, 5.753, 6.527, AFT+.1, .03, 0)
-    wall('rs_frame', 4.52, 7.75, 6.571, AFT, -.015)
-    # Aft end of the port row terminates in a duct with removable covers.
-    wall('rs_oxide', 4.681, 7.498, 6.71, 7.946, -.046)
-    wall('rs_alloy', 4.753, 7.432, 6.805, 7.854, -.069)
-    wall('rs_iron', 4.81, 7.375, 6.863, 7.8, -.086)
-    for i in range(2):
-        s = 4.873+i*1.248
-        wall('rs_seal', s, s+1.181, 6.898, 7.761, -.108)
-        for j in range(10):
-            wall('rs_alloy', s+.074+j*.109, s+.122+j*.109, 6.928, 7.731, -.128)
-    wall('rs_frame', 6.017, 6.145, 6.78, 7.886, -.15)
+    if recessed_frames:
+        # Leave the lamp pocket open on the last port frame.
+        for a,b in ((6.571, FRAMES[-1]-.18), (FRAMES[-1]+.18, AFT)):
+            wall('rs_frame', 4.52, 7.75, a, b, -.015)
+    else:
+        wall('rs_frame', 4.52, 7.75, 6.571, AFT, -.015)
     for center in PORT_BAYS:
         lo, hi = max(center-CABINET_HALF, FORE+.182), center+CABINET_HALF
         # Each pair of panes shares a narrow curved mullion. The original
@@ -253,13 +289,13 @@ def sidewalls(kit, custom_lining=False):
         for shift in (-1.665, 0, 1.665):
             wall('rs_iron', 4.465, 5.814, center+shift-.071, center+shift+.071, -.033)
         wall('rs_iron', 5.681, 6.282, lo, hi, .026)
+        if custom_lining:
+            continue
         wall('rs_frame', 6.214, 6.736, lo, hi, -.019)
         wall('rs_alloy', 6.677, 6.741, lo, hi, -.054)
         wall('rs_seal', 6.731, CABINET_SILL, lo, hi, -.04)
         wall('rs_read', 6.749, 6.771, lo+.078, hi-.078, -.055, .004)
         wall('rs_iron', 6.763, 7.844, lo, hi, .032)
-        if custom_lining:
-            continue
         service_rail(kit, -1, lo, hi, 2)
         pitch = (hi-lo)/4
         for i in range(4):
@@ -272,20 +308,19 @@ def sidewalls(kit, custom_lining=False):
 
     # The starboard bulkhead breaks around the rectangular hatch assembly.
     for lo, hi in ((FORE-.1, -4.415), (1.373, AFT+.1)):
-        panel(kit, 1, 'rs_seal', 4.404, 7.9, lo, hi, .104, 0)
-        panel(kit, 1, 'rs_iron', 4.472, 7.834, lo, hi, .034, 0)
-        panel(kit, 1, 'rs_frame', 6.163, 6.672, lo, hi, -.017)
-        panel(kit, 1, 'rs_alloy', 6.647, 6.712, lo, hi, -.043)
+        skirt(1, 'rs_seal', 4.404, 7.9, lo, hi, .104)
+        skirt(1, 'rs_iron', 4.472, 7.834, lo, hi, .034)
+        if not custom_lining or lo < 0:
+            panel(kit, 1, 'rs_frame', 6.163, 6.672, lo, hi, -.017)
+            panel(kit, 1, 'rs_alloy', 6.647, 6.712, lo, hi, -.043)
         # Set a solid jamb against the hatch and start full doors past the rib.
         if lo > 0:
-            panel(kit, 1, 'rs_frame', 4.465, 7.79, 1.465, FRAMES[1]+.398, -.036,
-                  return_depth=.081)
-            panel(kit, 1, 'rs_iron', 7.264, 7.839, 1.46, FRAMES[1]-.386, -.098,
-                  return_depth=.159)
-            panel(kit, 1, 'rs_alloy', 4.526, 7.346, 1.52, 1.846, -.051)
-            panel(kit, 1, 'rs_oxide', 4.597, 7.287, 1.571, 1.787, -.072)
-            panel(kit, 1, 'rs_ruby', 4.625, 7.241, 1.603, 1.755, -.085)
-            lo, hi = FRAMES[1]+.424, AFT-.182
+            spans = [(1.465, ARCH_BAYS[1][2])]
+            if recessed_frames:
+                spans = [(1.465,FRAMES[1]-.18), (FRAMES[1]+.18,ARCH_BAYS[1][2])]
+            for a,b in spans:
+                panel(kit, 1, 'rs_frame', 4.465, 7.79, a,b, -.036, return_depth=.081)
+            lo, hi = LOCKER_BAY
         else:
             lo, hi = FORE+.182, -4.575
         if custom_lining:
@@ -363,11 +398,18 @@ def threshold(kit):
     box('rs_alloy', (4.558, cy, 1.761), (.898, 6.187, .121), .016, roll=.179)
 
 
-def ends(kit):
+def ends(kit, custom_stations=False):
     """Aft wall carries the desks. Forward ribs seat the two berth alcoves."""
     box = kit.box
     for y, sign in ((FORE, 1), (AFT, -1)):
-        box('rs_iron', (CX, y-.125*sign, .42), (11.4, .202, 3.716), .019, .35)
+        if sign < 0 and custom_stations:
+            # The recessed lamp trays project 457 mm behind the face.
+            # Keep the end seal against the arch outside their span.
+            box('rs_iron', (CX, y+.56, .42), (11.4, .13, 3.716), .019, .35)
+            for side in (-1,1):
+                box('rs_iron', (CX+side*5.025, y+.27, .42), (1.35,.49,3.716), .012,.35)
+        else:
+            box('rs_iron', (CX, y-.125*sign, .42), (11.4, .202, 3.716), .019, .35)
         for side in (-1, 1):
             # Terminate both banks against a formed corner. A rectangular
             # upright would poke through the curved lower doors and windows.
@@ -394,6 +436,8 @@ def ends(kit):
                 box('rs_pearl', (CX+side*2.397, y, -.865), (4.384, .098, .926), .027)
     # Crest over the center divider and the central seam between the terminals.
     box('rs_frame', (CX, FORE+.105, 1.477), (2.765, .213, .156), .042)
+    if custom_stations:
+        return
     box('rs_iron', (CX, AFT-.115, .202), (.602, .251, 2.535), .064)
     box('rs_pearl', (CX, AFT-.203, .253), (.521, .249, 2.179), .058)
     box('rs_frame', (CX, AFT-.326, .257), (.209, .11, 2.071), .043)
@@ -436,31 +480,30 @@ def perimeter(kit):
         box('rs_grate', (4.429, -1.522+(i-2.5)*.991, -1.298), (1.104, .978, .046), .013)
 
 
-def build_hull(kit, custom_lining=False, custom_structure=False, custom_openings=False):
+def build_hull(kit, custom_lining=False, custom_structure=False, custom_openings=False,
+               custom_stations=False):
     if not custom_lining:
         vault(kit)
     if not custom_structure:
         for i, y in enumerate(FRAMES):
             hoop(kit, y, at_door=i == 0)
-    sidewalls(kit, custom_lining)
-    ends(kit)
+    sidewalls(kit, custom_lining, custom_structure)
+    ends(kit, custom_stations)
     if not custom_openings:
         threshold(kit)
     if not custom_structure:
         perimeter(kit)
 
 
-def hull_light(p, n, ao, uv):
-    """Local spill from strips in the ceiling, frame lights and sill recesses."""
+def hull_light(p, n, ao, uv, *, lined=False):
+    """Local spill from the frame lights, sill recesses and seat ends."""
     x, y, z = p.T
     radius = abs(x-CX)
-    crown = np.exp(-((radius-1.806)/.61)**2 - ((z-2.08)/.76)**2)
-    cove = np.exp(-((radius-3.82)/.54)**2 - ((z-1.81)/.59)**2)
-    frame = np.exp(-((y-FRAMES[1])/.74)**2)
+    frame = sum(np.exp(-((y-center)/.74)**2) for center in FRAMES[1:])
     frame += (x < CX)*np.exp(-((y-FRAMES[0])/.74)**2)
     wash = frame * np.exp(-((radius-4.94)/1.08)**2 - ((z-.053)/1.21)**2)
     sill = np.exp(-((radius-5.09)/.75)**2 - ((z+.43)/.48)**2)
-    sill *= (x < CX) | (abs(y+1.522) > 2.98)
+    sill *= (x < CX) if lined else ((x < CX) | (abs(y+1.522) > 2.98))
     # Soft pools on upward faces under the frames and the curved seat lamps.
     # Distance to a quarter annulus, including the light at each end.
     dx, dy = abs(x+.269)-.499, y-1.686
@@ -468,8 +511,34 @@ def hull_light(p, n, ao, uv):
     gap = np.maximum(abs(radius_seat-1.805)-.417, 0)
     dist2 = gap**2 + np.minimum(0, dx)**2 + np.minimum(0, dy)**2
     pool = np.exp(-dist2/.097 - ((z+1.31)/.21)**2)*np.maximum(0, n[:, 2])
-    channel = np.exp(-((radius-1.806)/.21)**2 - ((z-2.08)/.16)**2)
-    spill = .32*crown + .99*channel + .45*cove + .46*wash + .38*sill + .37*pool
+    if lined:
+        # The face of each pressing catches the wall light. The return
+        # facing the opposite way stays in the shadow of the rolled edge.
+        roof = np.exp(-((z-2.02)/.65)**2)
+        grazing = np.clip(.54+1.85*n[:, 0]*np.sign(x-CX), 0, 1)
+        bounce = np.exp(-((radius-2.55)/1.75)**2) * (.21+.83*frame)
+        spill = (.17 + grazing*(.57+bounce))*roof + .63*wash + .24*sill + .25*pool
+        # The concealed lamps light the tops of the doors, fading back
+        # into the cool cabin fill at the deck and the ends of each run.
+        for side in (-1, 1):
+            for lo, hi in locker_banks(side):
+                across = np.clip(np.minimum(y-lo, hi-y)/.15, 0, 1)
+                top = locker_section(side)[1][0]
+                beam = np.exp(-((x-top)/.44)**2 - ((z+.28)/.38)**2)
+                spill += 2.3*across*beam*np.clip(-side*n[:, 0]+.35*n[:, 2], 0, 1)
+                uv[:, 1] += .22*across*np.exp(-((x-top)/.81)**2-((z+.77)/.49)**2)
+        # Cool reflected light on the exposed side of the recessed pipes.
+        tray = np.exp(-((radius-5.15)/.086)**4 - ((z-.237)/.205)**6)
+        port = (x < CX) & (y < 6.55)
+        lockers = (y > LOCKER_BAY[0]) & (y < LOCKER_BAY[1])
+        tray *= port | ((x > CX) & ((y < -4.66) | lockers))
+        spill += tray*(.27 + .52*np.maximum(0, -n[:, 0]*np.sign(x-CX)))
+        uv[:, 1] += .12*wash + .12*roof - .12*sill + .12*tray
+    else:
+        crown = np.exp(-((radius-1.806)/.61)**2 - ((z-2.08)/.76)**2)
+        cove = np.exp(-((radius-3.82)/.54)**2 - ((z-1.81)/.59)**2)
+        channel = np.exp(-((radius-1.806)/.21)**2 - ((z-2.08)/.16)**2)
+        spill = .32*crown + .99*channel + .45*cove + .46*wash + .38*sill + .37*pool
+        uv[:, 1] += .09*cove + .12*wash - .44*sill - .31*pool
     uv[:, 0] += spill*(.22+.78*ao)
-    uv[:, 1] += .09*cove + .12*wash - .44*sill - .31*pool
     return uv

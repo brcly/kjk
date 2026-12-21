@@ -1,7 +1,7 @@
 """Starboard pressure members, reserve air lockers and deck lighting."""
 
 import sys
-from math import cos, pi, sin
+from math import pi
 from pathlib import Path
 
 from mathutils import Matrix
@@ -10,60 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_diffuser import fit_lens
 from blender_export import export
 from blender_headwall import Section
-from blender_openings import sweep
 from blender_passage import DECK, outline, pocket, raceway, tube
 from blender_republic import library
-
-
-def brace(parent):
-    """A deep transverse web spans the gap between two banks of liners."""
-    s = Section(parent, 'Pressure web')
-    s.frame @= Matrix.Rotation(-pi / 2, 4, 'Z')
-    b = s.box
-    for side in (-1, 1):
-        for top in (False, True):
-            sign = 1 if top else -1
-            pivot = 0.51 if top else -0.14
-
-            def web(label, mat, inner, outer, depth, start=0, end=1, edge=0.009,
-                    sign=sign, pivot=pivot, side=side):
-                # The outside edge buries into the hull. The inner edge
-                # turns through a tighter radius to meet the foot casting.
-                rows = []
-                for i in range(17):
-                    t = (start + i * (end - start) / 16) * pi / 2
-                    rows.append([
-                        (side * (2.54 + (1.09 + 1.31 * r) * sin(t)), y,
-                         pivot + sign * (0.902 + 0.29 * r) * cos(t))
-                        for r, y in ((inner, -depth), (outer, -depth),
-                                     (outer, depth), (inner, depth))
-                    ])
-                sweep(s, label, mat, rows, edge, lens=mat == 'guide')
-
-            web('Web', 'iron', 0.02, 1.025, 0.171)
-            web('Painted carriage', 'arch', 0.16, 0.928, 0.193, 0.021, 0.998)
-            web('Inboard flange', 'ruby', -0.021, 0.161, 0.243)
-            web('Wear bead', 'rim', 0.137, 0.16, 0.254, 0.032, 0.997, 0.003)
-            web('Lamp socket', 'seal', 0.247, 0.51, 0.212, 0.222, 0.861)
-            for lo, hi in ((0.239, 0.528), (0.55, 0.842)):
-                web('Arc light', 'guide', 0.305, 0.454, 0.218, lo, hi, 0.005)
-        x = side * 4.215
-        b('Coupling', 'iron', x, 0, 0.185, 1.228, 0.359, 0.681, 0.034)
-        b('Cladding', 'ruby', x, 0, 0.185, 1.134, 0.405, 0.617, 0.022)
-        b('Bullnose', 'alloy', side * 3.638, 0, 0.185, 0.134, 0.472, 0.759, 0.023)
-        b('Switch well', 'seal', side * 4.08, 0, 0.182, 0.503, 0.43, 0.437, 0.025)
-        for i in (-1, 0, 1):
-            b('Trip flag', 'lamp' if i < 0 else 'rim', side * 4.08, 0,
-              0.182 + i * 0.103, 0.279, 0.449, 0.049)
-        b('Shoe', 'iron', side * 2.667, 0, DECK + 0.124, 0.563, 0.609, 0.296, 0.036)
-        b('Ankle', 'arch', side * 2.504, 0, DECK + 0.164, 0.344, 0.456, 0.284, 0.021)
-        b('Tie', 'iron', side * 2.418, 0, 1.594, 0.572, 0.528, 0.389, 0.029)
-        b('Retainer', 'pearl', side * 2.419, 0, 1.431, 0.501, 0.562, 0.163, 0.018)
-    b('Spar', 'iron', 0, 0, 1.72, 4.493, 0.401, 0.446, 0.043)
-    b('Enamel', 'ruby', 0, 0, 1.527, 4.378, 0.458, 0.174, 0.023)
-    b('Light recess', 'seal', 0, 0, 1.447, 2.91, 0.367, 0.102, 0.017)
-    for i in (-1, 0, 1):
-        fit_lens(b('Lamp', 'read', 0.902 * i, 0, 1.388, 0.851, 0.251, 0.037), 0, 1)
 
 
 def reserve(parent, *, empty=False):
@@ -127,7 +75,6 @@ def markers(parent):
 
 
 ASSEMBLIES = [
-    ('PassageWeb', brace),
     ('PassageAir', reserve),
     ('PassageUsed', lambda p: reserve(p, empty=True)),
     ('PassageUnlit', lambda p: pocket(p, outage=True)),

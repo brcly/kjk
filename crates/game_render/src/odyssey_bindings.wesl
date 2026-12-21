@@ -447,6 +447,10 @@ struct MapParams {
     air_max: vec4<f32>,
     pulse_origin: vec4<f32>,
     pulse_light: vec4<f32>,
+    strip_a: vec4<f32>,
+    strip_b: vec4<f32>,
+    strip_light: vec4<f32>,
+    strip_axis: vec4<f32>,
 }
 @group(constants::MATERIAL_BIND_GROUP) @binding(32) var<uniform> maps: MapParams;
 @group(constants::MATERIAL_BIND_GROUP) @binding(33) var emissive_texture: texture_2d<f32>;
@@ -554,6 +558,8 @@ struct RtDirectHeader {
 struct RtDirectGrid {
     header: RtDirectHeader,
     texels: array<vec4<u32>, 3686400>,
+    // The tint, glow and contact of the nearest surface (`pack_near_hit` in `rt_direct.wesl`).
+    near_hits: array<vec2<u32>, 3686400>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(30) var<storage, read> ddgi: DdgiVolume;

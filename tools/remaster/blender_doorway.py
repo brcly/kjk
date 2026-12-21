@@ -1,7 +1,8 @@
 """Endar Spire hatch tracks and the damaged variant of the Republic door."""
 
 import sys
-from math import cos, pi, sin, sqrt
+from functools import partial
+from math import cos, sin, sqrt
 from pathlib import Path
 
 import bpy
@@ -13,6 +14,7 @@ from blender_headwall import Section
 from blender_openings import sweep
 from blender_props import left, right, strip, wing
 from blender_republic import library
+from hatch_damage import LOWER, UPPER
 
 
 def reveal(parent):
@@ -58,43 +60,63 @@ def chase(parent):
         b('Pocket', 'seal', 0, side * 2.999, 0.141, 0.311, 0.161, 3.126, 0.011)
 
 
-def scar(panel, x, z, size):
-    """Burnt rims, exposed ribs and recessed wiring on the disabled leaves."""
-    def edge(rx, rz):
-        points = []
-        for i in range(36):
-            t = i * pi / 18
-            r = size * (1 + 0.093 * sin(7*t) + 0.052 * cos(13*t))
-            points.append((x + rx*r*cos(t), z + rz*r*sin(t)))
-        return points
-
-    for depth, slot, rx, rz in ((0.07, 'belt', 0.51, 0.234),
-                                (0.077, 'iron', 0.446, 0.199),
-                                (0.083, 'seal', 0.365, 0.143)):
-        panel.profile('Spalled enamel', slot, edge(rx, rz), -depth, -0.055, 0.003)
-    for i in (-1, 0, 1):
-        panel.box('Exposed conduit', 'band' if i == 0 else 'alloy',
-                  x, -0.088, z + size*i*0.061, size*(0.607 - abs(i)*0.133), 0.017, 0.019, 0.004)
-    for i in (-1, 1):
-        panel.box('Broken clip', 'iron', x + i*size*0.184, -0.098, z,
-                  0.028, 0.019, size*0.218, 0.005)
-        panel.knob('Scorch', 'iron', x - i*size*0.167, -0.083, z + i*size*0.184,
-                   size*0.079, 0.022, 14)
-        panel.knob('Pit', 'seal', x - i*size*0.167, -0.088, z + i*size*0.184,
-                   size*0.054, 0.009, 12)
+def breach(hit, leaf, skin, insert):
+    """Cut the two front skins. Keep the back of the shutter sealed."""
+    bottom, top = (1.678, 2.838) if hit is UPPER else (-.035, 1.184)
+    # The damaged model is mirrored after assembly. Work in the same
+    # coordinates as the paint masks and invert X when placing the cuts.
+    for i, path in enumerate(hit.openings()):
+        outline = [(-x, z) for x, z in path]
+        if any(not bottom < z < top for x, z in path):
+            raise ValueError('Hatch tear crosses an enamel joint')
+        cutter = leaf.profile('Tear cutter', 'iron', outline, -.075, -.019, edge=0)
+        cutter.hide_render = True
+        cutter.display_type = 'WIRE'
+        for layer in (skin, insert):
+            cut = layer.modifiers.new('Missing pressure skin', 'BOOLEAN')
+            cut.operation = 'DIFFERENCE'
+            cut.solver = 'EXACT'
+            cut.object = cutter
+            layer.modifiers.move(len(layer.modifiers) - 1, 0)
+        # A dark liner behind each cut stops the opposite face showing
+        # through the pressure vessel at oblique angles.
+        leaf.profile('Inner lining', 'seal', outline, -.017, -.012, edge=0)
+        # Fold short sections of torn metal back over the painted edge.
+        # A continuous shiny outline would read as another machined hole.
+        for j, ((x, z), (u, v)) in enumerate(zip(outline, outline[1:] + outline[:1])):
+            length = sqrt((u-x)**2 + (v-z)**2)
+            if length < .012 or (j*7 + i) % 11 < 5:
+                continue
+            # Both main tear outlines wind anticlockwise after mirroring.
+            # The circular satellite pits are wound in the opposite sense.
+            w = min(.016, length*.41) * (-1 if i else 1)
+            dx, dz = (v-z)*w/length, (x-u)*w/length
+            fold = -.055 - .002*(j%5)
+            a = (x+.14*(u-x), z+.14*(v-z))
+            b = (u+.13*(x-u), v+.13*(z-v))
+            points = [(a[0], -.037, a[1]), (b[0], -.037, b[1]),
+                      (b[0]+dx, fold, b[1]+dz), (a[0]+dx*.42, fold-.004, a[1]+dz*.42)]
+            leaf.solid('Torn edge', 'rim' if j%3 else 'alloy', points,
+                       [(0, 1, 2), (0, 2, 3), (0, 3, 1), (1, 3, 2)], 0)
+        if i:
+            continue
+        for j, (lo, hi, level, height) in enumerate(hit.webs):
+            # Sheared strips still fixed at one end, sagging at the break.
+            face = (-.034, -.043, -.03)[j % 3]
+            drop = (.003, -.008, .011, -.004)[j % 4]
+            z = level - height / 2
+            shape = [(lo, z), (hi, z + drop), (hi - .012, z + drop + height),
+                     (lo + .007, z + height)]
+            leaf.profile('Sheared web', 'alloy' if j % 3 == 1 else 'iron',
+                         [(-hit.x - x, hit.z + y) for x, y in shape],
+                         face, face + .009, edge=.001)
 
 
 def wreck(parent):
     # The damaged rig reverses handedness. Keep the native signal lens,
     # emitter hierarchy and blackout plane. Each replacement uses its own node.
-    for side in (-1, 1):
-        wing(parent, side, damaged=True)
-    bpy.context.view_layer.update()
-    for collection in parent.children:
-        if collection.name == 'object01':
-            scar(Section(collection, "Damage"), 1.139, 0.764, 1.0)
-        if collection.name == 'object04':
-            scar(Section(collection, "Damage"), -1.531, 2.024, 0.613)
+    for side, hit in ((-1, UPPER), (1, LOWER)):
+        wing(parent, side, damage=partial(breach, hit))
     for top in (True, False):
         panel = Section(parent, 'object02' if top else 'object03')
         lo, hi = (1.973, 2.848) if top else (-0.044, 0.179)
