@@ -61,6 +61,7 @@ import kjk::odyssey_ambient::{
     LIGHTMAP_OCCLUDED, ambient_open, apply_dark_room_lift, dark_room_light, room_light_kept
 };
 @if(MATERIAL_MAPS) import kjk::odyssey_room_art::{practical_pulse, probe_side_exit, strip_pair, window_light};
+@if(MATERIAL_MAPS) import kjk::odyssey_grime::{grime_at};
 @if(HAS_AIR_GRID) import kjk::odyssey_room_art::{air_at, room_air};
 @if(!NON_ROOM_SURFACE && !COMPUTE_SHADOW_RAYS) import kjk::odyssey_room_shadow::{room_shadow};
 import kjk::odyssey_fight_lights::{
@@ -861,6 +862,12 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
 } @else {
     let view_dir = vec3<f32>(0.0, 0.0, 1.0);
 }
+@if(MATERIAL_MAPS) {
+    // The room's dust and grime change the colour before anything is lit,
+    // and make the surface matte under them (`odyssey_grime.wesl`).
+    let grime = grime_at(in.world_position.xyz, geom_normal, base.rgb);
+    base = vec4<f32>(grime.colour, base.a);
+}
     var pbr = PbrProps(0.82, 0.0, vec3<f32>(0.04), 1.0, 0.0);
 @if(WET_SURFACE) {
     // How much of a floor a puddle covers here, and whether the floor lies
@@ -871,6 +878,14 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
 @if(ENHANCED_LIGHTING) {
     if pbr_on {
         pbr = derive_pbr(base.rgb, texel.a, rm_texel);
+@if(MATERIAL_MAPS) {
+        if grime.rough > 0.0 {
+            pbr.roughness = mix(pbr.roughness, max(pbr.roughness, 0.92), grime.rough);
+            pbr.metalness = pbr.metalness * (1.0 - grime.rough);
+            pbr.f0 = mix(pbr.f0, vec3<f32>(0.03), grime.rough);
+            pbr.shiny = pbr.shiny * (1.0 - grime.rough);
+        }
+}
 @if(WOUND_CAP) {
         // Charcoal slag is physically matte (roughness ~0.92, dielectric F0) so dark
         // carbon voids and exterior carbonized halos suppress armor specular cleanly.

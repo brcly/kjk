@@ -72,6 +72,16 @@ pub struct MapParams {
     pub strip_light: Vec4,
     /// Unit tangent along each strip. W scales the diffuse term on baked receivers.
     pub strip_axis: Vec4,
+    /// The room's grime map (`Grime`) over module metres, Z up: x and y
+    /// the corner of its first texel, z and w one over its width and depth.
+    /// A zero z leaves the surface clean.
+    pub grime_frame: Vec4,
+    /// The colour of the dust on the floor, as stored, and in w the
+    /// height of the floor in module metres.
+    pub grime_dust: Vec4,
+    /// The colour of the grime at the walls' feet and in the streaks, as
+    /// stored, and in w how strongly the grime shows, from 0 to 1.
+    pub grime_soot: Vec4,
 }
 
 /// A material's maps (`OdysseyMaterial::maps`).
@@ -86,6 +96,8 @@ pub struct MaterialMaps {
     pub height: Option<Handle<Image>>,
     /// The height map's prepared companion (`prepare_height_aux`).
     pub height_aux: Option<Handle<Image>>,
+    /// The room's grime map, a companion of its lightmap (`Grime`).
+    pub grime: Option<Handle<Image>>,
     /// Its `_rm` map has texels with an alpha under 1, which carry the
     /// paint coat.
     pub coat: bool,
@@ -183,6 +195,7 @@ pub fn tuning_of(txi: &fmt_odyssey::txi::Txi) -> Vec<(String, f32)> {
                 || SIDE_X.contains(&key.as_str())
                 || SIDE_Z.contains(&key.as_str())
                 || AIR_KEYS.contains(&key.as_str())
+                || GRIME_KEYS.contains(&key.as_str())
         })
         .filter_map(|(key, values)| {
             let value = (values.first())
@@ -353,6 +366,160 @@ const AIR_KEYS: [&str; 8] = [
     "air_extinction",
     "air_intensity",
 ];
+
+const GRIME_KEYS: [&str; 12] = [
+    "grime_min_x",
+    "grime_min_y",
+    "grime_max_x",
+    "grime_max_y",
+    "grime_floor",
+    "grime_dust_r",
+    "grime_dust_g",
+    "grime_dust_b",
+    "grime_soot_r",
+    "grime_soot_g",
+    "grime_soot_b",
+    "grime_strength",
+];
+
+/// A room's grime: where dust lies on its floor, how dirty the feet of its
+/// walls are, and where dirt has run down its walls under a ledge. It is a
+/// top-down map over the room, a companion of the room's lightmap
+/// (`<lightmap>_dirt`, as a resource name holds at most 16 characters),
+/// whose TXI gives its frame and its colours.
+///
+/// The map's red channel is how much dust lies on the floor there. Green is
+/// how dirty the foot of a wall standing there is. Blue is how strongly dirt
+/// runs down a wall there, and alpha is the height of the ledge it runs
+/// from, 4 metres at 255 above the floor. Both the main shader
+/// (`odyssey_grime.wesl`) and the ray-traced lighting's surface colours
+/// (`Grime::tint`) read it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Grime {
+    /// `MapParams::grime_frame`.
+    pub frame: Vec4,
+    /// `MapParams::grime_dust`.
+    pub dust: Vec4,
+    /// `MapParams::grime_soot`.
+    pub soot: Vec4,
+}
+
+/// How far up, in metres, the grime at a wall's foot reaches at most.
+pub const GRIME_FOOT: f32 = 0.16;
+
+/// How far below its ledge, in metres, a streak of dirt fades out.
+pub const GRIME_RUN: f32 = 0.9;
+
+/// The height in metres above the floor that the grime map's alpha gives
+/// at 255.
+pub const GRIME_LEDGE_SCALE: f32 = 4.0;
+
+/// The mean of the three noises that `grime_amount` takes in the shader. The
+/// runs of dirt are thin and come in clumps, so theirs is low.
+const GRIME_MEAN_NOISE: [f32; 3] = [0.5, 0.22, 0.5];
+
+impl Grime {
+    /// The grime the TXI of a room's grime map sets, if it sets all of it
+    /// and the map is a plain four-channel image.
+    pub fn of(ir: &TextureIr) -> Option<Grime> {
+        if ir.cube || ir.encoding != Encoding::Rgba8 || ir.width < 4 || ir.height < 4 {
+            return None;
+        }
+        let [x0, y0, x1, y1, floor, dr, dg, db, sr, sg, sb, strength] =
+            GRIME_KEYS.map(|k| tuned(&ir.facts.tuning, k));
+        let (x0, y0, x1, y1) = (x0?, y0?, x1?, y1?);
+        if x1 - x0 < 0.5 || y1 - y0 < 0.5 {
+            return None;
+        }
+        let colour = |v: [Option<f32>; 3]| -> Option<Vec3> {
+            let v = Vec3::new(v[0]?, v[1]?, v[2]?);
+            (v.cmpge(Vec3::ZERO).all() && v.cmple(Vec3::ONE).all()).then_some(v)
+        };
+        Some(Grime {
+            frame: Vec4::new(x0, y0, 1.0 / (x1 - x0), 1.0 / (y1 - y0)),
+            dust: colour([dr, dg, db])?.extend(floor?),
+            soot: colour([sr, sg, sb])?.extend(strength?.clamp(0.0, 1.0)),
+        })
+    }
+
+    /// The map's texel at `xy`, in module metres, filtered between the four
+    /// nearest, from 0 to 1. None outside the map.
+    pub fn texel(&self, ir: &TextureIr, xy: Vec2) -> Option<Vec4> {
+        let uv = (xy - self.frame.xy()) * self.frame.zw();
+        if !(0.0..=1.0).contains(&uv.x) || !(0.0..=1.0).contains(&uv.y) {
+            return None;
+        }
+        let (w, h) = (ir.width as usize, ir.height as usize);
+        let data = ir.mips.first()?;
+        if data.len() < w * h * 4 {
+            return None;
+        }
+        let at = |x: usize, y: usize| {
+            let o = (y * w + x) * 4;
+            Vec4::new(
+                f32::from(data[o]),
+                f32::from(data[o + 1]),
+                f32::from(data[o + 2]),
+                f32::from(data[o + 3]),
+            ) / 255.0
+        };
+        let p = uv * Vec2::new(w as f32, h as f32) - 0.5;
+        let p = p.clamp(Vec2::ZERO, Vec2::new(w as f32 - 1.0, h as f32 - 1.0));
+        let (x, y) = (p.x as usize, p.y as usize);
+        let (x1, y1) = ((x + 1).min(w - 1), (y + 1).min(h - 1));
+        let f = p - Vec2::new(x as f32, y as f32);
+        let top = at(x, y).lerp(at(x1, y), f.x);
+        let bottom = at(x, y1).lerp(at(x1, y1), f.x);
+        Some(top.lerp(bottom, f.y))
+    }
+
+    /// The colour, as stored, of a surface of colour `albedo` (as stored)
+    /// at `point` (module metres, Z up) facing `normal`, with the grime on
+    /// it. This is `odyssey_grime.wesl`'s `grime_at` without its fine
+    /// noise, whose mean it takes, for the colour a ray finds there.
+    pub fn tint(&self, ir: &TextureIr, point: Vec3, normal: Vec3, albedo: Vec3) -> Vec3 {
+        let Some(t) = self.texel(ir, point.xy()) else {
+            return albedo;
+        };
+        let (amount, _) = grime_amount(t, point.z - self.dust.w, normal.z, GRIME_MEAN_NOISE);
+        let strength = self.soot.w;
+        let colour = albedo.lerp(self.dust.xyz(), amount.x * strength);
+        colour.lerp(self.soot.xyz(), amount.y * strength)
+    }
+}
+
+/// How much dust (x) and how much dark grime (y) cover a surface `height`
+/// metres above the floor whose normal's Z is `up`, where the grime map
+/// reads `t`, and how much rougher they make it. `noise` holds three noises,
+/// whose means are `GRIME_MEAN_NOISE`. The first breaks up the dust and the grime's top
+/// edge. The second is how dark a run of dirt is there, and the third how
+/// far down it reaches. `odyssey_grime.wesl`'s `grime_amount` works it the
+/// same way.
+pub fn grime_amount(t: Vec4, height: f32, up: f32, noise: [f32; 3]) -> (Vec2, f32) {
+    let [edge, streak, length] = noise;
+    let smooth = |a: f32, b: f32, x: f32| {
+        let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    // Dust settles on the floor alone, not on a bench or a mattress.
+    let floor = smooth(0.75, 0.92, up) * (1.0 - smooth(0.02, 0.05, height));
+    let dust = (t.x * floor * (0.8 + 0.9 * (edge - 0.5))).clamp(0.0, 1.0);
+    // The feet of the walls, where the mop never reached.
+    let wall = 1.0 - smooth(0.35, 0.65, up.abs());
+    let reach = GRIME_FOOT * (0.6 + 0.8 * edge);
+    let foot = t.y * wall * (1.0 - smooth(0.0, reach, height));
+    // Dirt run down from a ledge, densest just under it.
+    let ledge = t.w * GRIME_LEDGE_SCALE;
+    let below = ledge - height;
+    let run = if below > 0.0 && t.z > 0.0 {
+        let reach = GRIME_RUN * (0.4 + 1.2 * length);
+        t.z * wall * (1.0 - smooth(0.0, reach, below)) * smooth(0.0, 0.03, below)
+    } else {
+        0.0
+    };
+    let dark = (foot * 0.85 + run * 0.7 * streak).clamp(0.0, 1.0);
+    (Vec2::new(dust, dark), (dust * 0.8 + dark * 0.5).min(1.0))
+}
 
 /// A 6 by 4 atlas of horizontal 64 by 96 slices. A partial or downscaled
 /// grid cannot be sampled safely. Keep the surface's ordinary lighting.
@@ -637,6 +804,15 @@ impl AreaMaps {
                 let bounds = air_grid(irs.get(&key)?)?;
                 Some((handle(&key)?, bounds))
             });
+        // The room's grime lies on every surface lit by its lightmap but the
+        // glowing ones.
+        let grime = room_lightmap
+            .filter(|_| emissive.is_none())
+            .and_then(|name| {
+                let key = companion_key(name, "_dirt");
+                let grime = Grime::of(irs.get(&key)?)?;
+                Some((handle(&key)?, grime))
+            });
         let lamp = irs.get(texture).and_then(|ir| pulse(&ir.facts.tuning));
         let strips = irs.get(texture).and_then(|ir| strip_pair(&ir.facts.tuning));
         let window = irs
@@ -650,6 +826,7 @@ impl AreaMaps {
                 && !packed_normal
                 && !coat
                 && air.is_none()
+                && grime.is_none()
                 && window.is_none()
                 && lamp.is_none()
                 && strips.is_none() =>
@@ -668,6 +845,12 @@ impl AreaMaps {
             params.strip_light = light;
             params.strip_axis = axis;
         }
+        let grime = grime.map(|(image, grime)| {
+            params.grime_frame = grime.frame;
+            params.grime_dust = grime.dust;
+            params.grime_soot = grime.soot;
+            image
+        });
         params.glow.z = window.unwrap_or(0.0);
         params.glow.w = if packed_normal { 1.0 } else { 0.0 };
         let air = air.map(|(image, (lo, hi))| {
@@ -723,6 +906,7 @@ impl AreaMaps {
             air,
             height: height_map,
             height_aux,
+            grime,
             coat,
         })
     }

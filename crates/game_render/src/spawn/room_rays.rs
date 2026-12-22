@@ -18,6 +18,8 @@ pub(crate) struct RaySurface {
     part: usize,
     /// Taken at spawn. The scene drops its pictures' pixels soon after.
     small: Option<Arc<super::SmallTex>>,
+    /// The room's grime map, held here for the same reason.
+    grime: Option<super::RoomGrime>,
     glow: [f32; 3],
     lamp_texels: bool,
     triangles: OnceLock<Arc<Vec<RayTriLocal>>>,
@@ -27,7 +29,7 @@ impl RaySurface {
     pub(super) fn new(
         base: AssetId<Mesh>,
         (slot, model, part): (Option<StreamSlot>, usize, usize),
-        small: Option<Arc<super::SmallTex>>,
+        (small, grime): (Option<Arc<super::SmallTex>>, Option<super::RoomGrime>),
         glow: [f32; 3],
         lamp_texels: bool,
     ) -> Self {
@@ -37,6 +39,7 @@ impl RaySurface {
             model,
             part,
             small,
+            grime,
             glow,
             lamp_texels,
             triangles: OnceLock::new(),
@@ -64,6 +67,7 @@ impl RaySurface {
                 self.glow,
                 part.diffuse,
                 self.lamp_texels,
+                self.grime.as_ref().map(|(g, map, at)| (g, map, *at)),
             ))
         }))
     }

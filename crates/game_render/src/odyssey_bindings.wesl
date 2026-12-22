@@ -451,6 +451,13 @@ struct MapParams {
     strip_b: vec4<f32>,
     strip_light: vec4<f32>,
     strip_axis: vec4<f32>,
+    // The room's grime map (`material_maps::Grime`): frame xy the corner of
+    // its first texel in module metres, zw one over its width and depth, 0
+    // without grime. dust rgb the colour of the floor's dust, w the floor's
+    // height. soot rgb the colour of the walls' grime, w its strength.
+    grime_frame: vec4<f32>,
+    grime_dust: vec4<f32>,
+    grime_soot: vec4<f32>,
 }
 @group(constants::MATERIAL_BIND_GROUP) @binding(32) var<uniform> maps: MapParams;
 @group(constants::MATERIAL_BIND_GROUP) @binding(33) var emissive_texture: texture_2d<f32>;
@@ -461,6 +468,10 @@ struct MapParams {
 // R the occlusion of the whole reach, G the near occlusion, B the 3x3
 // dilated highest height of each mip, A the 3x3 dilated lowest.
 @group(constants::MATERIAL_BIND_GROUP) @binding(35) var height_aux_texture: texture_2d<f32>;
+// The room's grime map (`material_maps::Grime`): R the floor's dust, G the
+// grime at the walls' feet, B the dirt run down from a ledge, A the ledge's
+// height, 4 metres above the floor at 1.
+@group(constants::MATERIAL_BIND_GROUP) @binding(42) var grime_texture: texture_2d<f32>;
 }
 // The area's weather (`material::WeatherBound`), bound only for a material
 // of an area whose look file sets its fog or its rain.

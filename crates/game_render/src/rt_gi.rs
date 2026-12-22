@@ -76,10 +76,16 @@ const SUN_REACH: f32 = 42.0;
 /// Per-cascade Chebyshev moment distance clamps (~1.5x cell diagonal) to keep variance sharp.
 const NEAR_MOMENT_CAP: f32 = 5.65;
 const FAR_MOMENT_CAP: f32 = 18.0;
-/// Per-cascade temporal hysteresis (C1 is staggered 4x, so its alpha is larger per update).
+/// Per-cascade temporal hysteresis. C1 is staggered 4x, so each of its
+/// updates is one of every 4 frames.
 const ALPHA_NEAR: f32 = 0.08;
 const ALPHA_DYN: f32 = 0.24;
-const ALPHA_FAR: f32 = 0.22;
+/// A C1 probe is 8 m across and takes only 32 rays an update, so each update
+/// is noisy. At 0.22 a share of that noise reached the placeables beyond C0's
+/// reach every 4 frames, and they pulsed several times a second (the Taris
+/// apartment's footlocker, 22 December 2026). At 0.08 a C1 probe takes about
+/// 50 frames to settle on a change in its light.
+const ALPHA_FAR: f32 = 0.08;
 /// Hysteresis in cells around each snap boundary to prevent origin ping-pong during bob/jumps.
 const ORIGIN_HYSTERESIS: f32 = 0.25;
 /// Frames after the last combat light during which dynamic bounce GI decays to zero.

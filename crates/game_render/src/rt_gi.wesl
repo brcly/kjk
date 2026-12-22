@@ -730,17 +730,47 @@ fn write_axis_and_finish(
         let age = f32(max(prev_age, 1));
         let alpha_static = select(max(base_alpha, 1.0 / (age + 1.0)), 1.0, escaped);
         let prev_irr = ddgi_unpack_rgb(previous_gi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].irrad[axis]);
-        irrad_rgb = sanitize_hdr(mix(prev_irr, cur_r, alpha_static));
+        // A small, bright emitter such as a light strip is met by one of
+        // the probe's rays on some frames and by none on others. That one
+        // ray made the probe's sample several times brighter for a frame,
+        // and every placeable the probe lights flashed with it. A probe
+        // that has settled (more than 8 updates in this cell) therefore
+        // takes a sample no brighter than 1.5 times the light it holds,
+        // plus 0.01, and no darker than two thirds of it. The limits are
+        // even on both sides, so the probe's light does not drift darker
+        // or brighter. A light that really changes still moves the probe
+        // by up to the blend's share on each update (8% for both
+        // cascades), until the probe holds the new light.
+        var taken = cur_r;
+        if !escaped && prev_age > 8 {
+            let held = luma3(prev_irr);
+            let now = luma3(cur_r);
+            let ceiling = held * 1.5 + 0.01;
+            let least = held / 1.5;
+            if now > ceiling {
+                taken = cur_r * (ceiling / now);
+            } else if now < least && now > 1e-5 {
+                taken = cur_r * (least / now);
+            }
+        }
+        irrad_rgb = sanitize_hdr(mix(prev_irr, taken, alpha_static));
         if need_dyn {
             let prev_dyn = ddgi_unpack_rgb(previous_gi.dyn_irrad[min(slot, DDGI_NEAR_COUNT - 1u)].faces[axis]);
             dyn_rgb = sanitize_hdr(mix(prev_dyn, cur_d, alpha_dyn));
             dyn_max = max(dyn_rgb.x, max(dyn_rgb.y, dyn_rgb.z));
         }
         let prev_vis = previous_gi.probes[min(slot, DDGI_TOTAL_COUNT - 1u)].vis[axis];
-        // Snap back_r on escape so the one-shot reset does not repeat for multiple noisy frames;
-        // otherwise keep 0.25 hysteresis on back_ratio so wall-edge probes do not flicker.
-        let alpha_back = select(0.25, 1.0, escaped);
-        vis = mix(prev_vis, cur_vis, vec2<f32>(alpha_static, alpha_static));
+        // Snap back_r on escape so the one-shot reset does not repeat for multiple noisy frames.
+        // Otherwise the probe's view of the walls around it (the distance moments in vis
+        // and the share of rays that meet a back face in back_r) settles slowly. The walls do
+        // not move, but 32 rays give a noisy view of them on each frame. That view sets how
+        // much each probe counts at a surface (`ddgi_sample_cascade`), so at the old blend
+        // of 0.25 for back_r and 0.08 for vis, the weights between neighbouring probes wandered.
+        // The Taris apartment's bunks then pulsed about once a second. A new probe still
+        // starts at 1 / (age + 1), so it learns its walls in its first few updates.
+        let alpha_back = select(max(0.04, 1.0 / (age + 1.0)), 1.0, escaped);
+        let alpha_vis = select(max(0.02, 1.0 / (age + 1.0)), 1.0, escaped);
+        vis = mix(prev_vis, cur_vis, vec2<f32>(alpha_vis, alpha_vis));
         vis_back = mix(vis0_w, cur_back, alpha_back);
     } else if !is_far {
         // Seed newly assigned C0 probes from C1's irradiance so cascade takeover is seamless.
