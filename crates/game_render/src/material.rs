@@ -908,6 +908,10 @@ pub struct MapsBound {
     height: Option<Handle<Image>>,
     #[texture(35)]
     height_aux: Option<Handle<Image>>,
+    /// The room's grime map (`material_maps::Grime`), sampled with the
+    /// base texture's sampler.
+    #[texture(42)]
+    grime: Option<Handle<Image>>,
 }
 
 /// What a material of an area whose look file sets its fog or its rain
@@ -985,7 +989,7 @@ fn extended(
 }
 
 /// `MapsBound`'s bindings, read by the fragment stage alone.
-fn maps_entries() -> [BindGroupLayoutEntry; 4] {
+fn maps_entries() -> [BindGroupLayoutEntry; 5] {
     let texture = |binding| BindGroupLayoutEntry {
         binding,
         visibility: ShaderStages::FRAGMENT,
@@ -1010,6 +1014,7 @@ fn maps_entries() -> [BindGroupLayoutEntry; 4] {
         texture(33),
         texture(34),
         texture(35),
+        texture(42),
     ]
 }
 
@@ -1200,6 +1205,7 @@ impl OdysseyMaterial {
             emissive: maps.emissive.clone().or_else(|| maps.air.clone()),
             height: maps.height.clone(),
             height_aux: maps.height_aux.clone(),
+            grime: maps.grime.clone(),
         })
     }
 
@@ -2161,6 +2167,7 @@ impl OdysseyMaterial {
                 motes: spec.motes && spec.air_grid,
                 height: (spec.height_map || spec.packed_height).then(Handle::default),
                 height_aux: spec.packed_height.then(Handle::default),
+                grime: None,
                 coat: spec.paint_coat,
             }));
         }

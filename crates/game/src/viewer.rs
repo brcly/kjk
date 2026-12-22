@@ -3811,11 +3811,13 @@ fn textures_with_provenance<'m>(
     let companions: Vec<(String, String)> = diffuse
         .iter()
         .flat_map(|name| crate::material_maps::companions(name))
-        .chain(lightmaps.iter().map(|name| {
-            (
-                format!("{name}_air"),
-                crate::material_maps::companion_key(name, "_air"),
-            )
+        .chain(lightmaps.iter().flat_map(|name| {
+            ["_air", "_dirt"].map(|suffix| {
+                (
+                    format!("{name}{suffix}"),
+                    crate::material_maps::companion_key(name, suffix),
+                )
+            })
         }))
         .filter(|(file, _)| resolver.mod_only_texture(file))
         .collect();

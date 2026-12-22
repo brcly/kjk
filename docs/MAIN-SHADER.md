@@ -16,6 +16,7 @@ The main surface shader draws every Odyssey mesh: rooms, characters, placeables,
 | `odyssey_ambient.wesl`, `odyssey_lightmap.wesl`, `odyssey_contact_shadow.wesl`, `odyssey_brdf.wesl` | ambient occlusion, the lightmap's bicubic sampling, the screen-space contact shadow, and the specular light |
 | `odyssey_material_maps.wesl`, `odyssey_parallax.wesl` | the glow map, the PBR values and the shading normal, and the height map's parallax |
 | `odyssey_water.wesl`, `odyssey_weather.wesl`, `odyssey_wound.wesl` | water and the shore, rain on surfaces and puddles, and the wound cap |
+| `odyssey_grime.wesl` | a room's dust on the floor and grime on the walls, from the room's grime map |
 | `odyssey_helpers.wesl`, `odyssey_overdraw.wesl` | small math helpers, and the overdraw debug view |
 
 Each file says at its top what it holds. A module imports every declaration it uses from another module by name, so its import lines are its whole interface. No two modules import each other, directly or through others.

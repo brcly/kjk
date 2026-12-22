@@ -786,20 +786,53 @@ fn build_ray_tris(
     self_illum: [f32; 3],
     diffuse: [f32; 3],
     lamp_texels: bool,
+    grime: RayGrime<'_>,
 ) -> Vec<crate::ray_structures::RayTriLocal> {
-    let mesh = (positions, uv1, xform, tex);
+    let mesh = (positions, uv1, xform, tex, grime);
     let light = (self_illum, diffuse, lamp_texels);
     build_ray_tris_cut(mesh, light, indices, RAY_TRIS_SLICE).0
 }
 
 /// A mesh part as `build_ray_tris_cut` reads it: its positions, its second
-/// texture coordinates, its node's transform and its small texture.
-type RayTriMesh<'a> = (&'a [[f32; 3]], &'a [[f32; 2]], Mat4, Option<&'a SmallTex>);
+/// texture coordinates, its node's transform, its small texture and its
+/// room's grime.
+type RayTriMesh<'a> = (
+    &'a [[f32; 3]],
+    &'a [[f32; 2]],
+    Mat4,
+    Option<&'a SmallTex>,
+    RayGrime<'a>,
+);
+
+/// The grime of the room a mesh part belongs to (`material_maps::Grime`),
+/// its map, and where the room lies in the module, which turns the part's
+/// own positions into the module's.
+type RayGrime<'a> = Option<(&'a kjk_game::material_maps::Grime, &'a TextureIr, Vec3)>;
+
+/// The same, for a surface that makes its ray records only once they are
+/// traced. The scene has dropped its pictures' pixels by then.
+type RoomGrime = (kjk_game::material_maps::Grime, TextureIr, Vec3);
+
+/// The grime of the room whose lightmap is `lightmap`, placed at `offset`,
+/// for its parts' ray records (`ray_tris_of`).
+fn ray_grime<'a>(
+    irs: &'a BTreeMap<String, TextureIr>,
+    lightmap: Option<&str>,
+    offset: [f32; 3],
+) -> Option<(kjk_game::material_maps::Grime, &'a TextureIr, Vec3)> {
+    let key = kjk_game::material_maps::companion_key(lightmap?, "_dirt");
+    let ir = irs.get(&key)?;
+    Some((
+        kjk_game::material_maps::Grime::of(ir)?,
+        ir,
+        Vec3::from_array(offset),
+    ))
+}
 
 /// `build_ray_tris` with slices of at least `min` triangles. It also gives
 /// how many slices were worked.
 fn build_ray_tris_cut(
-    (positions, uv1, xform, tex): RayTriMesh<'_>,
+    (positions, uv1, xform, tex, grime): RayTriMesh<'_>,
     (self_illum, diffuse, lamp_texels): ([f32; 3], [f32; 3], bool),
     indices: &[u32],
     min: usize,
@@ -815,12 +848,14 @@ fn build_ray_tris_cut(
             tex,
             (self_illum, diffuse),
             lamp_texels,
+            grime,
         )
     });
     (records, slices.into_inner())
 }
 
 /// `build_ray_tris` over `triangles` on the calling thread.
+#[allow(clippy::too_many_arguments)]
 fn ray_tris_of(
     positions: &[[f32; 3]],
     uv1: &[[f32; 2]],
@@ -829,6 +864,7 @@ fn ray_tris_of(
     tex: Option<&SmallTex>,
     (self_illum, diffuse): ([f32; 3], [f32; 3]),
     lamp_texels: bool,
+    grime: RayGrime<'_>,
 ) -> Vec<crate::ray_structures::RayTriLocal> {
     let glow_lin = [
         self_illum[0].max(0.0).powf(2.2),
@@ -893,6 +929,16 @@ fn ray_tris_of(
                 diffuse[2].clamp(0.0, 1.0).powf(2.2),
             ];
             (d, diffuse[0].max(diffuse[1]).max(diffuse[2]))
+        };
+        // The room's dust and grime, as the main shader puts them on the
+        // surface (`odyssey_grime.wesl`), at the triangle's middle.
+        let lin_rgb = match grime {
+            Some((grime, map, offset)) if !has_glow => {
+                let middle = (wa + wb + wc) / 3.0 + offset;
+                let stored = Vec3::from_array(lin_rgb).max(Vec3::ZERO).powf(1.0 / 2.2);
+                grime.tint(map, middle, n, stored).powf(2.2).to_array()
+            }
+            _ => lin_rgb,
         };
         let albedo = [
             lin_rgb[0].clamp(0.03, 0.85),
@@ -2718,6 +2764,7 @@ impl<'t> Spawner<'t> {
                         .as_ref()
                 });
                 let xform = merge.rest.get(part.node).copied().unwrap_or(Mat4::IDENTITY);
+                let grime = ray_grime(self.irs, part.lightmap.as_deref(), placed.offset);
                 Some(build_ray_tris(
                     &part.positions,
                     &part.uv1,
@@ -2727,6 +2774,7 @@ impl<'t> Spawner<'t> {
                     lighting.self_illum,
                     part.diffuse,
                     switched > 0.0,
+                    grime.as_ref().map(|(g, map, at)| (g, *map, *at)),
                 ))
             } else {
                 None
@@ -2970,11 +3018,13 @@ impl<'t> Spawner<'t> {
                             })
                             .as_ref()
                     });
+                    let grime = ray_grime(self.irs, part.lightmap.as_deref(), placed.offset);
                     if let Some((model, index)) = streamed {
+                        let grime = grime.map(|(g, map, at)| (g, map.clone(), at));
                         commands.entity(child).insert(room_rays::RaySurface::new(
                             spawned.0,
                             (self.ray_slot, model, index),
-                            small.cloned(),
+                            (small.cloned(), grime),
                             lighting.self_illum,
                             switched > 0.0,
                         ));
@@ -2988,6 +3038,7 @@ impl<'t> Spawner<'t> {
                             lighting.self_illum,
                             part.diffuse,
                             switched > 0.0,
+                            grime.as_ref().map(|(g, map, at)| (g, *map, *at)),
                         );
                         if !tris.is_empty() {
                             commands
@@ -6280,6 +6331,10 @@ pub fn visual_probes() -> sim::probe::Checks {
             ray_tris_slices_probe(),
         ),
         (
+            "a room's grime map darkens a wall's foot and dusts the floor in the ray records",
+            ray_grime_probe(),
+        ),
+        (
             "mesh data hashed in pieces gives one key to equal meshes and another to a mesh with one vertex moved",
             mesh_key_pieces_probe(),
         ),
@@ -7671,6 +7726,82 @@ fn ray_tris_probe_grid(side: u32) -> ProbeGrid {
 /// small texture of 4 by 4 texels, as a room surface with a texture
 /// does, so the texture's path runs. On a machine whose threads give no
 /// second slice, nothing is cut, and the probe fails and says so.
+/// A grime map of 8 by 8 texels over 2 by 2 metres of a room placed at
+/// (10, 20, 0), with full dust and full grime at the walls' feet everywhere
+/// but no runs of dirt. A wall's triangle standing on the floor turns darker
+/// in its ray record, towards the grime's colour, and a floor's triangle
+/// turns towards the dust's colour. The same triangles outside the map keep
+/// their colours, and so do they without the map.
+#[cfg(feature = "probes")]
+fn ray_grime_probe() -> Result<String, String> {
+    use kjk_game::material_maps::Grime;
+    let tuning = [
+        ("grime_min_x", 10.0),
+        ("grime_min_y", 20.0),
+        ("grime_max_x", 12.0),
+        ("grime_max_y", 22.0),
+        ("grime_floor", 0.0),
+        ("grime_dust_r", 0.5),
+        ("grime_dust_g", 0.5),
+        ("grime_dust_b", 0.5),
+        ("grime_soot_r", 0.1),
+        ("grime_soot_g", 0.1),
+        ("grime_soot_b", 0.1),
+        ("grime_strength", 1.0),
+    ];
+    let map = TextureIr {
+        width: 8,
+        height: 8,
+        encoding: Encoding::Rgba8,
+        mips: vec![[255u8, 255, 0, 0].repeat(64)].into(),
+        cube: false,
+        frames: 1,
+        facts: TextureFacts {
+            tuning: tuning.iter().map(|(k, v)| (k.to_string(), *v)).collect(),
+            ..Default::default()
+        },
+        faces: Vec::new(),
+        frame_mips: Vec::new(),
+    };
+    let grime = Grime::of(&map).ok_or("the map's TXI gave no grime")?;
+    let offset = Vec3::new(10.0, 20.0, 0.0);
+    let albedo = |positions: &[[f32; 3]], grime: RayGrime<'_>| {
+        let records = ray_tris_of(
+            positions,
+            &[],
+            &[[0, 1, 2]],
+            Mat4::IDENTITY,
+            None,
+            ([0.0; 3], [0.8, 0.8, 0.8]),
+            false,
+            grime,
+        );
+        records[0].albedo_flags & 0x00ff_ffff
+    };
+    let wall = [[1.0, 1.0, 0.0], [1.2, 1.0, 0.0], [1.1, 1.0, 0.05]];
+    let floor = [[1.0, 1.0, 0.0], [1.2, 1.0, 0.0], [1.1, 1.2, 0.0]];
+    let away = |t: [[f32; 3]; 3]| t.map(|[x, y, z]| [x + 5.0, y, z]);
+    let with = Some((&grime, &map, offset));
+    let red = |bits: u32| bits & 0xff;
+    let (plain_wall, dirty_wall) = (albedo(&wall, None), albedo(&wall, with));
+    let (plain_floor, dusty_floor) = (albedo(&floor, None), albedo(&floor, with));
+    let outside = albedo(&away(wall), with) == albedo(&away(wall), None)
+        && albedo(&away(floor), with) == albedo(&away(floor), None);
+    sim::probe::check(
+        red(dirty_wall) < red(plain_wall)
+            && red(dusty_floor) < red(plain_floor)
+            && red(dusty_floor) > red(dirty_wall)
+            && outside,
+        format!(
+            "wall {} -> {}, floor {} -> {}, unchanged outside the map: {outside}",
+            red(plain_wall),
+            red(dirty_wall),
+            red(plain_floor),
+            red(dusty_floor)
+        ),
+    )
+}
+
 #[cfg(feature = "probes")]
 fn ray_tris_slices_probe() -> Result<String, String> {
     use crate::ray_structures::RayTriLocal;
@@ -7683,7 +7814,16 @@ fn ray_tris_slices_probe() -> Result<String, String> {
     let (self_illum, diffuse) = ([0.6, 0.3, 0.1], [0.8, 0.7, 0.5]);
     let whole_of = |positions: &[[f32; 3]], uv1: &[[f32; 2]], triangles: &[[u32; 3]]| {
         let lights = (self_illum, diffuse);
-        ray_tris_of(positions, uv1, triangles, xform, Some(&tex), lights, true)
+        ray_tris_of(
+            positions,
+            uv1,
+            triangles,
+            xform,
+            Some(&tex),
+            lights,
+            true,
+            None,
+        )
     };
     let bits = |record: &RayTriLocal| {
         let RayTriLocal {
@@ -7706,7 +7846,13 @@ fn ray_tris_slices_probe() -> Result<String, String> {
     let (positions, uv1, triangles) = ray_tris_probe_grid(24);
     let indices: Vec<u32> = triangles.iter().flatten().copied().collect();
     let whole = whole_of(&positions, &uv1, &triangles);
-    let mesh = (positions.as_slice(), uv1.as_slice(), xform, Some(&tex));
+    let mesh = (
+        positions.as_slice(),
+        uv1.as_slice(),
+        xform,
+        Some(&tex),
+        None,
+    );
     let (sliced, slices) = build_ray_tris_cut(mesh, (self_illum, diffuse, true), &indices, 16);
     if slices < 2 {
         return Err(format!(
@@ -7729,6 +7875,7 @@ fn ray_tris_slices_probe() -> Result<String, String> {
         self_illum,
         diffuse,
         true,
+        None,
     );
     let big_differ = differ(&big_whole, &big);
     sim::probe::check(
