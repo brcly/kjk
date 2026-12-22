@@ -60,6 +60,9 @@ Terra identified the shaded perimeter, pale uninterrupted ceiling, tall blue-gre
 
 - Follow `object376` and `mesh557` from the cove lip at 3.15 m to the narrow joint at 4.80 m. Check all eight bays against the web positions in `hideout_bays.py`. The upper window faces share the mineral finish over the door.
 - Preserve the field on `mesh561` behind the pointed spine. Removing `plane74` also removes the toe strips and the ends of the coves beside both armchairs. Inspect `hem`, `crest`, `soffit` and `foot` after any changes.
+- The original lights each green field with a soft upright band and leaves its edges darker. Three groups of `light_pockets` in `hideout.py` do the same for the window wall, the wall over the door and the blue bays. The plaster on these tall fields has only a fine upright grain. Broader patches repeat every metre and show from across the room.
+- The pillar follows `lts_pwall04`. It has two upright rails, a raised lip along the taper, a dark transverse joint at 6.11 m, stamped bars and three banks of vent slots. All of the new relief starts above 2 m, because the workbench stands only a few millimetres from the wall.
+- The pillar's tall panels taper. `blender_hideout.py` exports the pillar with `tapers=True`, so that these panels get their own light samples. Without them a panel is lit from its four corners only and turns dark. A stamped bar must sit between two rows of samples, or it leaves a dark smudge. `pier` in `blender_workshop.py` places the bars that way. Inspect `entry` and `station` after any change.
 - Keep the main face of `plane01` at 10.906 m. The shallow roll into the perimeter is an interpretation of the dark edge in the original. Check `junction` and `curtain` at the two different setbacks. Inspect the broad reflected light in `ceiling` and `edge`.
 
 ## Apartment floor

@@ -6,8 +6,9 @@ import bpy
 import numpy as np
 
 
-def sample_panels(mesh, corners, triangles, station=False, spacing=None):
-    """Add interior samples to large planar quads for KJK's per-vertex light bake."""
+def sample_panels(mesh, corners, triangles, station=False, spacing=None, tapers=False):
+    """Add interior samples to large planar quads for KJK's per-vertex light bake.
+    Only parallelograms are sampled, unless `tapers` adds the other flat quads."""
     regular = []
     panels = set()
     for tri in triangles:
@@ -17,7 +18,8 @@ def sample_panels(mesh, corners, triangles, station=False, spacing=None):
             continue
         # Preserve Blender triangulation on curved or skewed faces.
         a, b, c, d = corners[list(face.loop_indices)]
-        if np.linalg.norm((a+c-b-d)[:3]) > .00001:
+        flat = tapers and abs(np.dot(np.cross((b-a)[:3], (c-a)[:3]), (d-a)[:3])) < 1e-6
+        if np.linalg.norm((a+c-b-d)[:3]) > .00001 and not flat:
             regular.append(tri.loops[:])
             continue
         panels.add(face.index)
@@ -34,7 +36,10 @@ def sample_panels(mesh, corners, triangles, station=False, spacing=None):
             step = .04
         elif a[4] > .5 and mesh.polygons[index].area > .06:
             step = .04 if min(a[1], b[1], c[1], d[1]) > .185 else .085
-        w, h = [int(np.ceil(np.linalg.norm(delta[:3])/step))+1 for delta in (b-a, d-a)]
+        # Opposite sides differ only on a tapered panel. Use the longer one.
+        w, h = [int(np.ceil(max(np.linalg.norm(p[:3]), np.linalg.norm(q[:3]))/step - 1e-4))+1
+                if flat else int(np.ceil(np.linalg.norm(p[:3])/step))+1
+                for p, q in ((b-a, c-d), (d-a, c-b))]
         u = np.linspace(0, 1, w, dtype=np.float32)[None, :, None]
         v = np.linspace(0, 1, h, dtype=np.float32)[:, None, None]
         grid = (a*(1-u)+b*u)*(1-v) + (d*(1-u)+c*u)*v
@@ -44,7 +49,7 @@ def sample_panels(mesh, corners, triangles, station=False, spacing=None):
         yield grid.reshape(-1, 8)[i + [0, 1, w+1, 0, w+1, w]].reshape(-1, 3, 8)
 
 
-def export(path, collection='Bedding', *, panel_spacing=None):
+def export(path, collection='Bedding', *, panel_spacing=None, tapers=False):
     # A furniture file may keep each prop in its own local scene.
     group = bpy.data.collections[collection]
     if group not in bpy.context.scene.collection.children_recursive:
@@ -84,7 +89,7 @@ def export(path, collection='Bedding', *, panel_spacing=None):
                 name = evaluated.material_slots[slot].material.name
                 if panel_spacing is not None or collection in ('Headwall', 'Stations'):
                     faces = np.concatenate(list(sample_panels(
-                        mesh, corners, tris, collection == 'Stations', panel_spacing)))
+                        mesh, corners, tris, collection == 'Stations', panel_spacing, tapers)))
                 else:
                     faces = corners[[tri.loops[:] for tri in tris]]
                 blocks.setdefault(name, []).append(faces[:, ::-1] if mirrored else faces)

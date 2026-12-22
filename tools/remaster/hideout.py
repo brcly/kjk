@@ -538,10 +538,10 @@ def plan(survey, dest):
     job.config['floor_finishes'] = ['flag', 'sage', 'ink']
     job.config['floor_fill'] = [
         [0, 0, 25, 25, 54, 65, 68],
-        [0,-7.22, 3.5, 1.95, 110, 139, 141],
-        [0,-3.14, 3.2, 2.42, 151, 187, 186],
+        [0,-7.22, 3.5, 1.95, 118, 149, 153],
+        [0,-3.14, 3.2, 2.42, 166, 204, 208],
         *[[x,-4.52, 1.41, 1.84, 102, 130, 144] for x in (-1.65,1.65)],
-        [0, .08, 3.6, 4.5, 120, 146, 198],
+        [0, .08, 3.6, 4.5, 134, 163, 214],
         [0, 5.42, 2.30, 1.76, 106, 101, 85],
         [0, 2.6, 1.8, 2.2, 146, 166, 184],
         *[[x, 2.52, 1.8, 2.1, 83, 104, 120] for x in (-1.24,1.24)],
@@ -587,6 +587,17 @@ def plan(survey, dest):
           for _,depth,start,end in bays() if depth < 0],
         *[[*point(depth, (start+end)/2, 1.05), 2.45, 2.45, .81, 2.25, .16]
           for _,depth,start,end in bays() if depth < 0],
+        # The original washes the tall walls with upright bands of light.
+        # Dim each green field a little, then lift a band down its middle.
+        *[pocket for x in (-3.55, 3.45) for pocket in (
+            [*point(x, 13.72, 7.0), 3.4, 3.4, 9.5, .80, .06],
+            [*point(x, 13.72, 6.4), 1.05, 1.05, 8.5, 1.95, .06])],
+        *[[*point(x, .76, 6.2), .75, .75, 6.5, 1.5, .08] for x in (-1.35, 1.35)],
+        # Light climbs the blue bays from the covers and fades by 7 m.
+        *[[*point(depth-np.sign(depth)*1.93, (start+end)/2, 3.5), 1.75, 1.75, 4.2, 2.1, .22]
+          for _,depth,start,end in bays()],
+        # A soft lift keeps the relief on the pillar readable.
+        [*point(0, 13.68, 5.0), 2.6, 2.6, 5.4, 2.1, .06],
         [*point(-.28, 13.53, 1.23), 1.93, 1.93, 1.54, 1.85, .04],
         [*point(0, 13.68, 3.34), 3.65, 3.65, 3.26, 1.57, .06],
         *[[*point(depth, (start+end)/2, .31), 2.2, 2.2, .79, 2.3, .16]
