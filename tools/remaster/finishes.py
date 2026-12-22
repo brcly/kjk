@@ -6,7 +6,7 @@ metres. A chip exposes the substrate in every map at the same spot.
 import zlib
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 from cabin_layout import crown_covers
 from runs import LINER_FIELDS, LINER_PANEL
@@ -213,7 +213,7 @@ def deck_surface(name, rng, s, t, fine, flake, coarse, rough):
 def woven(name, rng, s, t, fine, flake, coarse, rough):
     """Dyed yarn in the bedding, coarser basket weave on the kit bag."""
     dim = len(s)
-    web = name in ('rs_canvas', 'rs_web')
+    web = name in ('rs_canvas', 'rs_web', 'rs_holland')
     count = 118 if web else 208
     # Distort the weave with yarn tension. Avoid the old broad, dark
     # crosshatch which looked like brushed metal at the bunk camera.
@@ -229,6 +229,34 @@ def woven(name, rng, s, t, fine, flake, coarse, rough):
     tone = dye+6*twill
     gloss = rough-.035*nap-.055*twill
     cavity = .986+.014*twill
+    if name == 'rs_holland':
+        # Coarse, sun-faded dust sheet. Stitch the double hem in the
+        # pattern plane so its spacing survives the fall over the chair.
+        x = (np.minimum(s, 1-s)-.02)*2.42
+        y = (np.minimum(t, 1-t)-.02)*1.37
+        edge = np.minimum(x, y)
+        seam = band(edge-.022, .0026, .002)
+        stitch = band(edge-.017, .0015, .002)*saturate(.55+np.sin(890*s+520*t))
+        grime = saturate(.62-.3*coarse+.22*flake-1.6*edge)
+        crease = field(rng, dim, 17)+.27*flake
+        pulls = np.exp(-3.5*abs(crease))*(.3+.7*np.exp(-9*abs(edge)))
+        tone += 4*coarse - 31*grime - 14*pulls - 16*seam + 7*stitch
+        ridge += .25*crease - .45*pulls - .59*seam + .32*stitch
+        cavity -= .14*seam + .08*pulls
+    if name in ('rs_drape', 'rs_percale'):
+        # Cot fabric. Gather at the tucked sides, then let the fabric
+        # relax towards the middle. UVs leave 3% for the rolled edge.
+        u, v = s-.5, t-.5
+        edge = .47-np.maximum(abs(u), abs(v))
+        pull = np.sin(23*u+13*v+.83*coarse) + .47*np.sin(41*v-26*u+.48*coarse)
+        strain = field(rng, dim, 14) + .13*flake + .5*pull
+        gathers = np.exp(-4*abs(strain))*saturate(.95-4*edge)
+        hem = band(edge-.014, .0017, .0018)
+        stitch = band(edge-.019, .001, .001)*saturate(.78+np.cos(2*np.pi*(u+v)*137))
+        tone += 9*pull + 5*strain - 17*gathers - 18*hem + 25*stitch
+        ridge += .39*strain - .53*gathers - .48*hem + .52*stitch
+        cavity -= .09*gathers + .14*hem
+        gloss -= .045*pull
     if name == 'rs_pillow':
         # Piped edge on the bunk pillow, visible in the wake-up close-up.
         u, v = (s-.5)*.73, (t-.5)*.44
@@ -517,6 +545,73 @@ def hatch_scars(dim, fine, flake):
     return soot, primer, chips
 
 
+def periodic_spots(rng, dim, s, t, count, radius, coarse, flake):
+    """Soft round marks that wrap across the tile edges, plus their rims."""
+    body = np.zeros_like(s)
+    rim = np.zeros_like(s)
+    for _ in range(count):
+        cx, cy = rng.uniform(0, 1, 2)
+        size = rng.uniform(*radius)
+        squash = rng.uniform(.75, 1.3)
+        dx = (s-cx+.5) % 1-.5
+        dy = ((t-cy+.5) % 1-.5)*squash
+        # Bend the outline with both noise scales so no stain reads as a circle.
+        r = np.hypot(dx, dy)/size + .22*coarse + .16*flake
+        strength = rng.uniform(.45, 1)
+        body = np.maximum(body, strength*(1-rolled_edge((r-.4)/.6)))
+        rim = np.maximum(rim, strength*band(r-1, .03, .12)*saturate(.55+.45*flake))
+    return body, rim
+
+
+def neglected_floor(name, rng, dim, s, t, coarse, flake, albedo, gloss, height, cavity):
+    """Months without cleaning on the apartment's mineral floor.
+
+    Fine dust greys and dulls the polish. Grit packs into the slab joints.
+    Dried spills leave faint blotches with a darker tide line, and boots
+    leave short black heel marks. One texture covers four slabs, so every
+    mark stays small and no single mark stands out.
+    """
+    drift = field(rng, dim, 5)
+    grit = field(rng, dim, 210)
+    film = saturate(.30 + .13*drift + .07*coarse + .06*grit + .03*flake)
+    packed = np.zeros_like(s)
+    if name != 'rs_ink':
+        ds = np.abs((s+.25) % .5-.25)
+        dt = np.abs((t+.25) % .5-.25)
+        d = np.minimum(ds, dt) if name == 'rs_flag' else ds
+        packed = np.exp(-(d/.0019)**2)*saturate(.7+.3*grit)
+    blot, tide = periodic_spots(rng, dim, s, t, 6, (.014, .05), coarse, flake)
+    heel = scratches(rng, dim, 24, length_scale=.42)
+    heel = np.asarray(Image.fromarray((heel*255).astype(np.uint8)).filter(
+        ImageFilter.GaussianBlur(1.3)), dtype=np.float32)/255
+    heel = saturate(heel*2.2)*saturate(.6+.4*coarse)
+    specks = saturate((grit-2.05)*1.6)
+    dust = np.array([148, 141, 126], dtype=np.float32)
+    albedo += (.56*film)[..., None]*(dust-albedo)
+    albedo += (.20*blot)[..., None]*([171, 163, 146]-albedo)
+    albedo += (.2*tide)[..., None]*([96, 88, 76]-albedo)
+    albedo += (.3*packed)[..., None]*([84, 78, 69]-albedo)
+    albedo += (.38*heel)[..., None]*([52, 49, 46]-albedo)
+    albedo += (.3*specks)[..., None]*([70, 66, 60]-albedo)
+    gloss = gloss + (.93-gloss)*saturate(.62*film+.7*packed+.45*blot+.3*tide)
+    gloss = gloss - .07*heel
+    height = height + .05*film*grit - .09*packed + .04*tide
+    cavity = cavity - .12*packed
+    return albedo, gloss, height, cavity
+
+
+def neglected_plaster(rng, dim, coarse, flake, albedo, gloss, height):
+    """Stale air and lamp heat on painted plaster. The tile repeats every
+    metre, so broad grime stays soft and the sparse mould specks stay tiny."""
+    grime = saturate(.45+.16*field(rng, dim, 9)+.14*field(rng, dim, 23)+.1*coarse)
+    mould = saturate((field(rng, dim, 260)-2.15)*1.4)*saturate(grime+.2)
+    albedo += (.27*grime)[..., None]*([84, 82, 72]-albedo)
+    albedo += (.5*mould)[..., None]*([58, 60, 50]-albedo)
+    gloss = gloss + (.95-gloss)*.25*grime
+    height = height + .02*mould*flake
+    return albedo, gloss, height
+
+
 def finish(name, color, rough, metal, save, cabin_finish=False, *, service_wear=False):
     # Start with exactly the same enamel grain on serviceable and failed doors.
     scorched = name == 'rs_burn'
@@ -538,7 +633,8 @@ def finish(name, color, rough, metal, save, cabin_finish=False, *, service_wear=
                                     'rs_turnback', 'rs_duvet', 'rs_linen', 'rs_claret', 'rs_escut') else 512
     if cabin_finish and name in ('rs_rim', 'rs_frame', 'rs_iron', 'rs_arch', 'rs_ruby', 'rs_pearl'):
         dim = 1024
-    if name in ('rs_kick', 'rs_band', 'rs_canvas', 'rs_web', 'rs_rail', 'rs_pillow'):
+    if name in ('rs_kick', 'rs_band', 'rs_canvas', 'rs_web', 'rs_rail', 'rs_pillow', 'rs_drape',
+                'rs_percale', 'rs_holland', 'rs_patina', 'rs_ledge'):
         dim = 1024
     if name in ('rs_walk', 'rs_border', 'rs_spall', 'rs_hatch', 'rs_wine', 'rs_matting', 'rs_footing'):
         dim = 1024
@@ -546,7 +642,8 @@ def finish(name, color, rough, metal, save, cabin_finish=False, *, service_wear=
     if name in ('rs_issue', 'rs_pad', 'rs_crown', 'rs_deckpress', 'rs_passdeck') or pressed_walk:
         dim = 1536
     liner = stock == 'rs_liner'
-    if liner or (service_wear and name == 'rs_case'):
+    if liner or (service_wear and name == 'rs_case') or name in (
+            'rs_verdigris', 'rs_worktop', 'rs_drum', 'rs_slate', 'rs_flag', 'rs_sage', 'rs_ink'):
         dim = 1024
     t, s = (np.indices((dim, dim), dtype=np.float32)+.5)/dim
     fine = rng.standard_normal(s.shape, dtype=np.float32)
@@ -568,6 +665,130 @@ def finish(name, color, rough, metal, save, cabin_finish=False, *, service_wear=
     if liner:
         tone, height, gloss, cavity, coat, bare, relief_mm = liner_finish(
             rng, s, t, fine, flake, coarse, rough)
+    elif name in ('rs_limewash', 'rs_soffit', 'rs_vault', 'rs_bluelime', 'rs_skimming', 'rs_celadon'):
+        # Mineral infill with a fine pitted skin and broader wiped patches.
+        wipe = brushed(rng, dim, 24, 93)
+        pores = saturate((-fine-.95)*.88)*saturate(flake+.5)
+        tone += 1.3*coarse + 1.7*wipe - 9*pores
+        height += .028*coarse + .025*wipe - .17*pores
+        gloss += .017*wipe + .054*pores
+        if name in ('rs_bluelime', 'rs_skimming', 'rs_celadon'):
+            # Tall uninterrupted fields show the fine aggregate and float
+            # marks more clearly than the narrow returns over the lamps.
+            grit = field(rng, dim, 124)
+            drag = brushed(rng, dim, 136, 38)
+            tone += 3.8*grit + 2.25*drag - 1.2*coarse
+            height += .028*grit + .022*drag
+            gloss += .028*grit
+    elif name in ('rs_indigo', 'rs_olive', 'rs_blueblack', 'rs_umber', 'rs_flank', 'rs_bright'):
+        # Short rubs on the anodised stiles and inset arc of the sliding doors.
+        grain = brushed(rng, dim, 24, 164)
+        mark = scratches(rng, dim, 96, length_scale=.36)
+        tone += 3*grain + 10*mark + 2.1*coarse
+        gloss += .024*coarse - .038*grain + .056*mark
+        height += .021*grain - .12*mark
+    elif name == 'rs_silk':
+        # Fine fibres pick up the wall lights. No self illumination.
+        tone = 6*coarse + 2*flake
+    elif name == 'rs_flimsi':
+        # One printed sheet of flimsiplast per texture. Lines of type sit
+        # inside wide margins, in paragraphs of six lines, with word gaps
+        # and ragged line ends. Light and grime have faded the print and
+        # yellowed the film, and an old spill has left a tide mark.
+        n = 34
+        row = np.minimum((t*n).astype(int), n-1)
+        phase = rng.uniform(0, 1, n).astype(np.float32)[row]
+        length = rng.uniform(.55, .92, n).astype(np.float32)[row]
+        line = band((t*n) % 1-.5, .16, .05)
+        words = saturate(((s*11+phase) % 1-.13)/.03)
+        inside = band(s-.5, .4, .004)*band(t-.5, .4, .004)*saturate((.1+.8*length-s)/.004)
+        ink = line*words*inside*(row % 7 != 6)*saturate(.62+.22*coarse+.12*flake)
+        stain = np.hypot(s-.68, t-.31)+.012*coarse
+        tide = band(stain-.125, .005, .006)
+        tone = 2*coarse + 1.2*flake - 40*ink - 14*tide - 5*(stain < .125) - 6*saturate(.4+.5*coarse)
+        gloss += .05*tide - .03*ink
+    elif name == 'rs_deadglass':
+        # A failed lens section. The tube behind it blackened at both ends
+        # before it died, and dust has settled on the cold glass.
+        ends = np.exp(-(s/.07)**2) + np.exp(-((1-s)/.07)**2)
+        soot = saturate(ends*(.75+.35*flake))
+        dust = saturate(.45+.18*coarse+.1*flake)
+        tone = 3*coarse + 2*flake - 62*soot - 9*dust
+        gloss += .22*dust + .08*soot
+    elif name in ('rs_ribcoat', 'rs_channel', 'rs_ledge'):
+        drag = brushed(rng, dim, 33, 152)
+        buff = saturate(.29*drag-.26*coarse)
+        tone += 2.8*drag + 4*buff
+        height += .013*drag
+        gloss -= .11*buff
+    elif name == 'rs_oxblood':
+        # Soft mottling on the large panels, finer broken grain in the nap.
+        grain = upholstery(rng, s, t, fine, flake)
+        nap = field(rng, dim, 44)
+        tone += 4*coarse + 2*nap - 12*grain
+        height += .022*nap - .12*grain
+        gloss += .032*nap + .13*grain
+    elif name == 'rs_drum':
+        # Three pressings per wrap, clocked to the longitudinal seams.
+        # The taper only crosses the sloping 50 mm returns at either edge.
+        x = (s*3) % 1
+        y = np.minimum(t, 1-t)
+        shoulder = rolled_edge((.119-y)/.012)
+        taper = band(abs(x-.5)-(.111+.62*y), .006, .005)*shoulder
+        ticks = band(x-.5, .022)*band(y-.041, .004, .003)*shoulder
+        ticks += band(x-.5, .022)*band(y-.075, .004, .003)*shoulder
+        step = band(x-.184, .173, .005)*band(y-.199, .004, .003)
+        step += band(x-.354, .005, .004)*band(y-.213, .018, .004)
+        cut = saturate(taper + .56*ticks + .48*step)
+        lip = band(abs(x-.5)-(.124+.62*y), .005, .005)*shoulder
+        wipe = brushed(rng, dim, 18, 144)
+        edge = np.exp(-np.minimum(x, 1-x)*55)
+        polish = saturate((.47+.31*coarse+.14*flake)*(shoulder+.53*edge))
+        roll = band(y-.109, .010, .012)
+        seat = 1 - rolled_edge(y/.045)
+        tone += 2.7*wipe + 2*coarse + 14*polish - 38*cut + 16*lip - 11*edge + 12*roll - 21*seat
+        gloss += .027*wipe - .15*polish + .12*cut - .104*roll
+        height += .017*wipe - .85*cut + .12*lip
+        relief_mm = -1.65*cut + .16*lip
+        cavity -= .32*cut + .16*edge
+    elif name in ('rs_flag', 'rs_sage', 'rs_ink'):
+        # Fine aggregate in soft mineral flooring. The two polished
+        # finishes share a wipe direction with the more diffuse infill.
+        flecks = field(rng, dim, 268)
+        wipe = brushed(rng, dim, 28, 140)
+        pores = saturate(-flecks-1.32)*saturate(.58-.5*fine)
+        polish = saturate(.42+.21*coarse+.19*wipe+.16*flake)
+        tone += 1.6*flecks + 1.9*wipe - 7*pores
+        height += .012*flecks + .016*wipe - .05*pores
+        gloss += .04*pores - (.043 if name == 'rs_sage' else .105)*polish
+        if name != 'rs_ink':
+            # The worked edges catch a little light next to the recessed
+            # joint. Two courses per repeat prevent identical adjacent slabs.
+            ds = np.abs((s+.25) % .5-.25)
+            dt = np.abs((t+.25) % .5-.25)
+            d = np.minimum(ds,dt) if name == 'rs_flag' else ds
+            joint = np.exp(-(d/.00092)**2)
+            lip = np.exp(-((d-.0017)/.0012)**2)
+            tone += 6*lip - 27*joint + 1.6*np.sign((s-.5)*(t-.5))
+            gloss += .085*joint - .032*lip
+    elif name in ('rs_slate', 'rs_patina'):
+        # One unbroken dark insert. Polish from hands and wiping fades
+        # before the centre, beyond reach from the adjacent seats.
+        r = np.hypot(s-.5, t-.5)
+        reach = rolled_edge((r-.265)/.19)
+        grain = field(rng, dim, 145)
+        rub = reach*saturate(.46+.15*coarse+.11*flake+.14*grain)
+        hair = scratches(rng, dim, 200, length_scale=.38)*reach
+        tone += 1.85*grain + 4*rub + 14*hair
+        gloss += .023*grain - .13*rub + .04*hair
+        height += .01*grain - .055*hair
+    elif name == 'rs_plinth':
+        # Brushed sleeve and a slightly burnished lower edge.
+        grain = brushed(rng, dim, 29, 416)
+        rub = band(t-.039, .022, .033)*saturate(.46+.28*coarse+.16*flake)
+        tone += 1.6*grain + 6*rub
+        gloss -= .012*grain + .075*rub
+        height += .008*grain
     elif name in ('rs_pipe', 'rs_mainpipe'):
         # The wrap follows the bore. U = .5 sits under the coupling.
         # Faint tool rubs beside the nut cut through the dull surface film.
@@ -656,7 +877,8 @@ def finish(name, color, rough, metal, save, cabin_finish=False, *, service_wear=
         gloss += .059*(1-pad)-.185*polish
         cavity -= .19*seam
         tone += 5*pad-11*seam+3*polish
-    elif name in ('rs_linen', 'rs_turnback', 'rs_duvet', 'rs_band', 'rs_canvas', 'rs_web', 'rs_issue', 'rs_pillow'):
+    elif name in ('rs_linen', 'rs_turnback', 'rs_duvet', 'rs_band', 'rs_canvas', 'rs_web', 'rs_issue',
+                  'rs_pillow', 'rs_drape', 'rs_percale', 'rs_holland'):
         tone, height, gloss, cavity = woven(name, rng, s, t, fine, flake, coarse, rough)
     elif name == 'rs_pad':
         # A fitted oxblood vinyl pad over the painted bunk tray. Pressed
@@ -995,6 +1217,84 @@ def finish(name, color, rough, metal, save, cabin_finish=False, *, service_wear=
         coat *= 1-bare
 
     albedo = np.array(color, dtype=np.float32) + tone[..., None]
+    if name in ('rs_ledge', 'rs_patina'):
+        # Loose dust softens reflections and collects against returns.
+        # Only the side table has sat idle. A single disturbed sweep at
+        # the exposed seat and a faint clean ring break up its surface.
+        haze = .085*coarse+.052*flake+.049*fine
+        if name == 'rs_ledge':
+            inset = np.minimum(s, 1-s)-.02
+            back = .95-(4*t % 1)
+            film = .15 + .30*np.exp(-19*inset) + .29*np.exp(-3*back) + haze
+            film *= rolled_edge((4*t % 1)/.28)
+        else:
+            x, y = s-.5, t-.5
+            film = .23+.16*rolled_edge((r-.39)/.093)+haze
+            sweep = np.hypot(x+.31, y+.57)+.006*coarse
+            wipe = band(sweep-.31,.052,.044)*rolled_edge((-x-.01)/.23)
+            ring = np.hypot(x+.31, y-.115)
+            film *= 1-.85*wipe-.74*band(ring-.034,.003,.003)-.24*band(ring,.031,.006)
+        film = saturate(film)
+        albedo += film[..., None]*([165, 151, 127]-albedo)
+        gloss += (.95-gloss)*film
+        metal *= 1-film
+        height += .15*film
+    if name in ('rs_flag', 'rs_sage', 'rs_ink'):
+        albedo, gloss, height, cavity = neglected_floor(name, rng, dim, s, t, coarse, flake,
+                                                        albedo, gloss, height, cavity)
+        metal = metal*(1-.6*saturate(gloss-rough))
+    elif name in ('rs_limewash', 'rs_bluelime', 'rs_skimming', 'rs_celadon', 'rs_plaster'):
+        albedo, gloss, height = neglected_plaster(rng, dim, coarse, flake, albedo, gloss, height)
+    if name in ('rs_indigo', 'rs_olive', 'rs_blueblack', 'rs_umber', 'rs_flank'):
+        # The moving blue panels retain their darker kick plates. Wear
+        # breaks up the finish along the two stepped shoulders.
+        x, z = 2.68*s-.04, 2.68*(1-t)-.04
+        apron = rolled_edge((1.29-z)/.96)
+        cap = rolled_edge((z-1.27)/.95)
+        rim = rolled_edge((x-1.62)/.67)
+        albedo *= (1-.25*apron+.19*cap+.14*cap*rim)[..., None]
+        gloss += .072*apron - .055*cap
+        if name == 'rs_indigo':
+            fold = band(x-.141,.015)*band(z-1.558,.257)
+            fold += band(x-1.063,.011)*band(z-.541,.198)
+            fold += band(x-1.965,.284)*band(z-2.24,.009)
+            fold += band(x-.587,.316)*band(z-1.04,.008)
+            height -= .68*fold
+            cavity -= .32*fold
+            albedo *= (1-.36*fold)[..., None]
+            gloss += .09*fold
+    if name in ('rs_verdigris', 'rs_worktop'):
+        # The cast frame and the removable sheet have the same oxidised
+        # finish. Broad blooms survive the reduction to gameplay distance.
+        cloud = .74*field(rng, dim, 31) + .63*coarse + .57*flake
+        grain = field(rng, dim, 145) + .45*fine
+        bloom = saturate(.47*cloud+.22*grain-.08)
+        pits = saturate(-.38*cloud-.64*grain-.56)
+        scoring = scratches(rng, dim, 235, length_scale=.44)
+        drag = brushed(rng, dim, 22, 457)
+        albedo += bloom[..., None]*[20, 31, 32] - pits[..., None]*[45, 52, 42]
+        albedo += (6*drag+6*cloud)[..., None]
+        height += .085*bloom - .16*pits - .037*scoring
+        gloss += .085*bloom + .09*pits - .12*scoring - .026*drag
+        cavity -= .27*pits
+        bare = saturate(bare+.64*scoring)
+        if name == 'rs_worktop':
+            # Metres in the plate's own UV chart. The pad sits to the
+            # left, the right hand sweeps the tool across the clear side.
+            x, y = (s-.5)*1.82, (.5-t)*.85-.058
+            reach = np.exp(-((x-.33)/.44)**2-((y+.126)/.26)**2)
+            arc = np.hypot(x+.53, y+.126)
+            sweep = band(arc-.82, .079, .126)*reach
+            margin = np.minimum(.8885-abs(x), .4065-abs(y+.058))
+            rim = saturate((.044-margin+.012*cloud+.007*grain)*31)
+            dragline = brushed(rng, dim, 9, 343)
+            rub = saturate((.78*reach+.32*sweep)*(1+.23*flake)+.14*dragline)
+            albedo += rub[..., None]*[32, 28, 23] - rim[..., None]*[42, 45, 40]
+            # Fine scoring through the polish where the bit is set down.
+            albedo += (9*dragline*reach)[..., None]
+            gloss -= .17*rub
+            cavity -= .27*rim
+            bare = saturate(bare + rub*(.11+.51*scoring))
     substrate = [157, 161, 162] if tread else [201, 199, 188]
     albedo += bare[..., None]*(substrate-albedo)
     if name == 'rs_passdeck':

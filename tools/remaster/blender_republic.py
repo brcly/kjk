@@ -96,11 +96,11 @@ def diffuser(parent, center=(0, 0, 0), size=1):
     part.box('Spindle', 'iron', 0, 0, -.159, .065, .065, .025, .011)
 
 
-def library(path, assemblies):
+def library(path, assemblies, *, style='republic'):
     if path.exists() or path.suffix != '.blend':
         raise ValueError('Supply a new .blend path to protect existing edits')
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    source = Path(__file__).with_name('styles') / 'republic.toml'
+    source = Path(__file__).with_name('styles') / (style + '.toml')
     with source.open('rb') as stream:
         for name, (rgb, roughness, metallic, _) in tomllib.load(stream)['materials'].items():
             material = bpy.data.materials.new(name)

@@ -250,6 +250,24 @@ def panel_lamps(spec, bounds):
     return lamps
 
 
+def stationary_parts(prop, nodes, anchor, yaw, bounds):
+    """Place rigid fixture nodes for shadow, emitter and reflection rays only."""
+    parts = prop['rig']['parts']
+    if (not isinstance(nodes, list) or not nodes or any(
+            not isinstance(key, str) or key not in parts for key in nodes)
+            or len(set(nodes)) != len(nodes)):
+        raise ValueError(f"Expected distinct stationary nodes for {prop['template']}")
+    c, s = np.cos(np.radians(yaw)), np.sin(np.radians(yaw))
+    rotation = np.array([[c, s, 0], [-s, c, 0], [0, 0, 1]])
+    for key in nodes:
+        for surface in parts[key]['surfaces']:
+            p = np.asarray(surface['positions']) @ rotation + anchor
+            if np.any(p < bounds[0]) or np.any(p > bounds[1]):
+                raise ValueError(f"Check {prop['template']} placement for the light bake")
+            yield (surface['texture'], p, np.asarray(surface['normals']) @ rotation,
+                   None, np.asarray(surface['indices']).reshape(-1, 3))
+
+
 def visibility(parts, baker, palette, probe_box, power, floor_map=False, size=256, panels=()):
     pos = np.concatenate([p for _, p, *_ in parts])
     norm = np.concatenate([n for _, _, n, *_ in parts])
@@ -466,6 +484,17 @@ def materials(folder, palette, displays, baked_finishes, polish=False, *, light_
             from instruments import screen
             save(name, screen(name))
             continue
+        if name == 'rs_stripglass':
+            # Twin hot cores under one pressed, fluted diffuser per cell.
+            s, t = (xx+.5)/dim, (yy+.5)/dim
+            r = np.abs(t-.5)
+            rim = np.clip((.50-r)/.125, 0, 1)
+            cores = np.exp(-((r-.105)/.074)**4)
+            prism = np.cos(24*np.pi*s)**6
+            light = rim*(.84+.16*cores-.28*prism*(1-cores))
+            body = [13, 85, 114] + light[..., None]*(np.array(rgb)-[13,85,114])
+            save(name, body+cores[..., None]*[115,23,0])
+            continue
         if name == 'rs_alarm':
             # Red glass around a hotter inner tube. Broad falloff at the
             # ferrules keeps the lamp ends readable at the hatch camera.
@@ -492,6 +521,24 @@ def materials(folder, palette, displays, baked_finishes, polish=False, *, light_
             jacket = np.array(rgb) * [.58, .68, .72]
             glass = jacket + tube[..., None]*([255, 253, 255] - jacket)
             save(name, [30, 43, 48]+(edge*ribs)[..., None]*(glass-[30, 43, 48]))
+            continue
+        if name == 'rs_scope':
+            from instruments import alignment_scope
+            save(name, alignment_scope(rgb))
+            continue
+        if name == 'rs_opaline':
+            # Taris cot. Mottled opal glass, violet edge and a soft falloff
+            # under the inclined bezel. No individual tubes are visible.
+            rng = np.random.default_rng(21505)
+            s, t = (xx+.5)/dim, (yy+.5)/dim
+            edge = np.minimum(5.3*np.minimum(s, 1-s), np.minimum(t, 1-t))
+            fade = np.clip((edge-.015)/.20, 0, 1)
+            veil = np.zeros_like(s)
+            for rows, amount in ((5, .046), (17, .027), (42, .015)):
+                speckle = rng.standard_normal((rows, 5*rows), dtype=np.float32)
+                veil += amount*np.asarray(Image.fromarray(speckle).resize((dim, dim), Image.Resampling.BICUBIC))
+            gain = (.68+.32*fade) * (1.04-.22*t+veil)
+            save(name, gain[..., None]*rgb + (1-fade[..., None])*[8, 0, 24])
             continue
         if name == 'rs_guide':
             # The inner diffuser is also visible from inside the threshold.
@@ -592,20 +639,28 @@ def export(kit, folder, palette, light, manifest, baker, displays, *, room_posit
            probe_sides=(), baked_finishes=None, polish=False, pulse=None, floor_map=False,
            covers=(), probe_size=256, local_density=False, prefix='rs', reflection_tuning=None,
            light_profile='cool', light_falloff=None, light_pockets=(), air_pockets=(), service_wear=False,
-           light_panels=()):
+           light_panels=(), planar=None, stationary=()):
     folder = Path(folder)
     folder.mkdir(exist_ok=True, parents=True)
     parts = list(kit.collect())
     manifest['surfaces'] = []
-    scene = parts.copy()
-    if floor_map:
+    # Fixtures keep their own runtime lighting and animation. Their fixed
+    # parts participate in the bake but never become static room surfaces.
+    scene = [*parts, *stationary]
+    if planar is not None:
+        if floor_map:
+            raise ValueError('Only one floor lightmap can be active')
+        scene.append(planar.samples())
+    elif floor_map:
         scene.extend(deck_light.cast_furniture(manifest['furniture']))
         scene.append(deck_light.samples())
     lighting, probe, air = visibility(scene, baker, palette, probe_box, power, floor_map, probe_size,
                                       light_panels)
-    if floor_map:
+    if planar is not None:
+        planar.write(folder, lighting[-1], LIGHT_PROFILES[light_profile])
+    elif floor_map:
         deck_light.write(folder, scene[-1], lighting[-1], light, LIGHT_PROFILES[light_profile])
-        lighting = lighting[:len(parts)]
+    lighting = lighting[:len(parts)]
     for part, samples in zip(parts, lighting, strict=True):
         if floor_map:
             top = deck_light.receivers(part)
@@ -622,7 +677,10 @@ def export(kit, folder, palette, light, manifest, baker, displays, *, room_posit
         name, p, n, _, _ = part
         glow = palette[name][3]
         entry = surface(part)
-        if glow:
+        if planar is not None and name in planar.slots:
+            entry['lightmap'] = deck_light.MAP
+            entry['uv2'] = planar.coordinates(p).round(7).tolist()
+        elif glow:
             entry['glow'] = [glow]*3
         else:
             entry['lightmap'] = 'rs_ambient'
@@ -689,7 +747,7 @@ def export(kit, folder, palette, light, manifest, baker, displays, *, room_posit
         atmosphere(folder, air, world_box, density)
     if polish and covers and local_density:
         manifest['surfaces'].append(cabin_motes(folder))
-    if floor_map:
+    if floor_map or planar is not None:
         for suffix in ('_air.txi', '_air.tga'):
             shutil.copyfile(folder/('rs_ambient'+suffix), folder/(deck_light.MAP+suffix))
     if pulse and 'rs_alarm' in kit.groups:

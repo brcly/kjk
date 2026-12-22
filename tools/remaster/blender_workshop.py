@@ -1,0 +1,201 @@
+"""Measured in the Taris hideout plan. The bench keeps its own placeable pivot."""
+
+from math import atan2, degrees, radians
+
+from mathutils import Matrix
+
+from blender_headwall import Section
+from blender_passage import outline, tube
+
+
+def loft(s, name, mat, loops, edge):
+    n = len(loops[0])
+    faces = [tuple(range(n)), tuple(range((len(loops)-1)*n, len(loops)*n))]
+    for row in range(len(loops)-1):
+        for j in range(n):
+            a, b = row*n+j, row*n+(j+1)%n
+            faces.append((a, b, b+n, a+n))
+    s.solid(name, mat, [p for ring in loops for p in ring], faces, edge)
+
+
+def plate(s, name, mat, xy, base, top, edge):
+    loft(s, name, mat, [[(x,y,z) for x,y in xy] for z in (base, top)], edge)
+
+
+def vents(parent):
+    s = Section(parent, 'Cabinet')
+    s.box('Carcass', 'verdigris', 0, .072, .375, 1.80, .562, .75, .015)
+    s.box('Kick', 'verdigris', 0, -.329, .038, 1.8, .24, .076, .009)
+    s.box('Lintel', 'verdigris', 0, -.328, .710, 1.8, .238, .081, .009)
+    left = -.9
+    for a, b in [(-.82,-.404), (-.271,.239), (.351,.82)]:
+        x, w = (a+b)/2, b-a
+        s.box('Stile', 'verdigris', (left+a)/2, -.327, .372, a-left, .24, .598, .008)
+        left = b
+        s.box('Drip tray', 'iron', x, -.338, .078, w-.009, .184, .009, .003)
+        for side in (-1,1):
+            for offset in (.22,.30,.38):
+                s.box('Raised tread', 'verdigris', x+side*offset*w, -.345, .087,
+                      w*.057, .128, .014, .005)
+        # Air path rises behind the inclined grille. Each lip shields a
+        # recessed dark throat, visible between blades at grazing angles.
+        bank = Section(parent, 'Air intake', (x,-.247,.08), rake=14)
+        bank.box('Throat', 'seal', 0, .018, .304, w, .04, .615)
+        for side in (-1,1):
+            bank.box('Flange', 'louvre', side*(w/2-.019), -.009, .305, .038, .023, .61)
+        for i in range(8):
+            z = .025+i*.08
+            bank.profile('Folded vane', 'louvre',
+                         [(-.023,z-.016), (-.023,z+.008), (.004,z+.023), (.004,z-.016)],
+                         -.5*w+.025, .5*w-.025, .004, across=True)
+        for h in (.105,.613):
+            s.knob('Mount', 'iron', a-.036, -.451, h, .012, .007)
+    s.box('End stile', 'verdigris', .86, -.327, .372, .08, .24, .598, .008)
+
+
+def instruments(parent):
+    arm = Section(parent, 'Swing arm')
+    arm.box('Heel', 'verdigris', -1.053, .410, .802, .183, .051, .052)
+    arm.box('Stalk', 'louvre', -1.135, .41, 1.124, .028, .039, .666)
+    arm.box('Crank', 'louvre', -.938, .410, 1.443, .411, .039, .028)
+    for x,z in [(-1.135,.802), (-1.135,1.443), (-.754,1.443)]:
+        arm.knob('Pivot', 'iron', x, .38, z, .021, .06)
+        arm.knob('Pin', 'brass', x, .378, z, .008, .004)
+    arm.box('Housing', 'verdigris', -.5, .422, 1.448, .5, .039, .4, .009)
+    arm.rim('Bezel', 'verdigris', outline(.5,.40,.013,-.5,1.448),
+            outline(.432,.33,.009,-.5,1.448), .377,.409,.004)
+    arm.box('Shadow line', 'seal', -.5,.397,1.448,.452,.017,.35)
+    arm.box('Reticle', 'scope', -.5,.388,1.448,.397,.005,.286,.002, artwork=True)
+    for x in (-.732,-.268):
+        for h in (1.268,1.628):
+            arm.knob('Fixing', 'iron', x,.374,h,.006,.005)
+
+
+def tools(parent):
+    pad = Section(parent, 'Pad', (-.527,-.126,.800))
+    pad.frame @= Matrix.Rotation(radians(-46), 4, 'Z')
+    pad.box('Base', 'seal', 0,0,.008,.15,.237,.016,.005)
+    pad.box('Frame', 'iron', 0,0,.017,.142,.229,.008,.003)
+    for i in (-1,0,1):
+        pad.box('Contact', 'alloy', .043*i,.043,.022,.039,.11,.005,.002)
+    for i in range(4):
+        pad.box('Slot', 'seal', 0,-.038-i*.019,.021,.123,.012,.004,.001)
+    s = Section(parent, 'Leads and hand tools')
+    tube(s, 'Flex', 'seal', [(-.454,-.052,.809),(-.42,.006,.807),(-.39,.035,.806),
+                            (-.35,.056,.806),(-.30,.059,.806),(-.19,.03,.806),
+                            (-.156,.03,.806),(-.11,.041,.806),(-.052,.085,.81),
+                            (-.01,.106,.819),(.04,.125,.825)], .006)
+    tube(s, 'Handpiece', 'iron', [(.024,.123,.825),(.184,.079,.825)],.025,20)
+    tube(s, 'Collar', 'brass', [(.027,.122,.825),(.042,.118,.825)],.027,20)
+    tube(s, 'Barrel', 'alloy', [(.18,.08,.825),(.341,.006,.811)],.01)
+    tube(s, 'Tip', 'brass', [(.337,.008,.811),(.47,-.052,.804)],.004)
+    tube(s, 'Pick', 'alloy', [(.673,-.175,.811),(.775,.105,.811)],.011)
+    tube(s, 'Point', 'brass', [(.650,-.25,.803),(.675,-.171,.811)],.003)
+    plate(s, 'Shim', 'alloy', [(.209,-.14),(.495,-.14),(.492,.004),(.205,0)], .800,.802,.0008)
+
+
+def bench(parent):
+    vents(parent)
+    instruments(parent)
+    s = Section(parent, 'Work surface')
+    s.box('Lip', 'verdigris', 0,-.052,.772,2,.987,.044,.009)
+    s.box('Bed gasket', 'seal', 0,-.059,.795,1.805,.842,.008,.003)
+    # Map the one-piece plate in bench coordinates so the contact marks
+    # follow the pad, cord and handpiece. Leave a margin at the rolled lip.
+    plate_top = s.box('Replaceable work plate', 'worktop', 0,-.058,.796,1.777,.813,.008,.003)
+    for loop in plate_top.data.uv_layers.active.data:
+        x, y = loop.uv
+        loop.uv = (.5+x/1.82, .5+(y+.058)/.85)
+    s.rim('Guard', 'verdigris', outline(2,.987,.021,0,-.052),
+          outline(1.853,.862,.021,0,-.05),.787,.850,.003,horizontal=True)
+    for side in (-1,1):
+        s.box('End cap', 'iron', .94*side,-.512,.8,.03,.072,.102,.003)
+        for i in range(5):
+            x = side*(.094+.187*i)
+            plate(s, 'Recess', 'seal', outline(.021,.021,.009,x,-.437),.798,.8005,.0004)
+            plate(s, 'Captive head', 'alloy', outline(.014,.014,.006,x,-.437),.8,.802,.0005)
+        s.box('Lip wear strip', 'louvre', .52*side,-.545,.800,.755,.004,.018,.001)
+    tools(parent)
+    # Break up the corrosion along the long worktop without tiling the
+    # same stain twice across it. Preserve the monitor's dedicated UVs.
+    for obj in parent.all_objects:
+        if obj.active_material.name == 'rs_verdigris':
+            for loop in obj.data.uv_layers.active.data:
+                loop.uv.x *= .48
+                loop.uv.y *= .81
+
+
+def light(parent):
+    s = Section(parent, 'Recessed lamp')
+    for side in (-1,1):
+        s.box('End strip', 'task', side*.913,-.062,.820,.028,.837,.052,.003)
+    s.box('Rear strip', 'task', 0,.367,.820,1.798,.026,.052,.003)
+
+
+def window(parent):
+    s = Section(parent, 'Splayed opening')
+    s.box('Upper wall', 'celadon', 0,.044,7.16,3.607,.088,8.18,.007)
+    s.profile('Soffit', 'jamb', [(0,3.075),(.086,3),(2.14,3),(2.14,3.09),(0,3.09)],
+              -1.805,1.805,.006,across=True)
+    for sign in (-1,1):
+        profile = [(1.803,0),(1.533,1.279),(1.533,2.14),(1.585,2.14),
+                   (1.585,1.284),(1.849,.036)]
+        plate(s,'Return','jamb',[(x*sign,y) for x,y in profile],0,3.076,.006)
+    # Stop at the retained glazing. A compressible seal closes the gap
+    # between the painted return and the narrow metal stop.
+    for mat, width, y, d in [('iron',.039,2.013,.048), ('seal',.053,2.058,.073)]:
+        s.rim('Window stop',mat,outline(3.084,2.27,.066,0,1.875),
+              outline(3.066-2*width,2.25-2*width,.038,0,1.875),y,y+d,.004)
+    s.box('Lower return','fold',0,1.669,.711,3.091,.95,.078,.006)
+    # Sill base is a tapered wedge, flush with the floor at the front.
+    loft(s,'Plinth','fold',[
+        [(-w,y,0),(w,y,0),(w,y,h),(-w,y,h)]
+        for w,y,h in [(1.808,0,.067),(1.538,1.236,.789),(1.539,1.278,.75)]], .006)
+    rake = degrees(atan2(.667,1.137))
+    slope = Section(parent, 'Sill panels', (0,.024,.104), rake=rake)
+    for sign in (-1,1):
+        def panel(name, shape, mat='sill', top=0):
+            plate(slope,name,mat,[(x*sign,y) for x,y in shape],-.033,top,.004)
+        panel('Bed',[(.078,-.011),(1.711,-.011),(1.47,1.331),(.078,1.331)],'join',-.014)
+        panel('Apron',[(.09,0),(.48,0),(.779,.37),(.09,.37)])
+        panel('Wing',[(.495,0),(1.698,0),(1.63,.37),(.794,.37)])
+        panel('Slope',[(.09,.383),(1.628,.383),(1.456,1.318),(.09,1.318)])
+    plate(slope,'Keel','fold',[(0,-.049),(.087,0),(.087,1.354),(-.087,1.354),
+                               (-.087,0)],-.032,.008,.007)
+
+
+def pier(parent):
+    s = Section(parent, 'Work wall')
+    # Long flanking chamfers and the large recessed taper above the hood.
+    plate(s,'Backing','join',[(-1.803,0),(-1.724,-.062),(1.724,-.062),
+                               (1.803,0),(1.803,.047),(-1.803,.047)],0,11.25,.003)
+    s.box('Lower panel','pier',0,-.070,.972,2.332,.03,1.944)
+    for sign in (-1,1):
+        for z0,z1 in [(0,1.945),(1.958,3.068),(3.082,6.08),(6.14,11.25)]:
+            plate(s,'Edge return','pier',[(sign*x,y) for x,y in
+                  [(1.18,-.085),(1.712,-.085),(1.803,-.001),(1.79,.016),(1.18,-.05)]],
+                  z0,z1,.005)
+        # The outer diagonal converges with the inner pair at the deep
+        # transverse joint. Leave a small shadow gap at both fold lines.
+        s.profile('Diagonal fold','pier',[(sign*x,z) for x,z in
+                  [(1.18,3.08),(1.70,3.08),(1.19,6.08),(1.18,6.08)]],-.099,-.08,.003)
+        for z0,z1,w0,w1 in [(1.958,3.068,.18,.574),(3.082,6.08,.58,1.126),
+                             (6.14,11.25,1.126,1.075)]:
+            s.profile('Cheek','pier',[(sign*x,z) for x,z in
+                      [(w0,z0),(1.167,z0),(1.167,z1),(w1,z1)]],-.085,-.055,.005)
+    for z0,z1,w0,w1 in [(1.958,3.068,.15,.544),(3.082,6.08,.55,1.096),
+                         (6.14,11.25,1.096,1.045)]:
+        s.profile('Inset','pier',[(-w0,z0),(w0,z0),(w1,z1),(-w1,z1)],-.069,-.054,.004)
+    for i in range(5):
+        s.box('Recessed catch','join',0,-.072,2.17+.152*i,.086,.008,.048,.003)
+    for z in (6.38,10.98):
+        s.box('Shadow joint','join',0,-.073,z,1.134,.01,.129)
+        s.box('Cover','pier',0,-.081,z,1.103,.016,.098)
+    s.profile('Hood seat','hood',[(-.36,1.2),(.36,1.2),(.424,1.272),(.18,1.95),
+                                  (-.18,1.95),(-.424,1.272)],-.17,-.065,.009)
+    loft(s,'Hood','hood',[
+        [(-a,y,z),(a,y,z),(b,y2,h),(-b,y2,h)]
+        for a,y,z,b,y2,h in [(.38,-.162,1.23,.18,-.165,1.95),
+                              (.27,-.255,1.275,.135,-.426,1.50),
+                              (.225,-.596,1.275,.135,-.596,1.463),
+                              (.09,-.724,1.275,.045,-.766,1.35)]],.008)

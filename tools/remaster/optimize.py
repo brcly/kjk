@@ -108,7 +108,7 @@ def simplify(part, reducer, error):
     part['indices'] = [remap[i] for i in reduced.tolist()]
 
 
-def geometry(path, dest, reducer, error):
+def geometry(path, dest, reducer, error, preserve=()):
     if not reducer:
         shutil.copyfile(path, dest / path.name)
         return
@@ -116,6 +116,9 @@ def geometry(path, dest, reducer, error):
     if manifest['version'] != 1:
         raise ValueError('Expected a version 1 room manifest')
     parts = manifest['surfaces']
+    missing = set(preserve) - {part['texture'] for part in parts}
+    if missing:
+        raise ValueError(f'No static surfaces for {sorted(missing)}')
 
     def counts():
         return (sum(len(p['positions']) for p in parts),
@@ -123,7 +126,8 @@ def geometry(path, dest, reducer, error):
 
     before = counts()
     for part in parts:
-        simplify(part, reducer, error)
+        if part['texture'] not in preserve:
+            simplify(part, reducer, error)
     after = counts()
     print(f'Room vertices {before[0]:,} -> {after[0]:,}, triangles {before[1]:,} -> {after[1]:,}')
     (dest / path.name).write_text(json.dumps(manifest, separators=(',', ':'), allow_nan=False))
@@ -136,6 +140,8 @@ def main():
     parser.add_argument('--reducer', type=Path, help='Optional compiled reduce.cpp helper')
     parser.add_argument('--error-mm', type=float, default=1.5,
                         help='Absolute meshoptimizer error target, in millimetres')
+    parser.add_argument('--preserve-material', action='append', default=[], metavar='TEXTURE',
+                        help='Keep full geometry for this static material in the near mesh (repeatable)')
     args = parser.parse_args()
     manifests = list(args.source.glob('*.json'))
     if len(manifests) != 1 or args.out.exists() or not 0 < args.error_mm <= 10:
@@ -144,7 +150,8 @@ def main():
     with tempfile.TemporaryDirectory(dir=args.out.parent) as tmp:
         dest = Path(tmp)
         textures(args.source, dest)
-        geometry(manifests[0], dest, args.reducer and args.reducer.resolve(), args.error_mm/1000)
+        geometry(manifests[0], dest, args.reducer and args.reducer.resolve(),
+                 args.error_mm/1000, args.preserve_material)
         dest.rename(args.out)
 
 
