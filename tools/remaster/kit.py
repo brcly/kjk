@@ -492,7 +492,12 @@ def materials(folder, palette, displays, baked_finishes, polish=False, *, light_
             cores = np.exp(-((r-.105)/.074)**4)
             prism = np.cos(24*np.pi*s)**6
             light = rim*(.84+.16*cores-.28*prism*(1-cores))
-            body = [13, 85, 114] + light[..., None]*(np.array(rgb)-[13,85,114])
+            # The original glass is deep cyan at the edges. The tubes and a
+            # broad glow around them are white.
+            jacket = np.array([64, 172, 196])
+            glow_width = np.maximum(cores, .85*np.exp(-(r/.29)**4))
+            glass = jacket + glow_width[..., None]*(np.array(rgb)-jacket)
+            body = [9, 74, 104] + light[..., None]*(glass-[9, 74, 104])
             save(name, body+cores[..., None]*[115,23,0])
             continue
         if name == 'rs_alarm':

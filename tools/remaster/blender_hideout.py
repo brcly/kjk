@@ -207,4 +207,5 @@ if __name__ == '__main__':
                 spacing = None
             if node in ('HighWalls', 'Ceiling'):
                 spacing = .225
-            export(dest / (node + '.npz'), node, panel_spacing=spacing)
+            # The pillar's tall panels taper, so they need samples of their own.
+            export(dest / (node + '.npz'), node, panel_spacing=spacing, tapers=node == 'Pier')

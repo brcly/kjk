@@ -593,17 +593,22 @@ def neglected_floor(name, rng, dim, s, t, coarse, flake, albedo, gloss, height, 
     albedo += (.3*packed)[..., None]*([84, 78, 69]-albedo)
     albedo += (.38*heel)[..., None]*([52, 49, 46]-albedo)
     albedo += (.3*specks)[..., None]*([70, 66, 60]-albedo)
-    gloss = gloss + (.93-gloss)*saturate(.62*film+.7*packed+.45*blot+.3*tide)
+    gloss = gloss + (.93-gloss)*saturate(.34*film+.7*packed+.45*blot+.3*tide)
     gloss = gloss - .07*heel
     height = height + .05*film*grit - .09*packed + .04*tide
     cavity = cavity - .12*packed
     return albedo, gloss, height, cavity
 
 
-def neglected_plaster(rng, dim, coarse, flake, albedo, gloss, height):
+def neglected_plaster(rng, dim, coarse, flake, albedo, gloss, height, tall=False):
     """Stale air and lamp heat on painted plaster. The tile repeats every
-    metre, so broad grime stays soft and the sparse mould specks stay tiny."""
-    grime = saturate(.45+.16*field(rng, dim, 9)+.14*field(rng, dim, 23)+.1*coarse)
+    metre, so broad grime stays soft and the sparse mould specks stay tiny.
+    On the tall fields even soft blotches show as a repeating pattern from
+    across the room, so their grime is even but for faint vertical runs."""
+    if tall:
+        grime = saturate(.40+.07*brushed(rng, dim, 90, 5))
+    else:
+        grime = saturate(.45+.16*field(rng, dim, 9)+.14*field(rng, dim, 23)+.1*coarse)
     mould = saturate((field(rng, dim, 260)-2.15)*1.4)*saturate(grime+.2)
     albedo += (.27*grime)[..., None]*([84, 82, 72]-albedo)
     albedo += (.5*mould)[..., None]*([58, 60, 50]-albedo)
@@ -673,13 +678,13 @@ def finish(name, color, rough, metal, save, cabin_finish=False, *, service_wear=
         height += .028*coarse + .025*wipe - .17*pores
         gloss += .017*wipe + .054*pores
         if name in ('rs_bluelime', 'rs_skimming', 'rs_celadon'):
-            # Tall uninterrupted fields show the fine aggregate and float
-            # marks more clearly than the narrow returns over the lamps.
+            # The original sheets have a fine upright grain. Anything broader
+            # than a few centimetres shows as a repeat on these tall fields.
             grit = field(rng, dim, 124)
-            drag = brushed(rng, dim, 136, 38)
-            tone += 3.8*grit + 2.25*drag - 1.2*coarse
-            height += .028*grit + .022*drag
-            gloss += .028*grit
+            drag = brushed(rng, dim, 170, 11)
+            tone += 1.7*grit + 2.9*drag - 2.7*coarse
+            height += .012*grit + .024*drag - .036*coarse
+            gloss += .018*grit + .02*drag - .02*coarse
     elif name in ('rs_indigo', 'rs_olive', 'rs_blueblack', 'rs_umber', 'rs_flank', 'rs_bright'):
         # Short rubs on the anodised stiles and inset arc of the sliding doors.
         grain = brushed(rng, dim, 24, 164)
@@ -1244,7 +1249,9 @@ def finish(name, color, rough, metal, save, cabin_finish=False, *, service_wear=
                                                         albedo, gloss, height, cavity)
         metal = metal*(1-.6*saturate(gloss-rough))
     elif name in ('rs_limewash', 'rs_bluelime', 'rs_skimming', 'rs_celadon', 'rs_plaster'):
-        albedo, gloss, height = neglected_plaster(rng, dim, coarse, flake, albedo, gloss, height)
+        albedo, gloss, height = neglected_plaster(
+            rng, dim, coarse, flake, albedo, gloss, height,
+            tall=name in ('rs_bluelime', 'rs_skimming', 'rs_celadon'))
     if name in ('rs_indigo', 'rs_olive', 'rs_blueblack', 'rs_umber', 'rs_flank'):
         # The moving blue panels retain their darker kick plates. Wear
         # breaks up the finish along the two stepped shoulders.

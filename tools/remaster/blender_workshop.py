@@ -186,6 +186,40 @@ def pier(parent):
     for z0,z1,w0,w1 in [(1.958,3.068,.15,.544),(3.082,6.08,.55,1.096),
                          (6.14,11.25,1.096,1.045)]:
         s.profile('Inset','pier',[(-w0,z0),(w0,z0),(w1,z1),(-w1,z1)],-.069,-.054,.004)
+    for sign in (-1,1):
+        # Raised rails cover the upright joints, as on the original sheet.
+        # They stop above the bench, which stands a few millimetres clear.
+        for z0,z1 in [(2.01,3.060),(3.090,6.00),(6.22,11.2)]:
+            s.box('Upright rail','pier',sign*1.174,-.104,(z0+z1)/2,.066,.044,z1-z0,.007)
+        # A rolled lip catches the light along the outside of the taper.
+        for z0,z1,w0,w1 in [(2.01,3.068,.198,.574),(3.082,6.03,.58,1.117)]:
+            s.profile('Taper lip','pier',[(sign*x,z) for x,z in
+                      [(w0,z0),(w0+.034,z0),(w1+.034,z1),(w1,z1)]],-.103,-.08,.006)
+    # The heavy transverse joint sits between two folded lips.
+    s.box('Transverse joint','join',0,-.088,6.11,3.40,.010,.13,.002)
+    for z in (6.03,6.19):
+        s.box('Joint lip','pier',0,-.1,z,3.40,.040,.044,.007)
+    # Stamped bars and shallow pressings, placed as the original sheet has
+    # them. The two sides are deliberately not mirror images.
+    for i,(x,z,w,h) in enumerate([(-1.45,2.30,.40,.026),(-1.52,2.36,.22,.026),(-.86,2.62,.30,.022),
+                    (-.92,2.14,.36,.022),(.92,2.40,.34,.022),(1.43,2.62,.36,.026),
+                    (1.49,2.56,.24,.026),(.84,2.08,.24,.022),(0,3.02,.58,.022),
+                    (-1.44,3.62,.30,.024),(1.47,4.05,.24,.024),(0,3.74,.62,.024),
+                    (-.36,4.52,.30,.024),(.30,4.86,.40,.024),(0,5.58,1.02,.034),
+                    (-1.44,7.05,.36,.028),(1.46,7.62,.30,.028),(-.52,7.42,.56,.028),
+                    (.40,8.10,.70,.028),(-.20,9.30,.92,.034)]):
+        # A bar over a row of light samples leaves a dark smudge around it.
+        # Move each bar to the middle of the gap between two rows.
+        low, high, rows = next(p for p in ((1.958,3.068,9),(3.082,6.08,23),(6.14,11.25,38)) if z < p[1])
+        z = low + (int((z-low)/(high-low)*rows)+.5)*(high-low)/rows
+        inset = abs(x) < .15 + .55*(z-1.958)/1.6 or z > 6.14 and abs(x) < 1.0
+        # Every second one is a dark recess, so few edges catch the light.
+        s.box('Stamped bar','join' if i%2 else 'pier',x,-.066 if inset else -.082,z,w,.018,h,.004)
+    # Two banks of slots breathe for the plant behind the wall.
+    for x,z0,count,w,y in [(1.46,2.05,4,.30,-.0865),(-1.46,3.18,3,.28,-.0865),(0,6.72,5,.74,-.0705)]:
+        for i in range(count):
+            s.box('Vent slot','join',x,y,z0+.062*i,w,.006,.026,.002)
+            s.box('Vent hood','pier',x,y-.007,z0+.062*i+.020,w+.022,.022,.014,.004)
     for i in range(5):
         s.box('Recessed catch','join',0,-.072,2.17+.152*i,.086,.008,.048,.003)
     for z in (6.38,10.98):
