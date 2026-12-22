@@ -1,0 +1,30 @@
+title = "Taris · Abandoned apartment"
+
+[[section]]
+module = "tar_m02af"
+title = "Entrance and sliding doors"
+note = "Follow the cyan light over both shoulders. Check the stepped surround, the olive arcs and centre joint on the moving leaves, the threshold from below, and the matching door at the end of the short passage. The floor borders share the original frame mesh. Check both turns by the workshop."
+[section.shots]
+straight = [87.57,137.43,1.43,315,2,60]
+approach = [83.68,141.32,1.55,315,8,70]
+side = [85.02,133.5,1.45,367,-1,63]
+right = [91.5,139.98,1.4,265,2,62]
+crown = [89.3,135.7,1.2,315,47,74]
+low = [88.35,134.84,0.32,327,-3,63]
+frame = [88.17,133.87,1.88,350,18,62]
+back = [91.95,133.05,1.3,135,1,85]
+stub = [91.9,133.1,1.44,315,8,80]
+over = [87.18,137.82,6.1,315,-45,69]
+reveal = [89.34,134.04,1.28,13,18,68]
+across = [89.57,134.5,1.2,12,5,62]
+sill = [89.5,135.5,0.67,315,-27,65]
+seam = [89.7,135.3,1.6,315,-3,63]
+arc = [90.99,136.47,1.47,312,12,55]
+housing = [88.41,134.19,0.84,315,61,78]
+shoulder = [90.85,136.72,1.96,315,4,75]
+behind = [91.75,132.84,1.53,44,35,75]
+passage = [91.89,133,1.38,312,0,95]
+head = [88.1,136.9,2.5,315,37,70]
+lane = [85.3,139.7,7.7,135,-85,92]
+turn = [82.37,142.63,2.08,90,-38,79]
+reverse = [89.37,135.63,1.47,135,1,84]

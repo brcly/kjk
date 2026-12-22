@@ -189,6 +189,7 @@ def build(args, dest):
     # A module may place the same rig more than once in one room.
     # Export the surfaces once and retain every instance's rest origin.
     bindings = {}
+    stationary = []
     for item in config.get('fixtures', []):
         asset = fixtures.FAMILIES[key(item['model'])]
         anchor = vector(item['anchor']).tolist()
@@ -206,18 +207,23 @@ def build(args, dest):
             if (asset, probe_lit, side) != settings:
                 raise ValueError(f'Conflicting fixture settings for {template}')
             prop['anchors'].append(anchor)
-            continue
-        prop = asset.bind(base, palette, template, anchor)
-        if side is not None:
-            asset.pearl_face(prop, side)
-        if probe_lit:
-            prop['probe_lit'] = True
-        bindings[binding] = prop, (asset, probe_lit, side)
-        manifest.setdefault('furniture', []).append(prop)
-        for part in prop['rig']['parts'].values():
-            for surface in part['surfaces']:
-                slot = surface['texture']
-                materials[slot] = palette[slot]
+        else:
+            prop = asset.bind(base, palette, template, anchor)
+            if side is not None:
+                asset.pearl_face(prop, side)
+            if probe_lit:
+                prop['probe_lit'] = True
+            bindings[binding] = prop, (asset, probe_lit, side)
+            manifest.setdefault('furniture', []).append(prop)
+            for part in prop['rig']['parts'].values():
+                for surface in part['surfaces']:
+                    slot = surface['texture']
+                    materials[slot] = palette[slot]
+        if 'bake_nodes' in item or 'bake_yaw' in item:
+            if 'bake_yaw' not in item or 'bake_nodes' not in item:
+                raise ValueError(f'Expected bake_nodes and bake_yaw together for {template}')
+            yaw, = vector([item['bake_yaw']], (1,))
+            stationary.extend(kit.stationary_parts(prop, item['bake_nodes'], anchor, yaw, bounds))
 
     reflections = {}
     if 'rs_case' in materials:
@@ -246,6 +252,20 @@ def build(args, dest):
             raise ValueError('Check beacon position, color, range, period and alarm material')
         pulse = center, reach, rgb, period
 
+    planar = None
+    floor_keys = {'floor_frame', 'floor_finishes', 'floor_fill'}
+    if floor_keys.intersection(config):
+        import planar_light
+        if not floor_keys.issubset(config) or not isinstance(config['floor_finishes'], list):
+            raise ValueError('Expected floor_frame, floor_finishes and floor_fill together')
+        slots = ['rs_'+key(name) for name in config['floor_finishes']]
+        if any(name not in scene.groups or palette[name][3] for name in slots):
+            raise ValueError('Expected stationary non-emissive floor finishes')
+        planar = planar_light.Floor(vector(config['floor_frame'], (7,)), slots, config['floor_fill'])
+        for name in slots:
+            for vertices, _, _, _ in scene.groups[name]:
+                planar.coordinates(vertices)
+
     if dest is None:
         print(f"{manifest['room']}: {len(config['parts'])} placements, {len(cuts)} cuts, "
               f"{len(areas)} clearances checked")
@@ -262,7 +282,14 @@ def build(args, dest):
                room_position=origin, probe_box=probe, power=power,
                polish=True, air_pockets=air, prefix=prefix, pulse=pulse,
                reflection_tuning=reflections, light_profile=profile, light_falloff=falloff,
-               light_pockets=pockets, light_panels=panels, service_wear=service_wear)
+               light_pockets=pockets, light_panels=panels, service_wear=service_wear, planar=planar,
+               stationary=stationary)
+    if 'grime_frame' in config:
+        import grime
+        emissive = {name for name, value in palette.items() if value[3]}
+        # The export has already renamed the lightmaps with the room's prefix.
+        lightmaps = [f'{prefix}_ambient'] + ([f'{prefix}_floorlit'] if planar is not None else [])
+        grime.bake(dest, scene.groups, emissive, grime.settings(config), origin, lightmaps)
 
 def pack(args, dest):
     pixels = {}

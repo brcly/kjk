@@ -13,6 +13,23 @@ struct Lamp { V center, normal; float cool, warm; };
 struct Light { float visibility, cool, warm, contact; };
 static_assert(sizeof(Lamp) == 8*sizeof(float));
 
+// A small bright patch can fall between the gather rays on a distant
+// ceiling. Allow a denser offline gather without changing contact AO.
+#ifndef KJK_BOUNCE_DIRECTIONS
+#define KJK_BOUNCE_DIRECTIONS 96
+#endif
+static_assert(KJK_BOUNCE_DIRECTIONS >= 96);
+
+std::vector<V> sphere(int count) {
+    std::vector<V> directions(count);
+    for (int k = 0; k < count; ++k) {
+        float z = (k + .5f) / (.5f*count) - 1, a = 2.39996323f * k;
+        float r = std::sqrt(1 - z*z);
+        directions[k] = {r*std::cos(a), r*std::sin(a), z};
+    }
+    return directions;
+}
+
 float dot(V a, V b) { return a.x*b.x + a.y*b.y + a.z*b.z; }
 
 struct Finish { V albedo; float emission; };
@@ -77,13 +94,7 @@ int main() {
     rtcCommitScene(scene);
     if (rtcGetDeviceError(device) != RTC_ERROR_NONE) return 1;
 
-    V directions[96];
-    int k = 0;
-    for (auto& d : directions) {
-        float z = (k + .5f) / 48 - 1, a = 2.39996323f * k++;
-        float r = std::sqrt(1 - z*z);
-        d = {r*std::cos(a), r*std::sin(a), z};
-    }
+    const auto directions = sphere(96);
     std::vector<Light> light(nv);
     #pragma omp parallel for schedule(dynamic, 256)
     for (uint32_t i = 0; i < nv; ++i) {
@@ -143,6 +154,7 @@ int main() {
         previous[i] = {light[i].cool, light[i].warm};
         result[i] = {light[i].visibility, light[i].cool, light[i].warm, 0, 0, light[i].contact};
     }
+    const auto gather = sphere(KJK_BOUNCE_DIRECTIONS);
     for (int bounce = 0; bounce < 2; ++bounce) {
         #pragma omp parallel for schedule(dynamic, 256)
         for (uint32_t i = 0; i < nv; ++i) {
@@ -151,7 +163,7 @@ int main() {
                 continue;
             }
             float weight_sum = 0, cool = 0, warm = 0;
-            for (auto d : directions) {
+            for (auto d : gather) {
                 const float w = dot(d, n[i]);
                 if (w <= 0) continue;
                 weight_sum += w;

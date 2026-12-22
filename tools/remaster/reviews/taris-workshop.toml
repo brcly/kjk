@@ -1,0 +1,21 @@
+title = "Taris · Abandoned apartment"
+
+[[section]]
+module = "tar_m02af"
+title = "Workbench and windows"
+note = "Compare the work light, three recessed vents, left instrument and suspended hood. Preserve the shadowed returns, amber sills and distant city. Check the lid from the right and the sleeping bay across the room."
+[section.shots]
+front = [84.4567,140.5433,1.45,135,0,72]
+station = [83.2052,141.413,1.36,135,-8,59]
+deck = [82.491,142.2262,1.62,135,-31,58]
+pier = [83.8204,141.1796,1.58,135,38,87]
+across = [78.8918,139.1078,1.46,59,-7,70]
+sill = [80.1222,139.9988,1.32,135,3,69]
+jamb = [80.0515,142.2615,0.84,168,8,75]
+case = [84.4355,144.6233,1.02,135,-16,64]
+right = [86.3094,145.8324,1.3,211,-6,73]
+handle = [82.6607,141.9716,1.15,135,12,42]
+returning = [77.8029,142.5161,1.53,-26,0,78]
+ledge = [84.4567,145.493,1.98,135,-25,63]
+cot = [89.37,142.81,1.27,45,-9,65]
+overview = [89.6893,135.3107,1.61,135,1,72]

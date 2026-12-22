@@ -37,6 +37,55 @@ def orbit(d):
         d.rectangle((x, 42, x + 27, 65), fill=bright if i in (6, 7, 16) else gold)
 
 
+def alignment_scope(rgb):
+    """Amber alignment trace on the small articulated workshop display."""
+    canvas = Image.new('RGB', (1024, 1024), (12, 14, 12))
+    d = ImageDraw.Draw(canvas)
+    ink, fine = (74, 26, 10), (117, 59, 16)
+    d.rectangle((23, 109, 1001, 915), fill=tuple(rgb), outline=ink, width=9)
+    for x in range(70, 1000, 54):
+        d.line((x, 119, x, 904), fine, 2)
+    for y in range(140, 910, 74):
+        d.line((32, y, 991, y), fine, 2)
+    # Offset scales with a narrow sweep and a clipped trace at the right.
+    for x, y, r in [(431, 510, 325), (431, 510, 286), (570, 492, 174)]:
+        d.ellipse((x-r, y-1.12*r, x+r, y+1.12*r), outline=ink, width=11)
+    for i in range(40):
+        a = 2*pi*i/40
+        r = 320 if i % 5 == 0 else 304
+        d.line([(431+t*cos(a), 510+1.12*t*sin(a)) for t in (286, r)], ink, 5)
+    for x in (170, 574, 820):
+        d.line((x, 135, x, 892), ink, 8)
+    for y in (523, 556):
+        d.line((38, y, 983, y), ink, 8)
+    d.line([(33, 742), (430, 521), (976, 357)], ink, 8)
+    for i, height in enumerate((21, 58, 39, 68, 183, 242, 166, 101, 80, 106, 47)):
+        x = 720+23*i
+        d.rectangle((x, 886-height, x+13, 886), fill=ink)
+    for x, y, n in [(768, 64, 2), (500, 958, 4)]:
+        for i in range(n):
+            u = x+67*i
+            d.ellipse((u-14, y-20, u+14, y+20), (35, 82, 99))
+    for i in (0, 1, 4, 5, 6):
+        x = 83+40*i
+        d.rectangle((x, 45, x+22, 82), fill=(158, 47, 15))
+    # A dim phosphor behind scuffed glass. The bezel protects the edges
+    # from wiping, leaving a little more haze at the ends of the sweep.
+    from finishes import field, scratches
+    rng = np.random.default_rng(1971)
+    y, x = (np.indices((1024, 1024), dtype=np.float32)+.5)/1024
+    haze = field(rng, 1024, 17)
+    grain = field(rng, 1024, 146)
+    edge = (2*x-1)**6 + (2*y-1)**6
+    signal = np.asarray(canvas.filter(ImageFilter.GaussianBlur(1.8)), dtype=float)
+    signal += .17*np.asarray(canvas.filter(ImageFilter.GaussianBlur(9)))
+    signal *= (.97+.066*haze+.074*grain-.29*edge)[..., None]
+    signal += (scratches(rng, 1024, 290)*36)[..., None]
+    signal[::4] *= .83
+    # The section's artwork UV runs from right to left on the near face.
+    return signal[:, ::-1]
+
+
 def screen(name):
     """Instrument UVs occupy one panel. All marks are functional scales or traces."""
     canvas = Image.new('RGB', (1024, 1024), (7, 15, 21))

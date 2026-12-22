@@ -1,0 +1,27 @@
+title = "Taris · Abandoned apartment"
+
+[[section]]
+module = "tar_m02af"
+title = "Four armchairs"
+note = "Check the raised seat by the door against the three lower seats. Follow the muted binding from the front shoulder along the back, the two lines around the foot and the gap to the table. The last three views check the entry, sleeping bay and workshop."
+[section.shots]
+nook = [85.0931,136.6259,1.75,93,-18,66]
+pair = [85.6093,134.9783,1.42,226,-13,75]
+near = [85.8922,132.0792,1.14,231,-22,64]
+trim = [85.8851,131.5913,0.25,216,4,52]
+arm = [84.8527,131.9307,1.05,262,-25,62]
+far = [82.8304,133.0762,1.32,231,-22,65]
+fit = [83.8345,132.2701,4.38,135,-89,69]
+across = [80.0515,132.5176,1.31,-17,-20,73]
+entryseat = [91.8036,140.5079,1.19,-27.5,-20,58]
+door = [90.9197,138.0401,1.47,31,-14,72]
+side = [94.0946,141.7383,0.61,-105,-7,61]
+seat = [92.4683,140.2675,1.48,-26,-37,57]
+corner = [86.2316,146.1647,1.17,90,-21,63]
+quiet = [84.8386,145.2384,1.41,61,-13,68]
+returning = [88.0206,147.5436,0.83,175,-12,68]
+group = [83.3254,137.2623,1.51,-93,-8,78]
+table_edge = [85.475,134.3914,1.24,225,-15,68]
+entry = [89.0176,135.9824,1.58,135,-7,69]
+beds = [89.37,142.81,1.27,45,-9,65]
+workshop = [84.4567,140.5433,1.45,135,0,72]

@@ -217,7 +217,35 @@ TERMINAL = Fixture(
     ([-.84, -.14, -.012], [.85, .48, 1.5]),
     dict(computer_panel=(366, 'rs_iron'), screens01=(108, 'rs_hatch')),
 )
-FAMILIES = {asset.model: asset for asset in (HATCH, JAMMED, LOCKER, CONDUCTOR, CANISTER, DRUM, TERMINAL)}
+COT = Fixture(
+    'plc_bed1',
+    ([-1.447, -.571, -.001], [1.447, .571, .728]),
+    dict(object02=(92, 'rs_ceramic'), mesh10=(2, 'rs_opaline')),
+    prefix='cot_',
+)
+BENCH = Fixture(
+    'plc_reptab2',
+    ([-1.16, -.55, -.001], [1.001, .454, 1.651]),
+    dict(box155698=(285, 'rs_verdigris'), object5048=(16, 'rs_task')),
+    prefix='bench_',
+)
+class ApartmentDoor(Fixture):
+    def surface(self, part):
+        slot, p, n, uv, faces = part
+        if slot in ('rs_indigo', 'rs_olive', 'rs_blueblack', 'rs_umber', 'rs_flank'):
+            # Register the pressings to each moving leaf. Preserve the same
+            # height on both faces and wrap the bevels without a zero-area UV.
+            uv = (np.abs(p[:, [0, 2]]) + .04 + p[:, 1:2]*[.07, .05])/2.68
+        return kit.surface((slot, p, n, uv, faces))
+
+
+APARTMENT_DOOR = ApartmentDoor(
+    'dor_lts02',
+    ([-2.529, -.113, -.005], [2.529, .113, 2.594]),
+    dict(huba166=(240, 'rs_indigo'), huba168=(240, 'rs_indigo')),
+)
+FAMILIES = {asset.model: asset for asset in (
+    HATCH, JAMMED, LOCKER, CONDUCTOR, CANISTER, DRUM, TERMINAL, COT, BENCH, APARTMENT_DOOR)}
 # Alternate skins share all rig checks and the original model identifier.
 FAMILIES['load_drum'] = replace(DRUM, prefix='load_')
 CABIN_HATCH = replace(HATCH, enamel='rs_hatch')
