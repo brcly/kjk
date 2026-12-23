@@ -237,3 +237,14 @@ The original game treats this module as an indoor area with no sun. The skyline 
 - The ceiling has a border 115 mm deep around a pale centre. The original ceiling was plain, with its brightest light in the same rectangle.
 - The low sun stands behind the window wall. Two solid blocks behind each window niche stop sunlight from leaking through the joints. Inspect `workside` and `workchair` after any change.
 - The cot lamps light the walls beside the cots and the recesses behind them. The original is darker here.
+
+## Bedding and dust sheets
+
+`blender_hideout_cloth.py` shapes the bedding and the dust sheets with Blender's cloth solver. Earlier versions drew the folds with sine waves, which showed up as stripes on the beds.
+
+- Each bed has a fitted sheet, a blanket, a turned-down sheet and a pillow. The order and the full width of the pillow follow the original bed texture. The covers start 3 to 5% too large, and their edges are then tucked in. The spare cloth wrinkles from the tucks.
+- The pillow is a closed case under air pressure. Its seams are drawn in by about 5%.
+- The dust sheet drops onto the real armchair shape. Two small patches are pressed into the seat. Without them the sheet hangs across the arm and the back, and the clearance check on the seat fails.
+- Settled shapes are kept in `kjk-cloth` in the system's temporary folder. The first build takes about two minutes longer than a build that finds them. Changing any input settles the cloth again.
+- The original pillow and turned-down sheet are the brightest cloth in the room. Keep `rs_percale` lighter than `rs_drape`.
+- Solid blocks stand outside both sleeping recesses. Low sun used to shine through the joint between the end wall and the back.

@@ -254,14 +254,16 @@ def woven(name, rng, s, t, fine, flake, coarse, rough):
         # relax towards the middle. UVs leave 3% for the rolled edge.
         u, v = s-.5, t-.5
         edge = .47-np.maximum(abs(u), abs(v))
-        pull = np.sin(23*u+13*v+.83*coarse) + .47*np.sin(41*v-26*u+.48*coarse)
-        strain = field(rng, dim, 14) + .13*flake + .5*pull
-        gathers = np.exp(-4*abs(strain))*saturate(.95-4*edge)
+        # Creases of three sizes that branch and fade like slept-in linen.
+        pull = .7*field(rng, dim, 9)
+        strain = field(rng, dim, 14) + .4*field(rng, dim, 33) + .13*flake
+        small = field(rng, dim, 27) + .35*flake
+        gathers = np.exp(-6*abs(strain))*saturate(1.1-3*edge) + .55*np.exp(-7*abs(small))*saturate(.6+pull)
         hem = band(edge-.014, .0017, .0018)
         stitch = band(edge-.019, .001, .001)*saturate(.78+np.cos(2*np.pi*(u+v)*137))
-        tone += 9*pull + 5*strain - 17*gathers - 18*hem + 25*stitch
-        ridge += .39*strain - .53*gathers - .48*hem + .52*stitch
-        cavity -= .09*gathers + .14*hem
+        tone += 4*pull + 2*strain - 4*gathers - 18*hem + 25*stitch
+        ridge += .30*strain - .34*gathers - .48*hem + .52*stitch
+        cavity -= .03*gathers + .14*hem
         gloss -= .045*pull
     if name == 'rs_pillow':
         # Piped edge on the bunk pillow, visible in the wake-up close-up.
