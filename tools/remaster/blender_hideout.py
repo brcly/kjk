@@ -1,6 +1,5 @@
 """K1 Taris hideout. Room assemblies and placeables in their original rest poses."""
 
-from math import cos, exp, sin
 from pathlib import Path
 import sys
 
@@ -11,6 +10,7 @@ from blender_bunk import mesh_object
 from blender_export import export
 from blender_headwall import Section
 from blender_hideout_chair import chair
+from blender_hideout_cloth import bed
 from blender_hideout_dressing import cobweb, dust_sheet
 from blender_hideout_ends import ASSEMBLIES as ENDS
 from blender_hideout_entry import ASSEMBLIES as ENTRY
@@ -22,87 +22,6 @@ from blender_hideout_wall import ASSEMBLIES as WALLS
 from blender_props import locker
 from blender_republic import library
 from blender_workshop import bench, light, pier, window
-
-
-def cot_folds(slot, pillow, u, v, rise):
-    """The narrow turnback presses both neighbouring covers into the pad."""
-    if slot == 'drape':
-        # Start flattening before the folded sheet overlaps the blanket.
-        tuck = min(1., max(0., (u-.68)/.17))
-        return rise*(1-tuck*tuck*(3-2*tuck)), 0.
-    if not pillow:
-        # A pair of pinches where the sheet turns down at the two sides.
-        return rise+.19*exp(-3*(1-v*v))*sin(8*u+3*v), .009*sin(6*v+1.8)*u**4
-    # Short fan folds at the two grasped corners, with a shallow central
-    # hollow. Keep the head end still and the underside against the pad.
-    along = (u+1)*.5
-    across = 1-abs(v)
-    pull = across - (.60 if v > 0 else .43)*along - .14*along**2
-    fan = exp(-4*along-3*across) * (
-        .48*sin(35*pull+.9*v) + .26*sin(53*pull-5*along))
-    return rise+fan-.20*exp(-6*(u*u+v*v)), .016*sin(5*v+.2)*exp(-6*along)
-
-
-def linen(parent, name, slot, bounds, z, depth, puff, phase, *, pillow=False):
-    """A continuous sewn cover. Keep the rolls at the edges of the taut centre."""
-    x0, x1, width = bounds
-    nx = 56 if x1 - x0 > 1 else 22
-    ny = 36
-    cot = slot in ('percale', 'drape')
-    if cot and pillow:
-        nx, ny = 38, 72
-    verts, faces, uv = [], [], []
-    for j in range(ny + 1):
-        v = 2*j/ny - 1
-        for i in range(nx + 1):
-            u = 2*i/nx - 1
-            x = x0 + (x1-x0)*(u+1)*.5
-            y = width*.5*v
-            # Tension at the corners pulls folds diagonally into the cloth.
-            x -= .032*u**7*v**6
-            if not pillow:
-                x += .009*sin(7*y+phase) + .006*v
-            y -= .027*v**7*u**6
-            crown = ((1-u*u)*(1-v*v))**.36
-            roll = sin(13*x + 5*y + phase + 1.4*sin(8*y-3*x))
-            folds = (.23*roll + .15*sin(21*y+7*x+phase)
-                     + .39*sin(43*x-13*y+sin(17*y))*v**4
-                     + .31*sin(32*y+10*x+phase)*u**4)
-            if pillow:
-                folds *= .29 if cot else .46
-                folds -= .38*exp(-9*((u+.12)**2 + .5*(v-.14)**2))
-                folds += .17*sin(58*y+3*u+phase)*u**6 * (v*v if cot else 1)
-            rise = 1+folds
-            if cot:
-                rise, shift = cot_folds(slot, pillow, u, v, rise)
-                x += shift
-            verts.append((x, y, z + depth + puff*crown*rise))
-            uv.append((.5+.47*u, .5+.47*v))
-            if i < nx and j < ny:
-                k = j*(nx+1)+i
-                faces.append((k, k+1, k+nx+2, k+nx+1))
-    # Turn the cloth over a radiused edge. Close underneath to stop light
-    # passing through the unsupported foot or the mouth of a sleeping niche.
-    ring = [*range(nx), *(i*(nx+1)+nx for i in range(ny)),
-            *range((ny+1)*(nx+1)-1, ny*(nx+1), -1),
-            *(i*(nx+1) for i in range(ny, 0, -1))]
-    outline = [verts[k] for k in ring]
-    border = [uv[k] for k in ring]
-    for f, dr in ((.84, .005), (.60, .007), (.30, .006), (.08, .002), (0, -.005)):
-        start = len(verts)
-        for k, (x, y, _) in enumerate(outline):
-            a, b = outline[k-1], outline[(k+1) % len(ring)]
-            dx, dy = b[0]-a[0], b[1]-a[1]
-            r = dr/(dx*dx+dy*dy)**.5
-            verts.append((x+dy*r, y-dx*r, z+f*depth))
-            u, v = border[k]
-            spread = (1-f)*.025/(dx*dx+dy*dy)**.5
-            uv.append((u+spread*dy, v-spread*dx))
-            m = (k+1) % len(ring)
-            faces.append((ring[k], start+k, start+m, ring[m]))
-        ring = list(range(start, len(verts)))
-    faces.append(tuple(reversed(ring)))
-    mesh_object(name, verts, faces, uv, ['rs_'+slot], parent)
 
 
 def cot(parent):
@@ -135,9 +54,7 @@ def cot(parent):
         s.box('Apron face', 'ceramic', -.708, .567*side, .420, 1.144, .004, .065, .0015)
     s.box('Foot return', 'ceramic', -1.427, 0, .423, .037, .95, .125, .009)
     s.box('Pad', 'seam', -.211, 0, .489, 2.37, 1.073, .037, .014)
-    linen(parent, 'Tucked blanket', 'drape', (-1.394, .255, 1.09), .498, .018, .021, .8)
-    linen(parent, 'Folded sheet', 'percale', (.132, .448, 1.105), .509, .022, .011, .2)
-    linen(parent, 'Compressed pillow', 'percale', (.422, 1.016, 1.075), .496, .028, .043, .6, pillow=True)
+    bed(parent, ('drape', 'percale'), (-1.394, .10, .255, .46, 1.0), .5365, .5075, .498, 1)
 
 
 def prism(n):
@@ -173,10 +90,13 @@ def recess(parent, phase, *, web=False):
     if web:
         cobweb(s, 1.143, -.045, 1.694, .407, .251, .049)
     s.box('Backing', 'plaster', 0, -1.339, .86, 2.33, .031, .75, .007)
+    # Solid blocks outside the niche. Low sun came in through the open
+    # joint between its end wall and its back.
+    for side in (-1, 1):
+        s.box('End block', 'join', 1.225*side, -.76, 1.12, .05, 1.42, 1.5, .004)
+    s.box('Back block', 'join', 0, -1.45, 1.12, 2.5, .05, 1.5, .004)
     s.box('Mattress', 'seam', 0, -.677, .519, 2.29, 1.308, .047, .016)
-    linen(parent, 'Recess blanket', 'duvet', (-1.13, .68, 1.284), .529, .023, .024, phase)
-    linen(parent, 'Turned edge', 'linen', (.503, .687, 1.287), .548, .018, .009, phase)
-    linen(parent, 'Recess pillow', 'linen', (.682, 1.126, 1.19), .528, .033, .058, phase, pillow=True)
+    bed(parent, ('duvet', 'linen'), (-1.13, .42, .56, .70, 1.12), .634, .5425, .529, round(10*phase), crown=.018)
     for obj in parent.objects:
         obj.location.y -= .676
 
