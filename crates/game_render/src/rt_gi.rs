@@ -43,7 +43,7 @@ use kjk_game::passes::RtGiEnabled;
 
 use crate::ray_structures::RayStructures;
 use kjk_game::lifecycle_view::SceneCamera;
-use kjk_game::light_probes::fallback_suns;
+use kjk_game::light_probes::unbaked_suns;
 use kjk_game::lights::{AREA_LIGHTS, AreaLights, LIGHT_COMBAT, LightList};
 use kjk_game::render_options::RayQueries;
 use kjk_game::rolloff::{LightingMode, linear_main_active};
@@ -374,7 +374,7 @@ fn update_state(
                 s2.1,
             )
         } else if let Some(lights) = scene_lights.as_ref() {
-            let (fb1, fb2) = fallback_suns(&lights.all);
+            let (fb1, fb2) = unbaked_suns(loaded, &lights.all, preview.as_deref());
             (
                 fb1.map_or(Vec4::ZERO, |(way, _)| way.extend(1.0)),
                 fb1.map_or(Vec4::ZERO, |(_, col)| col.extend(0.0)),

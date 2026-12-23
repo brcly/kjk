@@ -1,0 +1,513 @@
+"""Rebuild the Taris skyline outside the apartment windows (room m02af_02a).
+
+The nearby buildings keep their original shapes. The flat skyline cards become
+domed towers with real depth, under one continuous dusk sky.
+
+BioWare's Taris towers follow one rule, both here and in the Upper City. The
+walls are smooth and carry no windows. A single recessed channel runs down
+from the crown. Its top is bare metal, and all the lights sit below that.
+
+    python3 -B taris_city.py survey.json m02af_02a.glb out
+"""
+import json
+import struct
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+ROOM = 'm02af_02a'
+# Between the two apartment windows, in this room's coordinates.
+EYE = np.array([60., 125., 1.6])
+FACING = 135.
+GLOW = 168.   # Bearing of the last light on the horizon.
+# A low sun in the gap between the towers. The engine traces its light and
+# shadows through the apartment windows. Bearing and height in degrees, linear
+# colour, the share of the usual haze it raises in the air, and how many metres
+# from the camera that haze reaches. The short reach keeps the shafts indoors.
+SUN = (152., 11., [3.4, 1.25, .38], 1.5, 17.)
+SPAN = 230.   # Degrees of sky painted around FACING.
+LOW, HIGH = -40., 75.
+# The apartment is dim. Hold the city at a dusk level so that the room stays
+# the brighter of the two. Windows sit a little above the sky.
+DUSK, LAMPS = .60, .60
+HAZE = np.array([92, 72, 72.])
+STREET = -170.
+
+
+def smooth(a, b, x):
+    t = np.clip((np.asarray(x, float)-a)/(b-a), 0, 1)
+    return t*t*(3-2*t)
+
+
+def noise(rng, h, w, rows, cols):
+    tile = rng.standard_normal((rows, cols), dtype=np.float32)
+    return np.asarray(Image.fromarray(tile).resize((w, h), Image.Resampling.BICUBIC))
+
+
+def save(folder, name, rgb, txi=None):
+    Image.fromarray(np.clip(rgb, 0, 255).round().astype('u1')).save(folder/(name+'.tga'))
+    if txi:
+        (folder/(name+'.txi')).write_text(txi, encoding='ascii')
+
+
+def sky(folder, rng):
+    """The sunset over the Upper City: gold low down, slate above, and broken
+    clouds in one flat layer, lit from the side and from below."""
+    w, h = 4096, 2048
+    elevation = np.linspace(HIGH, LOW, h, dtype=np.float32)[:, None]
+    bearing = (FACING + SPAN*(.5-np.linspace(0, 1, w, dtype=np.float32)))[None, :]
+    e, turn = np.radians(elevation), np.radians(bearing-SUN[0])
+    sun = np.radians(SUN[1])
+    # The angle from the sun, in degrees.
+    away = np.degrees(np.arccos(np.clip(
+        np.sin(e)*np.sin(sun)+np.cos(e)*np.cos(sun)*np.cos(turn), -1, 1)))
+    warm = np.exp(-(away/46)**2)
+    low = np.exp(-np.maximum(0, elevation)/13)
+    high = smooth(4, 50, elevation)[..., None]
+    rgb = np.array([112, 88, 84.])*(1-high) + np.array([50, 62, 74.])*high
+    amber = low*(.34+.66*warm)
+    rgb = rgb + amber[..., None]*(np.array([226, 132, 70.])-rgb)*.86
+    rgb = rgb + (np.exp(-(away/13)**2)*.72)[..., None]*(np.array([255, 178, 96.])-rgb)
+    rgb = rgb + (np.exp(-(away/4.5)**2)*.80)[..., None]*(np.array([255, 216, 150.])-rgb)
+
+    # The cloud layer seen from below. X runs away from the viewer towards the
+    # sun, so rows of cloud close up towards the horizon as real ones do.
+    reach = 1/(np.sin(np.maximum(e, 0))+.075)
+    x, y = reach*np.cos(e)*np.cos(turn), reach*np.cos(e)*np.sin(turn)
+    tile = rng.standard_normal((256, 256)).astype(np.float32)
+
+    def cover(x, y):
+        total = 0
+        for scale, gain in ((.42, 1.), (.93, .62), (2.1, .40), (4.7, .25), (10.5, .15), (23, .08)):
+            u, v = x*scale*.62+scale*7.1, y*scale+scale*3.7
+            i, j = np.floor(u).astype(int), np.floor(v).astype(int)
+            s, t = u-i, v-j
+            s, t = s*s*(3-2*s), t*t*(3-2*t)
+            at = lambda a, b: tile[(i+a) % 256, (j+b) % 256]
+            total = total + gain*((at(0, 0)*(1-s)+at(1, 0)*s)*(1-t)+(at(0, 1)*(1-s)+at(1, 1)*s)*t)
+        return total
+    warp = .55*cover(x*.5+40, y*.5+11)
+    thick = smooth(.02, 1.25, cover(x+warp, y-warp*.6))
+    # Light reaches a point through the cloud between it and the sun.
+    path = .5*smooth(.02, 1.25, cover(x+warp+.34, y-warp*.6)) + .5*smooth(.02, 1.25, cover(x+warp+.8, y-warp*.6))
+    lit = np.exp(-2.1*path)*(1-.55*thick)
+    near = np.exp(-(away/38)**2)
+    glow = (np.array([214, 104, 62.])*(1-near[..., None]) + np.array([255, 178, 92.])*near[..., None])
+    shade = np.array([58, 52, 66.])*(1-.35*high)
+    bright = np.clip(lit*(.42+.85*low+.55*near), 0, 1)[..., None]
+    cloud = shade + bright*(glow-shade)
+    # Thin edges shine when the sun stands behind them.
+    rim = 4*thick*(1-thick)*np.exp(-(away/20)**2)
+    cloud = cloud + (.7*rim)[..., None]*(np.array([255, 226, 168.])-cloud)
+    fade = smooth(.5, 6, elevation)*(1-.35*smooth(48, 75, elevation))
+    rgb = rgb + (np.minimum(1, 1.25*thick)*.90*fade)[..., None]*(cloud-rgb)
+    down = smooth(2.5, -8, elevation)[..., None]
+    rgb = rgb*(1-down) + HAZE*(.95+.35*warm[..., None])*down
+    save(folder, 'tc_sky', rgb + rng.normal(0, 1.1, (h, w, 1)))
+
+
+def disc(city):
+    """The sun itself, in the gap between the towers. Its halo is painted."""
+    a, e = np.radians(SUN[:2])
+    way = np.array([np.cos(e)*np.cos(a), np.cos(e)*np.sin(a), np.sin(e)])
+    side = np.array([-np.sin(a), np.cos(a), 0])
+    up = np.cross(way, side)
+    t = np.linspace(0, 2*np.pi, 49)[:-1]
+    # Flattened a little by the thick air near the horizon.
+    ring = EYE + way*625 + 9.5*(np.cos(t)[:, None]*side + .93*np.sin(t)[:, None]*up)
+    p = np.vstack((EYE+way*625, ring))
+    k = np.arange(48)
+    tri = np.column_stack((np.zeros(48, int), 1+(k+1) % 48, 1+k))
+    if np.cross(p[tri[0, 1]]-p[0], p[tri[0, 2]]-p[0]) @ way > 0:
+        tri = tri[:, ::-1]
+    city.add('tc_sun', p, np.repeat(-way[None], 49, 0), np.full((49, 2), .5), tri, glow=6.)
+
+
+def strips(folder, rng, name, rows, tints, odds, floor, widths=(12, 60)):
+    """Dense broken rows of small lights on near black glass."""
+    n = 1024
+    rgb = np.full((n, n, 3), floor, np.float32)
+    pitch = n/rows
+    for row in range(rows):
+        x = int(rng.integers(0, 40))
+        while x < n-16:
+            for _ in range(rng.integers(3, 10)):
+                wide = int(rng.integers(*widths))
+                tint = np.array(tints[rng.choice(len(tints), p=odds)])
+                y, tall = int((row+.32)*pitch), int(pitch*rng.uniform(.26, .40))
+                rgb[y:y+tall, x:min(x+wide, n-4)] = tint*rng.uniform(.35, 1)
+                x += wide+int(rng.integers(5, 14))
+            x += int(rng.integers(20, 130))
+    save(folder, name, rgb)
+
+
+def cladding(folder, rng):
+    """Weathered shells with thin ledges and plate seams, without any windows.
+
+    The courses follow the original sheet `lts_pwall03`: a tall plain course
+    over a narrow one that is broken into small plates.
+    """
+    n = 2048
+    v = (np.arange(n)+.5)/n
+    tall = np.zeros((n, n), np.float32)
+    tint = np.zeros((n, n), np.float32)
+    dirt = np.zeros((n, n), np.float32)
+    rows = 4
+    for row in range(rows):
+        top, split, end = (int(n*(row+f)/rows) for f in (0, .66, 1))
+        # Plain course: two or three wide plates.
+        cuts = np.sort(rng.integers(0, n, 3))
+        for a, b in zip(cuts, np.r_[cuts[1:], cuts[0]+n]):
+            tint[top:split, np.arange(a, b) % n] = rng.normal(0, 2.4)
+            tall[top:split, np.arange(a, a+5) % n] = -1
+        # Broken course: small plates at slightly different depths.
+        x = int(rng.integers(0, 80))
+        first = x
+        while x < first+n-70:
+            wide = int(rng.integers(60, 330))
+            wide = min(wide, first+n-x)
+            columns = np.arange(x, x+wide) % n
+            tall[split:end, columns] = rng.choice([-.4, 0, .3, .6])
+            tint[split:end, columns] = rng.normal(0, 2.6)
+            tall[split:end, columns[:4]] = -1
+            if rng.random() < .5:
+                cut = int(rng.integers(split+30, end-30))
+                tall[cut:cut+4, columns] = -1
+            x += wide
+        # A ledge above each course, with the dirt that runs down from it.
+        tall[top:top+16] = 1.6
+        tall[split:split+7] = .9
+        streak = np.clip(noise(rng, n, 1, 1, 170)[0]+.35*noise(rng, n, 1, 1, 600)[0], 0, 2)
+        run = np.exp(-np.arange(split-top)/150)[:, None]
+        dirt[top:split] += run*streak
+        dirt[top+16:top+26] += .9
+        dirt[split+7:split+13] += .8
+    stain = 5*noise(rng, n, n, 9, 9) + 2.4*noise(rng, n, n, 6, 90) + 2*noise(rng, n, n, 90, 90)
+    height = tall + .05*noise(rng, n, n, 260, 260)
+    # Two strengths, so that the seams still shade when seen from far away.
+    slope = [(np.roll(height, k, axis=i)-np.roll(height, -k, axis=i))*g
+             for i in (1, 0) for k, g in ((2, .34),)]
+    norm = np.sqrt(1+slope[0]**2+slope[1]**2)
+    normal = 128+127*np.stack((slope[0]/norm, slope[1]/norm, 1/norm), -1)
+    seam = np.clip(-1.8*tall-.8, 0, 1)   # The joints, not the lower plates.
+    grain = rng.standard_normal((n, n))
+    for name, colour in (('tc_shell', [124, 121, 131.]), ('tc_rust', [142, 96, 92.])):
+        tone = stain + 2*grain + tint - 34*seam - 12*dirt + 7*np.clip(tall, 0, 1.6)
+        save(folder, name, np.array(colour) + tone[..., None])
+        save(folder, name+'_n', normal)
+        rough = .50+.03*noise(rng, n, n, 40, 40)+.10*np.clip(dirt, 0, 1)
+        save(folder, name+'_rm', 255*np.stack((rough, np.full_like(rough, .04),
+                                               1-.35*seam), -1))
+
+
+def tubes(folder):
+    """The original light strips: one amber row above four cyan rows."""
+    n = 512
+    t = (np.arange(n)+.5)/n*5
+    core = np.exp(-(((t % 1)-.5)/.27)**4)[:, None]
+    edge = np.where((t < 1)[:, None], [176, 104, 44], [30, 124, 150])
+    rgb = edge*.55 + core*(np.where((t < 1)[:, None], [255, 226, 176], [222, 250, 255])-edge*.55)
+    save(folder, 'tc_tube', np.repeat(rgb[:, None], 64, axis=1))
+    for name, tint in (('tc_beacon', [255, 58, 40]), ('tc_sun', [255, 226, 170])):
+        save(folder, name, np.full((16, 16, 3), tint, float))
+
+
+def ambient(folder):
+    """Across: light on the surface, violet shade to warm dusk. Down: haze."""
+    level = np.linspace(0, 1, 256)[None, :, None]
+    haze = np.linspace(0, 1, 128)[:, None, None]
+    shade = np.array([66, 78, 108.])*level**.9*1.18 + np.array([150, 84, 36.])*smooth(.36, .95, level)
+    save(folder, 'tc_ambient', (shade*(1-haze) + HAZE*3.0*haze)*DUSK)
+
+
+def dusk(p, n):
+    """Light level and haze for each vertex."""
+    a = np.radians(GLOW+58)
+    sun = n @ [np.cos(a)*.99, np.sin(a)*.99, .14]
+    level = .11 + .17*(.5+.5*n[:, 2]) + .66*np.maximum(0, sun)**1.2
+    d = np.linalg.norm(p-EYE, axis=1)
+    far = 1-np.exp(-np.maximum(0, d-85)/420)   # Clear of the nearby buildings.
+    deep = smooth(-34, STREET, p[:, 2])*.85
+    return np.column_stack((level, 1-(1-far)*(1-deep))).clip(.01, .99)
+
+
+class City:
+    def __init__(self):
+        self.parts = {}
+
+    def add(self, texture, p, n, uv, tri, *, lit=False, glow=0., uv2=None):
+        """Merge everything which shares a material into one draw."""
+        entry = self.parts.setdefault(texture, dict(p=[], n=[], uv=[], uv2=[], i=[], count=0,
+                                                    lit=lit, glow=glow))
+        n = n/np.maximum(1e-9, np.linalg.norm(n, axis=1, keepdims=True))
+        entry['p'].append(p); entry['n'].append(n); entry['uv'].append(uv)
+        entry['uv2'].append(dusk(p, n) if lit else np.zeros((len(p), 2)))
+        entry['i'].append(np.asarray(tri).reshape(-1)+entry['count'])
+        entry['count'] += len(p)
+
+    def manifest(self, cuts):
+        surfaces = []
+        for texture, e in self.parts.items():
+            s = dict(texture=texture, positions=np.concatenate(e['p']).round(4).tolist(),
+                     normals=np.concatenate(e['n']).round(5).tolist(),
+                     uv=np.concatenate(e['uv']).round(5).tolist(),
+                     indices=np.concatenate(e['i']).tolist())
+            if e['lit']:
+                s.update(lightmap='tc_ambient', uv2=np.concatenate(e['uv2']).round(5).tolist())
+            else:
+                s['glow'] = [e['glow']*(DUSK if texture == 'tc_sky' else LAMPS)]*3
+            surfaces.append(s)
+        return dict(version=1, module='tar_m02af', room=ROOM, low=[-900.]*3, high=[900.]*3,
+                    cuts=cuts, surfaces=surfaces)
+
+
+def shell(city, x, y, radius, top, kind, phase=None, collar=None):
+    """Turn one smooth shell. `phase` cuts the light channel at that bearing."""
+    shoulder = top - radius*{'spire': 5.2, 'bullet': 2.9, 'dome': 1.25}[kind]
+    crown = shoulder+(top-shoulder)*np.sin(np.linspace(0, np.pi/2, 9))
+    # The upper shell overhangs the lower one with a crisp lip.
+    collar = shoulder-radius*.8 if collar is None else collar
+    lit = shoulder+.42*(top-shoulder)
+    z = np.unique(np.r_[np.linspace(STREET, collar, 4), collar+.02, collar+.03*radius, crown, lit])
+    t = np.clip((z-shoulder)/(top-shoulder), 0, 1)
+    r = radius*np.sqrt(np.maximum(0, 1-t**{'spire': 1.5, 'bullet': 1.9, 'dome': 2.2}[kind]))
+    r = r*np.where(z > collar+.01, 1., .93)
+    # Columns around the shell: bearing and how far the column stands out.
+    # Pairs of columns at one bearing give the channel and the ribs hard sides.
+    half = .27
+    if phase is None:
+        ribs = [(1.0, .09), (2.6, .09), (4.2, .09)]
+        columns = []
+        start = 0.
+    else:
+        ribs = [(half+.085, .085), (1.45, .10), (np.pi, .13), (2*np.pi-1.45, .10), (2*np.pi-half-.085, .085)]
+        columns = [(b, -.10) for b in np.linspace(-half, half, 5)]
+        start = half
+    for middle, wide in ribs:
+        columns += [(b, 0.) for b in np.arange(start, middle-wide, .29)]
+        columns += [(middle-wide, 0.), *((middle+k*wide, .055) for k in (-1, 0, 1)), (middle+wide, 0.)]
+        start = middle+wide
+    stop = 2*np.pi-(0 if phase is None else half)
+    columns += [(b, 0.) for b in np.arange(start+.29, stop-.02, .29)] + [(stop, 0.)]
+    if phase is None:
+        columns.insert(0, (0., 0.))
+    else:
+        columns.append((stop, -.10))
+    a, out = np.array(columns).T
+    a = a+(phase or 0)
+    # The ribs run over the crown and end at the lip. The channel goes on down.
+    step = np.where(out > 0, out*smooth(collar, collar+.05*radius, z)[:, None], out)
+    rr = r[:, None]*(1+step)
+    p = np.stack((x+rr*np.cos(a), y+rr*np.sin(a), np.repeat(z[:, None], len(a), 1)), -1)
+    slope = np.clip(-np.gradient(np.where(z > collar+.01, r, r/.93), z), 0, 30)[:, None]
+    n = np.stack(np.broadcast_arrays(np.cos(a)[None], np.sin(a)[None], slope), -1)
+    i = np.arange(p[..., 0].size).reshape(len(z), -1)
+    quads = np.stack((i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]), -1)
+    metres = np.stack((np.broadcast_to(a*radius, rr.shape), np.repeat(z[:, None], len(a), 1)), -1)
+    # A step between two columns at one bearing faces along the wall.
+    jump = np.abs(np.diff(a)) < 1e-6
+    channel = np.zeros(len(a)-1, bool)
+    if phase is not None:
+        channel[:4] = True
+    glass = (z[1:] <= lit+1e-6)
+
+    def put(name, faces, scale, turn=None, **settings):
+        q = faces.reshape(-1, 4)[:, [0, 1, 2, 0, 2, 3]]
+        used, q = np.unique(q, return_inverse=True)
+        normals, uv = n.reshape(-1, 3)[used], metres.reshape(-1, 2)[used]
+        if turn is not None:
+            normals = np.repeat(turn[None], len(used), 0)
+            uv = np.column_stack((np.hypot(*(p.reshape(-1, 3)[used, :2]-[x, y]).T), uv[:, 1]))
+        city.add(name, p.reshape(-1, 3)[used], normals, uv/scale, q, **settings)
+
+    put('tc_shell', quads[:, ~channel & ~jump], 26, lit=True)
+    for k in np.flatnonzero(jump):
+        # Rising steps face back along the wall, falling steps face forwards.
+        sign = -1. if out[k+1] > out[k] else 1.
+        put('tc_shell', quads[:, k], 26, lit=True,
+            turn=sign*np.array([-np.sin(a[k]), np.cos(a[k]), 0.]))
+    if phase is not None:
+        put('tc_rust', quads[~glass][:, channel], 16, lit=True)
+        put('tc_strip', quads[glass][:, channel], [14, 40], glow=1.)
+
+
+def mast(city, x, y, low, high, width):
+    """A thin aerial on a crown, with four flat sides."""
+    corner = np.array([[1, 0], [0, 1], [-1, 0], [0, -1]])*width
+    for k in range(4):
+        u, v = corner[k], corner[(k+1) % 4]
+        p = np.array([[x+c[0]*g, y+c[1]*g, z] for c, g, z in
+                      ((u, 1, low), (v, 1, low), (v, .35, high), (u, .35, high))])
+        face = np.array([*(u+v), 0.])
+        city.add('tc_rust', p, np.repeat(face[None], 4, 0), p[:, [0, 2]]/16, [[0, 1, 2, 0, 2, 3]], lit=True)
+
+
+def tower(city, rng, x, y, radius, top, kind):
+    """One lit channel per tower, with lower shells leaning on its flanks."""
+    phase = np.arctan2(EYE[1]-y, EYE[0]-x) + rng.uniform(-1.05, 1.05)
+    shell(city, x, y, radius, top, kind, phase)
+    seen = top+30
+    for side in rng.permutation([-1, 1])[:rng.integers(1, 3)]:
+        b = phase+side*rng.uniform(1.25, 1.9)
+        shell(city, x+.60*radius*np.cos(b), y+.60*radius*np.sin(b), radius*rng.uniform(.50, .66),
+              top-seen*rng.uniform(.28, .52), kind)
+    # Aerials like those over the Upper City. The tallest carries the marker.
+    tip = top
+    for k in range(rng.integers(0, 4)):
+        b, d = rng.uniform(0, 2*np.pi), .16*radius*k
+        rise = radius*rng.uniform(.45, 1.1)*(1 if k == 0 else .6)
+        mast(city, x+d*np.cos(b), y+d*np.sin(b), top-.35*radius, top+rise, .035*radius)
+        tip = max(tip, top+rise) if k == 0 else tip
+    if rng.random() < .75:
+        beacon(city, [x, y, tip+.4],
+               .0030*np.hypot(x-EYE[0], y-EYE[1]))
+
+
+def beacon(city, at, size):
+    p = np.array([[1, 0, 0], [0, 1, 0], [-1, 0, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1.]])
+    tri = [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4], [1, 0, 5], [2, 1, 5], [3, 2, 5], [0, 3, 5]]
+    city.add('tc_beacon', p*size+at, p, np.full((6, 2), .5), tri, glow=1.4)
+
+
+def model(path):
+    """Yield each original mesh in room coordinates."""
+    data = path.read_bytes()
+    start = 20+struct.unpack_from('<I', data, 12)[0]
+    j = json.loads(data[20:start])
+
+    def read(index):
+        a = j['accessors'][index]
+        v = j['bufferViews'][a['bufferView']]
+        kind = {5126: '<f4', 5125: '<u4', 5123: '<u2'}[a['componentType']]
+        width = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[a['type']]
+        return np.frombuffer(data, kind, a['count']*width, start+8+v.get('byteOffset', 0)
+                             + a.get('byteOffset', 0)).reshape(-1, width)
+
+    for node in j['nodes']:
+        if 'mesh' not in node:
+            continue
+        x, y, z, w = node.get('rotation', [0, 0, 0, 1])
+        turn = np.array([[1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)],
+                         [2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)],
+                         [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]])
+        for part in j['meshes'][node['mesh']]['primitives']:
+            at = part['attributes']
+            p = read(at['POSITION']) @ turn.T + node.get('translation', [0, 0, 0])
+            n = read(at['NORMAL']) @ turn.T
+            # The converter stores Y up. The game has Z up.
+            p, n = (np.column_stack((v[:, 0], -v[:, 2], v[:, 1])) for v in (p, n))
+            yield (node['name'], j['materials'][part['material']]['name'], p, n,
+                   read(at['TEXCOORD_0']), read(part['indices']).reshape(-1, 3).astype(int))
+
+
+def building(city, p, n, tri):
+    """Give one original mesh smooth cladding, measured in metres."""
+    q, m = p[tri].reshape(-1, 3), n[tri].reshape(-1, 3)
+    a, b, c = p[tri].transpose(1, 0, 2)
+    face = np.cross(b-a, c-a)
+    face /= np.maximum(1e-9, np.linalg.norm(face, axis=1, keepdims=True))
+    centre = (p.min(0)+p.max(0))/2
+    radius = np.ptp(p[:, :2], axis=0).mean()/2
+    flat = (np.abs(m.reshape(-1, 3, 3)-face[:, None]).max((1, 2)) < .08)
+    level = np.abs(face[:, 2]) > .7
+    side = np.column_stack((-face[:, 1], face[:, 0]))
+    side /= np.maximum(1e-6, np.linalg.norm(side, axis=1, keepdims=True))
+    straight = np.einsum('tkc,tc->tk', q.reshape(-1, 3, 3)[..., :2], side)
+    angle = np.arctan2(*(q-centre)[:, [1, 0]].T).reshape(-1, 3)
+    angle = angle[:, :1] + (angle-angle[:, :1]+np.pi) % (2*np.pi) - np.pi
+    u = np.where(flat[:, None], straight, angle*radius).reshape(-1)
+    uv = np.column_stack((u, q[:, 2]))
+    roof = np.repeat(level, 3)
+    uv[roof] = q[roof][:, :2]
+    corner = np.arange(len(q)).reshape(-1, 3)
+    city.add('tc_shell', q, m, uv/13, corner, lit=True)
+
+
+def dome(city):
+    bearings = np.radians(FACING + SPAN*(.5-np.linspace(0, 1, 73)))
+    heights = np.radians(np.linspace(HIGH, LOW, 37))
+    e, b = np.meshgrid(heights, bearings, indexing='ij')
+    v = np.stack((np.cos(e)*np.cos(b), np.cos(e)*np.sin(b), np.sin(e)), -1)
+    s, t = np.meshgrid(np.linspace(0, 1, 73), np.linspace(1, 0, 37))
+    i = np.arange(73*37).reshape(37, 73)
+    # Face inwards.
+    tri = np.stack((i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]), -1).reshape(-1, 4)[:, [0, 1, 2, 0, 2, 3]]
+    city.add('tc_sky', (EYE+v*640).reshape(-1, 3), -v.reshape(-1, 3),
+             np.stack((s, t), -1).reshape(-1, 2), tri, glow=1.)
+
+
+def skyline(city, rng, taken):
+    """Rings of towers. Leave clear sky between them for the low sun."""
+    placed = []
+    for near, far, count, sizes in ((95, 165, 9, (7, 12)), (180, 300, 16, (10, 19)), (320, 520, 26, (14, 30))):
+        tries = 0
+        while count and tries < 4000:
+            tries += 1
+            bearing, d = np.radians(FACING+rng.uniform(-98, 98)), rng.uniform(near, far)
+            x, y = EYE[:2] + d*np.array([np.cos(bearing), np.sin(bearing)])
+            radius = rng.uniform(*sizes)
+            if any(np.hypot(x-u, y-v) < radius+r+6 for u, v, r in placed+taken):
+                continue
+            kind = rng.choice(['spire', 'bullet', 'dome'], p=[.34, .42, .24])
+            rise = {'spire': rng.uniform(.13, .34), 'bullet': rng.uniform(.02, .20),
+                    'dome': rng.uniform(-.09, .05)}[kind]
+            # Keep the sun and the brightest sky clear from both windows.
+            off = abs(np.degrees(bearing)-SUN[0])-np.degrees(np.arctan(radius*1.6/d))
+            if off < 7:
+                kind, rise = 'dome', rng.uniform(-.06, .03)
+            tower(city, rng, x, y, radius*{'spire': .62, 'bullet': 1., 'dome': 1.5}[kind],
+                  EYE[2]+d*rise, kind)
+            placed.append((x, y, radius*1.5))
+            count -= 1
+        if count:
+            raise ValueError(f'{count} towers did not fit between {near} and {far} m')
+
+
+def build(survey, glb, dest):
+    dest.mkdir(parents=True)
+    room, = [r for r in json.loads(survey.read_text())['facts']['room_survey']['rooms'] if r['room'] == ROOM]
+    cuts = {}
+    for mesh in room['meshes']:
+        cuts[mesh['node']] = cuts.get(mesh['node'], 0)+mesh['triangles']
+    rng = np.random.default_rng(21505)
+    city, taken, found = City(), [], {}
+    dome(city)
+    disc(city)
+    for name, texture, p, n, uv, tri in model(glb):
+        found[name] = found.get(name, 0)+len(tri)
+        if texture.startswith(('lts_sky', 'lts_bsky')):
+            continue
+        if texture == 'lts_lite08':
+            city.add('tc_tube', p, n, uv, tri, glow=1.)
+        elif texture == 'lmi_lite04':
+            # The original window strips, on their original coordinates. The new
+            # tile holds 16 rows where the old one held 4.
+            city.add('tc_window', p, n, uv/4, tri, glow=1.)
+        else:
+            building(city, p, n, tri)
+        middle, half = (p.min(0)+p.max(0))/2, np.ptp(p[:, :2], axis=0).max()/2
+        taken.append((*middle[:2], half))
+    if found != cuts:
+        raise ValueError('The model does not match the survey')
+    skyline(city, rng, taken)
+    sky(dest, rng)
+    strips(dest, rng, 'tc_strip', 16, [[96, 168, 255], [120, 224, 240], [226, 238, 255], [150, 124, 240]],
+           [.42, .30, .20, .08], [16, 13, 20.])
+    strips(dest, rng, 'tc_window', 16, [[255, 246, 230], [226, 200, 164], [190, 204, 222]],
+           [.62, .22, .16], [9, 9, 12.], (8, 30))
+    cladding(dest, rng)
+    tubes(dest)
+    ambient(dest)
+    manifest = city.manifest(cuts)
+    bearing, height, colour, air, reach = SUN
+    a, e = np.radians([bearing, height])
+    way = [np.cos(e)*np.cos(a), np.cos(e)*np.sin(a), np.sin(e)]
+    manifest['sun'] = dict(way=[float(v) for v in way], rgb=colour, air=air, reach=reach)
+    (dest/f'{ROOM}.json').write_text(json.dumps(manifest))
+    print({s['texture']: len(s['indices'])//3 for s in manifest['surfaces']})
+
+
+if __name__ == '__main__':
+    build(*map(Path, sys.argv[1:4]))

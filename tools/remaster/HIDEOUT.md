@@ -20,9 +20,32 @@ The first Terra review identified two low mirrored beds, the diagonal supports u
 
 ## Workbench and windows
 
-- Keep the original `box238` glazing and dark skyline. The two splayed reveals are 2.132 m deep. Preserve the two warm inclined plates, narrow central spine, angled foot seams and shadowed edges on each sill. Follow the tall pier's converging seams up from the hood.
+- The original `box238` glazing holds back about 96% of the light from the city. Two clear panes replace it, set by `instrument_glass` in `hideout.py`. See [the skyline](#the-skyline) for the view outside. The two splayed reveals are 2.132 m deep. Preserve the two warm inclined plates, narrow central spine, angled foot seams and shadowed edges on each sill. Follow the tall pier's converging seams up from the hood.
 - `reptab002` is the upgrade station. Check `k_ptar_workbench.dlg` entries 40532–5. Preserve its offset 0.277 m left of the pier, three unequal intake openings, white rim, elbow arm and small amber instrument. The hood belongs to the room. The tools and lamp belong to the bench. Their exact functions remain interpretations.
 - `footlker001` is a separate usable container. Keep its original two animated nodes and the same case assembly as the Spire. Check the open locker from the side and the approach to both objects in third person.
+
+## The skyline
+
+The city outside is a second room, `m02af_02a`, with its own art. `taris_city.py` builds it.
+
+- Windows belong only in the dark vertical strips. Each Taris tower has smooth, unlit walls and one recessed channel that runs down from the crown. The top of the channel is bare metal, and dense rows of small lights fill the rest. The original skyline texture `lts_bsky01`, the nearby towers here and the towers outside the Upper City (`tar_m02aa`) all follow this rule. Never put windows on the walls.
+- The upper shell of a tower overhangs the lower one with a crisp lip. Smaller half towers lean on its sides. Most towers carry one red marker light at the crown.
+- The nearby towers and walkways keep every original triangle, and their window strips keep the original coordinates. They have new slate violet cladding and dusk light.
+- The original painted the distant towers on eight flat cards. They are now 51 solid towers between 95 m and 520 m away, in the same three shapes: spire, bullet and dome. Their lights are blue, cyan and white, as in the original painting. Haze begins 85 m away and hides their feet.
+- One painted sky surrounds the view. The original sky stopped short and left a black block beside the large tower. The colours follow the sunset over the Upper City (`tar_m02aa`): gold low down, slate above, and one layer of broken clouds lit from the side. A glowing disc marks the sun.
+- The cladding has thin ledges and plate seams, after the original sheet `lts_pwall03`. No plate may be dark enough to pass for a window.
+- Raised ribs run over the crowns, and some crowns carry aerials, like the towers over the Upper City. Only low domes may stand in front of the sun.
+- `DUSK` sets the brightness of the sky and the buildings. `LAMPS` sets the brightness of the windows. Keep the city darker than the apartment. The room's own baked light does not come from the city.
+
+Unpack the original model once, then build the skyline and pack it with the apartment. `$kjk` is the game binary, `$survey` the room survey and `$apartment` the streamed apartment folder.
+
+```sh
+$kjk extract k1 m02af_02a.mdl --out "$d/citysrc"
+$kjk extract k1 m02af_02a.mdx --out "$d/citysrc"
+$kjk mdl unpack --out "$d/citysrc" "$d/citysrc/m02af_02a.mdl"
+python3 -B tools/remaster/taris_city.py "$survey" "$d/citysrc/m02af_02a.glb" "$d/city"
+python3 -B tools/remaster/rooms.py pack --bundle --lz4 --out "$d/stage" "$apartment" "$d/city"
+```
 
 ## Round furniture
 
@@ -187,3 +210,19 @@ The owner asked for the apartment to feel more run-down and abandoned, while sta
 
 The map is read by position in the room. The lightmap coordinates could not be used, because on every surface but the floor they look up a light level and not a place. The main shader draws the grime in `odyssey_grime.wesl`. The ray-traced lighting puts the same grime on each triangle's colour, without the fine noise (`Grime::tint` in `material_maps.rs`). Keep the two in step. The probe "a room's grime map darkens a wall's foot and dusts the floor in the ray records" checks the ray-traced side.
 
+## The sunset
+
+The original game treats this module as an indoor area with no sun. The skyline room now declares one, in the `sun` field of its manifest. `SUN` in `taris_city.py` holds its bearing (152 degrees), its height (11 degrees), its colour, the share of haze it raises in the air and how far from the camera that haze reaches. The reach is 17 m, so the shafts of light stay indoors and the view stays clear.
+
+- The engine traces the sunlight through the two windows. The walls, the furniture, the characters and the nearby towers cast its shadows.
+- The sun is added in full on top of the room's baked light, because the baked light does not contain it. It goes out when the remaster is switched off.
+- A room's own sun takes priority over the area's lights. This module has a very wide lamp that the engine would otherwise mistake for a sun almost overhead.
+- The bearing matters. The gap between the nearby towers is open from about 150 to 168 degrees. At other bearings the towers block the light.
+- The floor carries a clear coat, which gives it traced reflections. A surface with a baked reflection keeps only 28% of its traced reflection once its roughness passes 0.24, so the pale and dark floor finishes stay below 0.10 metal and get no baked reflection.
+- The floor's normal map is exactly flat. The map is compressed, and its smallest step already breaks the reflection of a light strip into specks. The joints are modelled.
+- `SATIN` in `finishes.py` lists the paints that carry a softer coat: the drum, both table tops, the ribs, the channels and the pillar.
+- The traced shadow has half the screen's resolution. A thin edge that finds no matching shadow sample stays in shade under a room's own sun. Treating it as sunlit left orange dots along the wall seams.
+
+## Upper wall panels
+
+`blender_hideout_panels.py` lays raised panels over the tall fields above the windows and the bays. The original fields were plain. The seams follow the hourglass on the original sheets `lts_bwall02i` and `lts_pwall04`, and the small dark bars follow their stampings. In the bays, the level band of the pattern covers the original change of plane at 4.80 m. Each bar sits between two rows of light samples, because a bar over a row leaves a dark smudge.

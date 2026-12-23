@@ -4,6 +4,7 @@ from math import ceil, hypot
 
 from blender_bunk import mesh_object
 from blender_headwall import Section
+from blender_hideout_panels import field
 from hideout_bays import COTS, STRIPS, bays
 
 
@@ -39,6 +40,12 @@ def high_walls(parent):
         for z0, z1, step in [(3.144, 4.797, 0), (4.803, 11.00, .006)]:
             s.box(name+' field', 'bluelime', wall+sign*(.039+step), mid, (z0+z1)/2,
                   .078, width, z1-z0, .007)
+        # Raised panels over the plain field. Their level band sits on the
+        # original change of plane at 4.80 m.
+        def place(x, z, out, wall=wall, sign=sign, mid=mid):
+            return wall-sign*out, mid+x, z
+        field(s.parts, 'bluelime', width/2-.004, 3.19, 10.95, (4.45, 5.15), (3.80, 5.85, 8.10),
+              place, courses=(9.5,), flip=name in ('Cove1', 'Cove3', 'Sleep0', 'Sleep2'))
         s.box(name+' joint', 'bluelime', wall+sign*.039, mid, 4.8, .034, width, .034, 0)
 
     s = Section(parent, 'Door wall')

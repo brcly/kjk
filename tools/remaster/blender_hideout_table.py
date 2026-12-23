@@ -9,7 +9,7 @@ def table(parent, *, lid='slate'):
     # Follow one continuous skin from the sole to the upper face. The
     # original skirt is open underneath. Carry its load back to the foot.
     # Each row gives radius, height and the finish going to the next row.
-    foot, skirt, joint = 'plinth', 'drum', 'join'
+    foot, skirt, joint, inlay = 'plinth', 'drum', 'join', 'brass'
     rows = [
         (.557, 0, joint), (.578, .002, joint), (.578, .012, joint),
         (.591, .012, foot), (.597, .016, foot), (.5985, .022, foot),
@@ -25,7 +25,12 @@ def table(parent, *, lid='slate'):
         (1.197, .742, joint), (1.191, .742, joint), (1.189, .746, lid),
         (1.185, .74875, lid),
     ]
-    rows.extend((i*.19, .74875, lid) for i in range(6, 0, -1))
+    # One narrow metal inlay catches the light. The rest of the top stays plain.
+    rows.extend([(1.140, .74875, lid), (1.068, .74875, lid), (1.0615, .74875, lid), (1.060, .74875, joint), (1.0585, .7465, joint),
+                 (1.0565, .7465, inlay), (1.0555, .7488, inlay), (1.0455, .7488, inlay),
+                 (1.0445, .7465, joint), (1.0425, .7465, joint), (1.041, .74875, lid),
+                 (1.0395, .74875, lid), (1.033, .74875, lid)])
+    rows.extend((i*.19, .74875, lid) for i in range(5, 0, -1))
 
     # Twelve recessed seams around the rim, as on the original wrapping.
     divisions = 12
@@ -78,7 +83,7 @@ def table(parent, *, lid='slate'):
     layer = mesh.uv_layers.new(name='Turned surfaces')
     for loop, uv in zip(layer.data, uvs, strict=True):
         loop.uv = uv
-    finishes = [foot, skirt, lid, joint]
+    finishes = [foot, skirt, lid, joint, inlay]
     for mat in finishes:
         mesh.materials.append(bpy.data.materials['rs_'+mat])
     for face, mat in zip(mesh.polygons, slots, strict=True):

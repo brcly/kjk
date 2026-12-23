@@ -1968,6 +1968,32 @@ pub fn fallback_suns(lights: &[GpuLight]) -> FallbackSuns {
     (suns.next(), suns.next())
 }
 
+/// The sun that a remastered room brings to an area without one
+/// (`room_art::RoomSun`). It goes out with the remastered room.
+#[must_use]
+pub fn room_sun(
+    scene: &crate::viewer::LoadedScene,
+    preview: Option<&crate::scene::room_switch::Preview>,
+) -> Option<(Vec3, Vec3)> {
+    let sun = scene.images.room_art.sun.as_ref()?;
+    preview
+        .is_none_or(crate::scene::room_switch::Preview::remastered)
+        .then(|| sun.light())
+}
+
+/// The suns of an area whose bake holds none. A remastered room's sun comes
+/// first, because `fallback_suns` also takes a very wide indoor lamp for one.
+pub fn unbaked_suns(
+    scene: &crate::viewer::LoadedScene,
+    lights: &[GpuLight],
+    preview: Option<&crate::scene::room_switch::Preview>,
+) -> FallbackSuns {
+    match room_sun(scene, preview) {
+        Some(sun) => (Some(sun), None),
+        None => fallback_suns(lights),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn light_objects(
     placed: Query<(&SceneModel, &GlobalTransform), Without<DormantCell>>,
@@ -2027,8 +2053,8 @@ fn light_objects(
             .collect();
         let bounce = loaded.images.room_bounce();
         let fixtures = &loaded.images.room_art.probe_lit;
-        let enabled =
-            (!bounce.is_empty() || !fixtures.is_empty()) && preview.is_none_or(|p| p.remastered());
+        let enabled = (!bounce.is_empty() || !fixtures.is_empty())
+            && preview.as_ref().is_none_or(|p| p.remastered());
         let switched = state.bounce_enabled != enabled;
         state.bounce_enabled = enabled;
         let lamps_changed = lamps != state.lamps || switched;
@@ -2190,7 +2216,7 @@ fn light_objects(
     let (fb_sun1, fb_sun2) = if loaded.probes.sun.is_some() {
         (None, None)
     } else {
-        fallback_suns(&scene_lights.all)
+        unbaked_suns(loaded, &scene_lights.all, preview.as_deref())
     };
     let sun_way = loaded.probes.sun.map_or_else(
         || fb_sun1.map_or(Vec4::ZERO, |(way, _)| way.extend(1.0)),
@@ -2209,7 +2235,10 @@ fn light_objects(
     let sun_curve = loaded.probes.sun.map_or_else(
         || {
             if fb_sun1.is_some() {
-                Vec4::new(0.0, 0.0, 0.0, 1.0)
+                // 2 marks a remastered room's sun. The room's baked light
+                // does not hold it, so the shader adds it in full.
+                let own = fb_sun1 == room_sun(loaded, preview.as_deref());
+                Vec4::new(0.0, 0.0, 0.0, if own { 2.0 } else { 1.0 })
             } else {
                 Vec4::ZERO
             }

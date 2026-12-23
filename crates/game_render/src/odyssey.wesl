@@ -2305,6 +2305,11 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
                 rt_fitted = fb_res.lit * room_gain;
                 rt_sun1_vis = 1.0;
                 rt_sun2_vis = 1.0;
+                // Most of a room is in shade from its own low sun. A thin edge
+                // takes the shadow of what it does match, or stays dark.
+                if probe_list.sun_curve.w > 1.5 {
+                    rt_sun1_vis = select(0.0, rt_di.sun1_vis, rt_di.weight > 1e-4);
+                }
             }
             var rt_sun_irrad = vec3<f32>(0.0);
             let sun_iters = select(2u, 0u, shadows.debug == 0xffffffffu);
@@ -2343,7 +2348,10 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
                     rt_sun2_vis = s_vis;
                 }
             }
-            let rt_irrad = rt_fitted + rt_sun_irrad;
+            // A remastered room's own sun is not in the baked light. Keep it
+            // out of the crossfade below and add it afterwards.
+            let own_sun = probe_list.sun_curve.w > 1.5;
+            let rt_irrad = rt_fitted + select(rt_sun_irrad, vec3<f32>(0.0), own_sun);
             let rt_dbg = (rt_direct.header.dims_flags.z >> 2u) & 7u;
             if rt_dbg == 1u {
                 return vec4<f32>(sanitize_hdr(rt_irrad), 1.0);
@@ -2402,7 +2410,7 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
                     let d_dir = rt_dom / rt_dom_len;
                     rt_spec = rt_spec + ggx_spec(shade_normal, view_dir, d_dir, pbr.roughness, pbr.f0) * (min(rt_dom_len, 4.0) * 0.45 * rt_vis);
                 }
-                if probe_list.sun_way.w > 0.5 && rt_sun1_vis > 0.01 {
+                if probe_list.sun_way.w > 0.5 && rt_sun1_vis > 0.01 && !own_sun {
                     rt_spec = rt_spec + probe_list.sun_colour.rgb * ggx_spec(shade_normal, view_dir, probe_list.sun_way.xyz, pbr.roughness, pbr.f0) * (rt_sun1_vis * rt_vis);
                 }
                 if probe_list.sun2_way.w > 0.5 && rt_sun2_vis > 0.01 {
@@ -2447,6 +2455,17 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
                 colour = mix(authored, traced * fill, 0.30);
             } else {
                 colour = traced;
+            }
+            if own_sun && rt_sun1_vis > 0.0 {
+                let face = max(dot(geom_normal, probe_list.sun_way.xyz), 0.0);
+                var relief = 1.0;
+                if pbr_on && raw_has_normal {
+                    // Low light picks out fine relief along a surface.
+                    relief = clamp(dot(shade_normal, probe_list.sun_way.xyz) / max(face, 0.08), 0.35, 1.6);
+                    colour += probe_list.sun_colour.rgb * ggx_spec(shade_normal, view_dir, probe_list.sun_way.xyz, pbr.roughness, pbr.f0)
+                        * (rt_sun1_vis * contact_vis * pbr_specular_scale());
+                }
+                colour += base_lin * rt_sun_irrad * (relief * contact_vis);
             }
             // The near ray supplements screen-space contacts. Keep the
             // material's own light and the independent emissive pass intact.

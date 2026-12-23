@@ -4,6 +4,7 @@ from math import atan2, degrees, radians
 
 from mathutils import Matrix
 
+from blender_hideout_panels import field
 from blender_headwall import Section
 from blender_passage import outline, tube
 
@@ -135,6 +136,8 @@ def light(parent):
 def window(parent):
     s = Section(parent, 'Splayed opening')
     s.box('Upper wall', 'celadon', 0,.044,7.16,3.607,.088,8.18,.007)
+    field(s.parts, 'celadon', 1.798, 3.10, 11.2, (4.50, 5.25), (3.82, 5.98, 8.60),
+          lambda x, z, out: (x, -out, z), courses=(9.9,))
     s.profile('Soffit', 'jamb', [(0,3.075),(.086,3),(2.14,3),(2.14,3.09),(0,3.09)],
               -1.805,1.805,.006,across=True)
     for sign in (-1,1):
