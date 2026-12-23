@@ -12,6 +12,7 @@ from blender_export import export
 from blender_headwall import Section
 from blender_hideout_chair import chair
 from blender_hideout_dressing import cobweb, dust_sheet
+from blender_hideout_ends import ASSEMBLIES as ENDS
 from blender_hideout_entry import ASSEMBLIES as ENTRY
 from blender_hideout_floor import flooring
 from blender_hideout_litter import ASSEMBLIES as LITTER
@@ -186,7 +187,7 @@ ASSEMBLIES = [('Footlocker', locker), ('Pier', pier), ('Window', window), ('Roun
               ('bench_box155698', bench), ('bench_object5048', light),
               ('cot_object02', cot), ('cot_mesh10', head_panel),
               ('NearRecess', lambda p: recess(p, 1.2, web=True)), ('FarRecess', lambda p: recess(p, 3.7)),
-              *WALLS, *ENTRY, ('HighWalls', high_walls), ('Ceiling', ceiling),
+              *WALLS, *ENTRY, ('HighWalls', high_walls), ('Ceiling', ceiling), *ENDS,
               ('Floor', flooring), *LITTER]
 
 
@@ -205,7 +206,7 @@ if __name__ == '__main__':
             if node.startswith('Litter'):
                 # The litter grids are already finer than the light samples.
                 spacing = None
-            if node in ('HighWalls', 'Ceiling'):
+            if node in ('HighWalls', 'Ceiling', 'EndWalls', 'Ribs', 'CeilingPanels'):
                 spacing = .225
             # The pillar's tall panels taper, so they need samples of their own.
             export(dest / (node + '.npz'), node, panel_spacing=spacing, tapers=node == 'Pier')

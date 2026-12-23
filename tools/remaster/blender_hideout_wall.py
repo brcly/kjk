@@ -1,7 +1,7 @@
 """Taris apartment side walls. Local +Y is into each bay."""
 
 from functools import partial
-from math import ceil, dist, sin, pi
+from math import ceil, dist, hypot, sin, pi
 
 import bpy
 from mathutils import Matrix
@@ -45,6 +45,14 @@ def turn(parent, s, half, lit):
     path.extend(bend(path[-1], (-.017,2.42), (-.256,2.71), (-.541,2.85), 16))
     path.extend(bend(path[-1], (-.826,2.99), (-1.05,3.062), (-1.623,3.075), 19))
     skin(parent, 'Coved plaster', 'soffit' if lit else 'vault', -half, half, path)
+    if not lit:
+        # Two joints divide the plain cove, each a little proud of the plaster.
+        seam = []
+        for a, b, c in zip([path[0], *path], path, [*path[1:], path[-1]]):
+            y, z = c[0]-a[0], c[1]-a[1]
+            seam.append((b[0]-.003*z/hypot(y, z), b[1]+.003*y/hypot(y, z)))
+        for x in (-half/3, half/3):
+            skin(parent, 'Cove joint', 'gasket', x-.007, x+.007, seam)
     s.profile('Crown return', 'channel',
               [(-1.62,3.071), (-1.71,2.999), (-1.805,2.999), (-1.983,3.148),
                (-1.983,3.16), (-1.62,3.16)], -half, half, .003, across=True)
