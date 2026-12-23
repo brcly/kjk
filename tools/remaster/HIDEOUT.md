@@ -30,10 +30,11 @@ The city outside is a second room, `m02af_02a`, with its own art. `taris_city.py
 
 - Windows belong only in the dark vertical strips. Each Taris tower has smooth, unlit walls and one recessed channel that runs down from the crown. The top of the channel is bare metal, and dense rows of small lights fill the rest. The original skyline texture `lts_bsky01`, the nearby towers here and the towers outside the Upper City (`tar_m02aa`) all follow this rule. Never put windows on the walls.
 - The upper shell of a tower overhangs the lower one with a crisp lip. Smaller half towers lean on its sides. Most towers carry one red marker light at the crown.
-- The nearby towers and walkways keep every original triangle, and their window strips keep the original coordinates. They have new slate violet cladding and dusk light.
-- The original painted the distant towers on eight flat cards. They are now 51 solid towers between 95 m and 520 m away, in the same three shapes: spire, bullet and dome. Their lights are blue, cyan and white, as in the original painting. Haze begins 85 m away and hides their feet.
+- The nearby towers and walkways keep every original triangle, and their window strips keep the original coordinates. They have new slate violet cladding.
+- The original painted the distant towers on eight flat cards. They are now 51 solid towers between 95 m and 520 m away, in the same three shapes: spire, bullet and dome. Their lights are blue, cyan and white, as in the original painting. Haze begins 75 m away and hides their feet. It is gold towards the sun and violet away from it. Towers more than 175 m away use the plainer sheets `tc_far` and `tc_strip_far`.
 - One painted sky surrounds the view. The original sky stopped short and left a black block beside the large tower. The colours follow the sunset over the Upper City (`tar_m02aa`): gold low down, slate above, and one layer of broken clouds lit from the side. A glowing disc marks the sun.
-- The cladding has thin ledges and plate seams, after the original sheet `lts_pwall03`. No plate may be dark enough to pass for a window.
+- The cladding has thin joints and a ledge on every fourth course. The vertical joints line up from course to course. Joints that step sideways look like brickwork and make the towers look small. No plate may be dark enough to pass for a window.
+- The sun stands behind the towers, so the sides that face the apartment are in violet shade. The baked light in `dusk` holds only the light of the sky, because the engine traces the sun. An older version added warm light from the side, and it turned the whole city terracotta.
 - Raised ribs run over the crowns, and some crowns carry aerials, like the towers over the Upper City. Only low domes may stand in front of the sun.
 - `DUSK` sets the brightness of the sky and the buildings. `LAMPS` sets the brightness of the windows. Keep the city darker than the apartment. The room's own baked light does not come from the city.
 
@@ -212,7 +213,7 @@ The map is read by position in the room. The lightmap coordinates could not be u
 
 ## The sunset
 
-The original game treats this module as an indoor area with no sun. The skyline room now declares one, in the `sun` field of its manifest. `SUN` in `taris_city.py` holds its bearing (152 degrees), its height (11 degrees), its colour, the share of haze it raises in the air and how far from the camera that haze reaches. The reach is 17 m, so the shafts of light stay indoors and the view stays clear.
+The original game treats this module as an indoor area with no sun. The skyline room now declares one, in the `sun` field of its manifest. `SUN` in `taris_city.py` holds its bearing (152 degrees), its height (11 degrees), its colour, the share of haze it raises in the air and how far from the camera that haze reaches. The reach is 17 m, so the shafts of light stay indoors. The haze still lies between the camera and the window. At a share of 1.5 it covered the view with a green-yellow veil, so the share is 0.4.
 
 - The engine traces the sunlight through the two windows. The walls, the furniture, the characters and the nearby towers cast its shadows.
 - The sun is added in full on top of the room's baked light, because the baked light does not contain it. It goes out when the remaster is switched off.

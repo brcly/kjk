@@ -21,18 +21,21 @@ ROOM = 'm02af_02a'
 # Between the two apartment windows, in this room's coordinates.
 EYE = np.array([60., 125., 1.6])
 FACING = 135.
-GLOW = 168.   # Bearing of the last light on the horizon.
 # A low sun in the gap between the towers. The engine traces its light and
 # shadows through the apartment windows. Bearing and height in degrees, linear
 # colour, the share of the usual haze it raises in the air, and how many metres
 # from the camera that haze reaches. The short reach keeps the shafts indoors.
-SUN = (152., 11., [3.4, 1.25, .38], 1.5, 17.)
+SUN = (152., 11., [3.4, 1.25, .38], .4, 17.)
 SPAN = 230.   # Degrees of sky painted around FACING.
 LOW, HIGH = -40., 75.
 # The apartment is dim. Hold the city at a dusk level so that the room stays
 # the brighter of the two. Windows sit a little above the sky.
-DUSK, LAMPS = .60, .60
-HAZE = np.array([92, 72, 72.])
+DUSK, LAMPS = .60, .95
+# The air is gold around the sun and violet away from it. Each shell takes one
+# of BANDS tints, chosen by its bearing.
+HAZE = np.array([[70, 66, 96.], [116, 74, 62.]])
+BANDS = 8
+FAR = 175.    # Beyond this many metres a tower uses the hazy, plainer sheets.
 STREET = -170.
 
 
@@ -66,11 +69,12 @@ def sky(folder, rng):
     warm = np.exp(-(away/46)**2)
     low = np.exp(-np.maximum(0, elevation)/13)
     high = smooth(4, 50, elevation)[..., None]
-    rgb = np.array([112, 88, 84.])*(1-high) + np.array([50, 62, 74.])*high
+    rgb = np.array([112, 80, 96.])*(1-high) + np.array([46, 52, 82.])*high
     amber = low*(.34+.66*warm)
-    rgb = rgb + amber[..., None]*(np.array([226, 132, 70.])-rgb)*.86
-    rgb = rgb + (np.exp(-(away/13)**2)*.72)[..., None]*(np.array([255, 178, 96.])-rgb)
-    rgb = rgb + (np.exp(-(away/4.5)**2)*.80)[..., None]*(np.array([255, 216, 150.])-rgb)
+    rgb = rgb + amber[..., None]*(np.array([228, 116, 70.])-rgb)*.86
+    rgb = rgb + (np.exp(-(away/13)**2)*.72)[..., None]*(np.array([255, 150, 92.])-rgb)
+    rgb = rgb + (np.exp(-(away/4.5)**2)*.80)[..., None]*(np.array([255, 196, 142.])-rgb)
+    rgb = rgb + (np.exp(-(away/1.7)**2)*.80)[..., None]*(np.array([255, 232, 206.])-rgb)
 
     # The cloud layer seen from below. X runs away from the viewer towards the
     # sun, so rows of cloud close up towards the horizon as real ones do.
@@ -88,13 +92,13 @@ def sky(folder, rng):
             at = lambda a, b: tile[(i+a) % 256, (j+b) % 256]
             total = total + gain*((at(0, 0)*(1-s)+at(1, 0)*s)*(1-t)+(at(0, 1)*(1-s)+at(1, 1)*s)*t)
         return total
-    warp = .55*cover(x*.5+40, y*.5+11)
+    warp = .22*cover(x*.5+40, y*.5+11)
     thick = smooth(.02, 1.25, cover(x+warp, y-warp*.6))
     # Light reaches a point through the cloud between it and the sun.
     path = .5*smooth(.02, 1.25, cover(x+warp+.34, y-warp*.6)) + .5*smooth(.02, 1.25, cover(x+warp+.8, y-warp*.6))
     lit = np.exp(-2.1*path)*(1-.55*thick)
     near = np.exp(-(away/38)**2)
-    glow = (np.array([214, 104, 62.])*(1-near[..., None]) + np.array([255, 178, 92.])*near[..., None])
+    glow = (np.array([214, 104, 62.])*(1-near[..., None]) + np.array([255, 160, 98.])*near[..., None])
     shade = np.array([58, 52, 66.])*(1-.35*high)
     bright = np.clip(lit*(.42+.85*low+.55*near), 0, 1)[..., None]
     cloud = shade + bright*(glow-shade)
@@ -104,7 +108,7 @@ def sky(folder, rng):
     fade = smooth(.5, 6, elevation)*(1-.35*smooth(48, 75, elevation))
     rgb = rgb + (np.minimum(1, 1.25*thick)*.90*fade)[..., None]*(cloud-rgb)
     down = smooth(2.5, -8, elevation)[..., None]
-    rgb = rgb*(1-down) + HAZE*(.95+.35*warm[..., None])*down
+    rgb = rgb*(1-down) + 1.15*(HAZE[0]+(HAZE[1]-HAZE[0])*warm[..., None])*down
     save(folder, 'tc_sky', rgb + rng.normal(0, 1.1, (h, w, 1)))
 
 
@@ -146,44 +150,36 @@ def strips(folder, rng, name, rows, tints, odds, floor, widths=(12, 60)):
 def cladding(folder, rng):
     """Weathered shells with thin ledges and plate seams, without any windows.
 
-    The courses follow the original sheet `lts_pwall03`: a tall plain course
-    over a narrow one that is broken into small plates.
+    The original towers look smooth from the apartment, so the joints are thin
+    and faint. The far sheet keeps only a trace of them.
     """
     n = 2048
     v = (np.arange(n)+.5)/n
     tall = np.zeros((n, n), np.float32)
     tint = np.zeros((n, n), np.float32)
     dirt = np.zeros((n, n), np.float32)
-    rows = 4
+    rows = 8
+    # Vertical joints line up from course to course, as cladding does. Joints
+    # that step sideways on each course look like brickwork.
+    grid = np.linspace(0, n, 13).astype(int)[:-1]
     for row in range(rows):
-        top, split, end = (int(n*(row+f)/rows) for f in (0, .66, 1))
-        # Plain course: two or three wide plates.
-        cuts = np.sort(rng.integers(0, n, 3))
-        for a, b in zip(cuts, np.r_[cuts[1:], cuts[0]+n]):
-            tint[top:split, np.arange(a, b) % n] = rng.normal(0, 2.4)
-            tall[top:split, np.arange(a, a+5) % n] = -1
-        # Broken course: small plates at slightly different depths.
-        x = int(rng.integers(0, 80))
-        first = x
-        while x < first+n-70:
-            wide = int(rng.integers(60, 330))
-            wide = min(wide, first+n-x)
-            columns = np.arange(x, x+wide) % n
-            tall[split:end, columns] = rng.choice([-.4, 0, .3, .6])
-            tint[split:end, columns] = rng.normal(0, 2.6)
-            tall[split:end, columns[:4]] = -1
-            if rng.random() < .5:
-                cut = int(rng.integers(split+30, end-30))
-                tall[cut:cut+4, columns] = -1
-            x += wide
-        # A ledge above each course, with the dirt that runs down from it.
-        tall[top:top+16] = 1.6
-        tall[split:split+7] = .9
-        streak = np.clip(noise(rng, n, 1, 1, 170)[0]+.35*noise(rng, n, 1, 1, 600)[0], 0, 2)
-        run = np.exp(-np.arange(split-top)/150)[:, None]
-        dirt[top:split] += run*streak
-        dirt[top+16:top+26] += .9
-        dirt[split+7:split+13] += .8
+        top, split, end = (int(n*(row+f)/rows) for f in (0, .72, 1))
+        for k, a in enumerate(grid):
+            columns = np.arange(a, a+n//12) % n
+            tint[top:end, columns] += rng.normal(0, 1.5)
+            if k % 3 == 0 or rng.random() < .16:
+                tall[top:end, np.arange(a, a+3) % n] = -.8
+            # A few small plates and hatches in the narrow course.
+            if rng.random() < .16:
+                tall[split+8:end-4, columns[8:-8]] = rng.choice([-.3, .4])
+                tint[split+8:end-4, columns[8:-8]] += rng.normal(0, 3)
+        # Every fourth course carries a ledge. The others are thin joints.
+        deep = row % 4 == 0
+        tall[top:top+(12 if deep else 3)] = 1.5 if deep else -.7
+        if deep:
+            streak = np.clip(noise(rng, n, 1, 1, 170)[0]+.35*noise(rng, n, 1, 1, 600)[0], 0, 2)
+            dirt[top:end] += np.exp(-np.arange(end-top)/110)[:, None]*streak
+            dirt[top+12:top+20] += .8
     stain = 5*noise(rng, n, n, 9, 9) + 2.4*noise(rng, n, n, 6, 90) + 2*noise(rng, n, n, 90, 90)
     height = tall + .05*noise(rng, n, n, 260, 260)
     # Two strengths, so that the seams still shade when seen from far away.
@@ -193,10 +189,12 @@ def cladding(folder, rng):
     normal = 128+127*np.stack((slope[0]/norm, slope[1]/norm, 1/norm), -1)
     seam = np.clip(-1.8*tall-.8, 0, 1)   # The joints, not the lower plates.
     grain = rng.standard_normal((n, n))
-    for name, colour in (('tc_shell', [124, 121, 131.]), ('tc_rust', [142, 96, 92.])):
-        tone = stain + 2*grain + tint - 34*seam - 12*dirt + 7*np.clip(tall, 0, 1.6)
+    for name, colour in (('tc_shell', [122, 114, 131.]), ('tc_far', [122, 114, 131.]), ('tc_rust', [142, 92, 98.])):
+        tone = stain + 2*grain + tint - 24*seam - 10*dirt + 6*np.clip(tall, 0, 1.6)
+        if name == 'tc_far':
+            tone *= .35
         save(folder, name, np.array(colour) + tone[..., None])
-        save(folder, name+'_n', normal)
+        save(folder, name+'_n', normal if name != 'tc_far' else 128+(normal-128)*[.3, .3, 1])
         rough = .50+.03*noise(rng, n, n, 40, 40)+.10*np.clip(dirt, 0, 1)
         save(folder, name+'_rm', 255*np.stack((rough, np.full_like(rough, .04),
                                                1-.35*seam), -1))
@@ -215,22 +213,31 @@ def tubes(folder):
 
 
 def ambient(folder):
-    """Across: light on the surface, violet shade to warm dusk. Down: haze."""
+    """Across: light on the surface, from violet shade to a warm glow. Down:
+    one block of haze for each bearing, from violet air to gold."""
     level = np.linspace(0, 1, 256)[None, :, None]
-    haze = np.linspace(0, 1, 128)[:, None, None]
-    shade = np.array([66, 78, 108.])*level**.9*1.18 + np.array([150, 84, 36.])*smooth(.36, .95, level)
-    save(folder, 'tc_ambient', (shade*(1-haze) + HAZE*3.0*haze)*DUSK)
+    haze = np.linspace(0, 1, 32)[:, None, None]
+    shade = np.array([76, 68, 100.])*level**.9*1.25 + np.array([120, 52, 24.])*smooth(.62, 1, level)
+    blocks = [shade*(1-haze) + 2.7*haze*(HAZE[0]+(HAZE[1]-HAZE[0])*k/(BANDS-1)) for k in range(BANDS)]
+    save(folder, 'tc_ambient', np.concatenate(blocks)*DUSK)
 
 
 def dusk(p, n):
-    """Light level and haze for each vertex."""
-    a = np.radians(GLOW+58)
-    sun = n @ [np.cos(a)*.99, np.sin(a)*.99, .14]
-    level = .11 + .17*(.5+.5*n[:, 2]) + .66*np.maximum(0, sun)**1.2
+    """Light level and haze for each vertex. The engine traces the sun itself,
+    so this holds only the light of the sky. The sun stands behind the towers,
+    and the sides that face the apartment are in shade."""
+    a = np.radians(SUN[0])
+    sun = n @ [np.cos(a)*.98, np.sin(a)*.98, .2]
+    level = .14 + .34*(.5+.5*n[:, 2])**1.3 + .13*np.maximum(0, -sun) + .42*np.maximum(0, sun)**1.5
     d = np.linalg.norm(p-EYE, axis=1)
-    far = 1-np.exp(-np.maximum(0, d-85)/420)   # Clear of the nearby buildings.
-    deep = smooth(-34, STREET, p[:, 2])*.85
-    return np.column_stack((level, 1-(1-far)*(1-deep))).clip(.01, .99)
+    far = 1-np.exp(-np.maximum(0, d-75)/230)   # Clear of the nearby buildings.
+    deep = smooth(-24, STREET, p[:, 2])*.9
+    haze = (1-(1-far)*(1-deep)).clip(.02, .98)
+    x, y = (p[:, :2].min(0)+p[:, :2].max(0))/2-EYE[:2]
+    off = (np.degrees(np.arctan2(y, x))-SUN[0]+180) % 360-180
+    band = round((BANDS-1)*np.exp(-(off/34)**2))
+    # Stay half a sample inside the block, so that two tints never mix.
+    return np.column_stack((level.clip(.01, .99), (band+(.5+31*haze)/32)/BANDS))
 
 
 class City:
@@ -276,7 +283,7 @@ def shell(city, x, y, radius, top, kind, phase=None, collar=None):
     r = r*np.where(z > collar+.01, 1., .93)
     # Columns around the shell: bearing and how far the column stands out.
     # Pairs of columns at one bearing give the channel and the ribs hard sides.
-    half = .27
+    half = .31
     if phase is None:
         ribs = [(1.0, .09), (2.6, .09), (4.2, .09)]
         columns = []
@@ -313,6 +320,9 @@ def shell(city, x, y, radius, top, kind, phase=None, collar=None):
         channel[:4] = True
     glass = (z[1:] <= lit+1e-6)
 
+    distant = np.hypot(x-EYE[0], y-EYE[1]) > FAR
+    wall, lamps = ('tc_far', 'tc_strip_far') if distant else ('tc_shell', 'tc_strip')
+
     def put(name, faces, scale, turn=None, **settings):
         q = faces.reshape(-1, 4)[:, [0, 1, 2, 0, 2, 3]]
         used, q = np.unique(q, return_inverse=True)
@@ -322,15 +332,15 @@ def shell(city, x, y, radius, top, kind, phase=None, collar=None):
             uv = np.column_stack((np.hypot(*(p.reshape(-1, 3)[used, :2]-[x, y]).T), uv[:, 1]))
         city.add(name, p.reshape(-1, 3)[used], normals, uv/scale, q, **settings)
 
-    put('tc_shell', quads[:, ~channel & ~jump], 26, lit=True)
+    put(wall, quads[:, ~channel & ~jump], 26, lit=True)
     for k in np.flatnonzero(jump):
         # Rising steps face back along the wall, falling steps face forwards.
         sign = -1. if out[k+1] > out[k] else 1.
-        put('tc_shell', quads[:, k], 26, lit=True,
+        put(wall, quads[:, k], 26, lit=True,
             turn=sign*np.array([-np.sin(a[k]), np.cos(a[k]), 0.]))
     if phase is not None:
         put('tc_rust', quads[~glass][:, channel], 16, lit=True)
-        put('tc_strip', quads[glass][:, channel], [14, 40], glow=1.)
+        put(lamps, quads[glass][:, channel], [14, 40], glow=1.)
 
 
 def mast(city, x, y, low, high, width):
@@ -346,7 +356,7 @@ def mast(city, x, y, low, high, width):
 
 def tower(city, rng, x, y, radius, top, kind):
     """One lit channel per tower, with lower shells leaning on its flanks."""
-    phase = np.arctan2(EYE[1]-y, EYE[0]-x) + rng.uniform(-1.05, 1.05)
+    phase = np.arctan2(EYE[1]-y, EYE[0]-x) + rng.uniform(-.8, .8)
     shell(city, x, y, radius, top, kind, phase)
     seen = top+30
     for side in rng.permutation([-1, 1])[:rng.integers(1, 3)]:
@@ -495,6 +505,8 @@ def build(survey, glb, dest):
     sky(dest, rng)
     strips(dest, rng, 'tc_strip', 16, [[96, 168, 255], [120, 224, 240], [226, 238, 255], [150, 124, 240]],
            [.42, .30, .20, .08], [16, 13, 20.])
+    strips(dest, rng, 'tc_strip_far', 16, [[96, 168, 255], [120, 224, 240], [226, 238, 255], [150, 124, 240]],
+           [.42, .30, .20, .08], [46, 36, 48.])
     strips(dest, rng, 'tc_window', 16, [[255, 246, 230], [226, 200, 164], [190, 204, 222]],
            [.62, .22, .16], [9, 9, 12.], (8, 30))
     cladding(dest, rng)
