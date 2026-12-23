@@ -189,15 +189,19 @@ def cladding(folder, rng):
     normal = 128+127*np.stack((slope[0]/norm, slope[1]/norm, 1/norm), -1)
     seam = np.clip(-1.8*tall-.8, 0, 1)   # The joints, not the lower plates.
     grain = rng.standard_normal((n, n))
-    for name, colour in (('tc_shell', [122, 114, 131.]), ('tc_far', [122, 114, 131.]), ('tc_rust', [142, 92, 98.])):
+    for name, colour in (('tc_shell', [122, 114, 131.]), ('tc_far', [122, 114, 131.]), ('tc_rust', [142, 92, 98.]),
+                         ('tc_rib', [66, 66, 88.])):
         tone = stain + 2*grain + tint - 24*seam - 10*dirt + 6*np.clip(tall, 0, 1.6)
-        if name == 'tc_far':
-            tone *= .35
-        save(folder, name, np.array(colour) + tone[..., None])
-        save(folder, name+'_n', normal if name != 'tc_far' else 128+(normal-128)*[.3, .3, 1])
         rough = .50+.03*noise(rng, n, n, 40, 40)+.10*np.clip(dirt, 0, 1)
-        save(folder, name+'_rm', 255*np.stack((rough, np.full_like(rough, .04),
-                                               1-.35*seam), -1))
+        sheets = {'': np.array(colour) + tone[..., None]*(.35 if name == 'tc_far' else 1), '_n': normal,
+                  '_rm': 255*np.stack((rough, np.full_like(rough, .04), 1-.35*seam), -1)}
+        if name == 'tc_far':
+            sheets['_n'] = 128+(normal-128)*[.3, .3, 1]
+        for kind, sheet in sheets.items():
+            # The far towers and the narrow ribs need only half the detail.
+            if name in ('tc_far', 'tc_rib'):
+                sheet = sheet.reshape(n//2, 2, n//2, 2, 3).mean((1, 3))
+            save(folder, name+kind, sheet)
 
 
 def tubes(folder):
@@ -412,8 +416,82 @@ def model(path):
                    read(at['TEXCOORD_0']), read(part['indices']).reshape(-1, 3).astype(int))
 
 
-def building(city, p, n, tri):
-    """Give one original mesh smooth cladding, measured in metres."""
+def refine(meshes, parts=4):
+    """Round off the original meshes. Each triangle becomes a curved patch that
+    follows the original smooth shading, so flat walls stay flat.
+
+    Every edge gets one curve, shared by all the faces on it, also between two
+    meshes. That keeps the joints closed. Hard edges follow the line where the
+    two faces meet.
+    """
+    corner = np.concatenate([p[tri] for p, n, uv, tri in meshes])
+    shade = np.concatenate([n[tri] for p, n, uv, tri in meshes])
+    shade = shade/np.maximum(1e-9, np.linalg.norm(shade, axis=2, keepdims=True))
+    face = np.cross(corner[:, 1]-corner[:, 0], corner[:, 2]-corner[:, 0])
+    face /= np.maximum(1e-9, np.linalg.norm(face, axis=1, keepdims=True))
+    # A few boxes are shaded as if they were round. Leave those flat.
+    stray = np.einsum('tkc,tc->tk', shade, face) < .64
+    bend = np.where(stray[..., None], face[:, None], shade)
+    _, ids = np.unique((corner.reshape(-1, 3)/.004).round().astype(np.int64), axis=0, return_inverse=True)
+    ids = ids.reshape(-1, 3)
+    around = {}
+    for f, tri in enumerate(ids):
+        for k in range(3):
+            for a, b in ((k, (k+1) % 3), (k, (k+2) % 3)):
+                around.setdefault((tri[a], tri[b]), []).append((bend[f, a], corner[f, a], corner[f, b]))
+    pull = {}
+    for key, sides in around.items():
+        a, b = sides[0][1:]
+        way = b-a
+        normals = [sides[0][0]]
+        for s in sides[1:]:
+            if all(s[0] @ m < .985 for m in normals):
+                normals.append(s[0])
+        if len(normals) == 2:
+            line = np.cross(*normals)
+            line /= np.linalg.norm(line)
+            step = line*(way @ line)
+        elif len(normals) == 1:
+            step = way-normals[0]*(way @ normals[0])
+        else:
+            step = way
+        # A step far off the edge means that the shading is no guide here.
+        long = np.linalg.norm(way)
+        if long < 1e-6 or step @ way < .72*long*max(1e-9, np.linalg.norm(step)):
+            step = way
+        pull[key] = a+step/3
+    w = np.array([(parts-i-j, i, j) for i in range(parts+1) for j in range(parts+1-i)])/parts
+    at = {tuple(x): i for i, x in enumerate((w*parts).round().astype(int))}
+    small = []
+    for i in range(parts):
+        for j in range(parts-i):
+            k = parts-i-j
+            small.append((at[k, i, j], at[k-1, i+1, j], at[k-1, i, j+1]))
+            if i+j < parts-1:
+                small.append((at[k-1, i+1, j], at[k-2, i+1, j+1], at[k-1, i, j+1]))
+    small = np.array(small)
+    done = 0
+    for p, n, uv, tri in meshes:
+        q, m, st = [], [], []
+        for f in range(done, done+len(tri)):
+            c, v = corner[f], ids[f]
+            point = (w**3) @ c
+            edges = np.zeros(3)
+            for a, b in ((0, 1), (1, 0), (1, 2), (2, 1), (2, 0), (0, 2)):
+                hold = pull[v[a], v[b]]
+                edges = edges+hold
+                point = point+3*(w[:, a]**2*w[:, b])[:, None]*hold
+            middle = edges/6+(edges/6-c.mean(0))/2
+            q.append(point+6*w.prod(1)[:, None]*middle)
+            m.append(w @ shade[f])
+            st.append(w @ uv[tri[f-done]])
+        done += len(tri)
+        steps = np.arange(len(tri))[:, None, None]*len(w)
+        yield np.concatenate(q), np.concatenate(m), np.concatenate(st), (small+steps).reshape(-1, 3)
+
+
+def building(p, n, tri):
+    """Lay cladding on one original mesh, measured in metres."""
     q, m = p[tri].reshape(-1, 3), n[tri].reshape(-1, 3)
     a, b, c = p[tri].transpose(1, 0, 2)
     face = np.cross(b-a, c-a)
@@ -431,8 +509,7 @@ def building(city, p, n, tri):
     uv = np.column_stack((u, q[:, 2]))
     roof = np.repeat(level, 3)
     uv[roof] = q[roof][:, :2]
-    corner = np.arange(len(q)).reshape(-1, 3)
-    city.add('tc_shell', q, m, uv/13, corner, lit=True)
+    return q, m, uv/13, np.arange(len(q)).reshape(-1, 3)
 
 
 def dome(city):
@@ -485,6 +562,7 @@ def build(survey, glb, dest):
     city, taken, found = City(), [], {}
     dome(city)
     disc(city)
+    near, sheets = [], []
     for name, texture, p, n, uv, tri in model(glb):
         found[name] = found.get(name, 0)+len(tri)
         if texture.startswith(('lts_sky', 'lts_bsky')):
@@ -494,13 +572,20 @@ def build(survey, glb, dest):
         elif texture == 'lmi_lite04':
             # The original window strips, on their original coordinates. The new
             # tile holds 16 rows where the old one held 4.
-            city.add('tc_window', p, n, uv/4, tri, glow=1.)
+            near.append((p, n, uv/4, tri))
+            sheets.append(('tc_window', dict(glow=1.)))
         else:
-            building(city, p, n, tri)
+            near.append(building(p, n, tri))
+            # The crowns are raised plates over a dark inner shell, which shows
+            # between them as a Y. A dark rib runs above each light channel.
+            rib = (texture, len(tri)) in (('lts_pwall01i', 72), ('lts_bwall04i', 48))
+            sheets.append(('tc_rib' if rib else 'tc_shell', dict(lit=True)))
         middle, half = (p.min(0)+p.max(0))/2, np.ptp(p[:, :2], axis=0).max()/2
         taken.append((*middle[:2], half))
     if found != cuts:
         raise ValueError('The model does not match the survey')
+    for (sheet, settings), (p, n, uv, tri) in zip(sheets, refine(near)):
+        city.add(sheet, p, n, uv, tri, **settings)
     skyline(city, rng, taken)
     sky(dest, rng)
     strips(dest, rng, 'tc_strip', 16, [[96, 168, 255], [120, 224, 240], [226, 238, 255], [150, 124, 240]],
