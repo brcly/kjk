@@ -9,6 +9,7 @@ from mathutils import Matrix
 from blender_bunk import mesh_object
 from blender_headwall import Section
 from blender_hideout_dressing import cobweb
+from blender_hideout_panels import bar, panel
 from hideout_bays import bays
 
 
@@ -45,14 +46,13 @@ def turn(parent, s, half, lit):
     path.extend(bend(path[-1], (-.017,2.42), (-.256,2.71), (-.541,2.85), 16))
     path.extend(bend(path[-1], (-.826,2.99), (-1.05,3.062), (-1.623,3.075), 19))
     skin(parent, 'Coved plaster', 'soffit' if lit else 'vault', -half, half, path)
-    if not lit:
-        # Two joints divide the plain cove, each a little proud of the plaster.
-        seam = []
-        for a, b, c in zip([path[0], *path], path, [*path[1:], path[-1]]):
-            y, z = c[0]-a[0], c[1]-a[1]
-            seam.append((b[0]-.003*z/hypot(y, z), b[1]+.003*y/hypot(y, z)))
-        for x in (-half/3, half/3):
-            skin(parent, 'Cove joint', 'gasket', x-.007, x+.007, seam)
+    # Two joints divide the plain cove, each a little proud of the plaster.
+    seam = []
+    for a, b, c in zip([path[0], *path], path, [*path[1:], path[-1]]):
+        y, z = c[0]-a[0], c[1]-a[1]
+        seam.append((b[0]-.003*z/hypot(y, z), b[1]+.003*y/hypot(y, z)))
+    for x in (-half/3, half/3):
+        skin(parent, 'Cove joint', 'gasket', x-.007, x+.007, seam)
     s.profile('Crown return', 'channel',
               [(-1.62,3.071), (-1.71,2.999), (-1.805,2.999), (-1.983,3.148),
                (-1.983,3.16), (-1.62,3.16)], -half, half, .003, across=True)
@@ -132,7 +132,7 @@ def fascia(s, half, split):
     s.box('Edge seat', 'channel', 0,-.007,1.645, 2*half,.021,.012,.002)
 
 
-def sill(s, half, count, index):
+def sill(parent, s, half, count, index):
     # Deep rectangular pockets in the kick, with a sloped rear surface.
     s.profile('Recess backing', 'gasket',
               [(.007,0), (.124,.188), (.16,.188), (.045,0)],
@@ -165,7 +165,44 @@ def sill(s, half, count, index):
             for k in face.loop_indices:
                 x,y,_ = ledge.matrix_world @ mesh.vertices[mesh.loops[k].vertex_index].co
                 mesh.uv_layers.active.data[k].uv = .5+.48*x/half, (index+.05+.90*(y-.045)/.505)/4
-    s.box('Recess lining', 'limewash', 0,.563,.900, 2*half,.046,.907, .004)
+    # The joints line up with the outer clips of the light strip above.
+    joints = (-half+.03+(2*half-.06)/count, half-.03-(2*half-.06)/count)
+    for x in joints:
+        s.profile('Ledge joint', 'gasket',
+                  [(-.0012,.228),(-.0012,.413),(.0445,.4512),(.545,.4512),
+                   (.545,.445),(.05,.445),(.005,.410),(.005,.228)],
+                  x-.004, x+.004, 0, across=True)
+    s.box('Recess lining', 'join', 0,.563,.900, 2*half,.046,.907, .004)
+    backrest(parent, half, joints, index)
+
+
+def backrest(parent, half, joints, index):
+    """Fitted panels between the bench and the light strip.
+
+    The middle pair closes towards a throat, like the sheets in the corner
+    niches. The original wall is one plain field, so the seams stay few.
+    """
+    def at(x, z, out):
+        return x, .540-out, z
+
+    low, waist, neck, high = .452, .800, .930, 1.352
+    left, right = joints
+    mid, width = (left+right)/2, (right-left)/2
+    a, b, c, d = mid-.62*width, mid+.62*width, mid-.50*width, mid+.50*width
+    for x0, x1 in ((-half, left), (right, half)):
+        panel(parent, 'Side panel', 'limewash', [(x0,low),(x1,low),(x1,high),(x0,high)],
+              at, .020, sample=.13, gap=.0065)
+    panel(parent, 'Back foot', 'limewash',
+          [(left,low),(right,low),(right,waist),(b,waist),(d,neck),(c,neck),(a,waist),(left,waist)],
+          at, .024, sample=.13, gap=.0065)
+    panel(parent, 'Back sheet', 'limewash',
+          [(left,waist),(a,waist),(c,neck),(d,neck),(b,waist),(right,waist),(right,high),(left,high)],
+          at, .015, sample=.13, gap=.0065)
+    side = -1 if index % 2 else 1
+    for x, z, w, rows in [(.80, .70, .22, (low, waist)), (-.80, 1.06, .18, (neck, high))]:
+        bar(parent, 'join', mid+side*x*width, z, w*width, .020, at, .030 if z < waist else .021, rows,
+            sample=.13, gap=.0065)
+
 
 def quiet_wall(s, half, opening):
     # The curved plaster continues over the cots without a bright lens.
@@ -230,7 +267,7 @@ def bay(index, depth, a, b, parent):
         fascia(s, half, 1 if index%2 == 0 else -1)
         # One section of the third strip has died and nobody replaced it.
         neon(parent, s, half, 4 if index == 0 else 5, dead={3} if index == 2 else ())
-        sill(s, half, 4 if index == 0 else 5, index)
+        sill(parent, s, half, 4 if index == 0 else 5, index)
         if index == 1:
             # Between the opaque rear lip of the light housing and the divider.
             cobweb(s, half, .496, 1.352, .477, .318, .043)

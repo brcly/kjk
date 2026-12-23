@@ -248,3 +248,12 @@ The original game treats this module as an indoor area with no sun. The skyline 
 - Settled shapes are kept in `kjk-cloth` in the system's temporary folder. The first build takes about two minutes longer than a build that finds them. Changing any input settles the cloth again.
 - The original pillow and turned-down sheet are the brightest cloth in the room. Keep `rs_percale` lighter than `rs_drape`.
 - Solid blocks stand outside both sleeping recesses. Low sun used to shine through the joint between the end wall and the back.
+
+## Seating wall
+
+- `backrest` in `blender_hideout_wall.py` divides the wall between each bench and its light strip into four panels. The original wall is one plain field, so these seams are an interpretation. The middle pair closes towards a throat, like the panels in the corner niches.
+- The panel joints, the joints in the bench top and the outer clips of the light strip share one line. The benches stay flat and bare.
+- The seams are 13 mm wide here and 22 mm on the tall walls, because the player stands closer to them. `bar` needs the same `sample` and `gap` as the panel behind it. Otherwise a dark smudge appears around it.
+- The curved plaster on this side has the same two joints as the sleeping side.
+- Tall solid blocks stand behind the bays and touch the backs of the ribs. Sunlight used to reach the edges of the ribs through the hollow behind the plaster.
+- The ledge behind each sloped window panel sits at 0.679 m, below the top of the slope. At 0.750 m its sunlit top showed from the entry as a strip about one pixel tall, and it flickered. A dark skirt closes the wall between the ledge and the window frame.
