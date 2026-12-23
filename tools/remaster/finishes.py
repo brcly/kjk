@@ -12,6 +12,12 @@ from cabin_layout import crown_covers
 from runs import LINER_FIELDS, LINER_PANEL
 
 
+# Taris paints under a satin coat: how much coat, and how rough it is.
+# `materials` in kit.py writes the roughness beside the texture.
+SATIN = {'rs_drum': (.85, .15), 'rs_slate': (.95, .09), 'rs_patina': (.60, .16),
+         'rs_ribcoat': (.85, .17), 'rs_channel': (.85, .15), 'rs_pier': (.80, .18)}
+
+
 def saturate(x):
     return np.clip(x, 0, 1)
 
@@ -927,6 +933,9 @@ def finish(name, color, rough, metal, save, cabin_finish=False, *, service_wear=
                           'rs_oxide', 'rs_locker', 'rs_arch', 'rs_kick', 'rs_belt', 'rs_rail', 'rs_enamel',
                           'rs_spall', 'rs_hatch', 'rs_wine', 'rs_canopy', 'rs_crown')
         hair = scratches(rng, dim, 360 if floor else 86)
+        if name in ('rs_jamb', 'rs_sill', 'rs_fold'):
+            # Low sun rakes across the window returns and picks out every mark.
+            hair *= .12
         grain = brushed(rng, dim, 9, dim//2)*metal
         polish = brushed(rng, dim, 17, 91)
         # Metal grain runs in short overlapping strokes. Grease disrupts
@@ -1248,10 +1257,26 @@ def finish(name, color, rough, metal, save, cabin_finish=False, *, service_wear=
         albedo, gloss, height, cavity = neglected_floor(name, rng, dim, s, t, coarse, flake,
                                                         albedo, gloss, height, cavity)
         metal = metal*(1-.6*saturate(gloss-rough))
+        # The floor was sealed to a polish. The seal carries the traced
+        # reflections. Traffic has thinned it in broad, soft patches, and it
+        # never drops below half, where the reflection would break up.
+        worn = field(rng, dim, 4)
+        coat = np.clip((.80 if name == 'rs_sage' else .95) - .10*np.maximum(worn, -.5), .55, 1)
+        # The seal also fills the pores. Keep the surface exactly flat: the
+        # normal map is compressed, and its smallest step already breaks the
+        # reflection of a narrow light into specks. The joints are modelled.
+        height *= 0
+    elif name in SATIN:
+        # Satin paint. The coat carries soft traced reflections, thinner
+        # where hands and dust have dulled it.
+        coat = np.clip(SATIN[name][0] - .04*np.maximum(coarse, -.6), .5, 1)
+        height *= .55
     elif name in ('rs_limewash', 'rs_bluelime', 'rs_skimming', 'rs_celadon', 'rs_plaster'):
         albedo, gloss, height = neglected_plaster(
             rng, dim, coarse, flake, albedo, gloss, height,
             tall=name in ('rs_bluelime', 'rs_skimming', 'rs_celadon'))
+    if name in ('rs_jamb', 'rs_sill', 'rs_fold'):
+        height *= .22
     if name in ('rs_indigo', 'rs_olive', 'rs_blueblack', 'rs_umber', 'rs_flank'):
         # The moving blue panels retain their darker kick plates. Wear
         # breaks up the finish along the two stepped shoulders.

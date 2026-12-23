@@ -180,6 +180,7 @@ fn gather_volumetric_lights(
     lighting: Option<Res<LightingMode>>,
     visual: Option<Res<kjk_game::visual_settings::VisualSettings>>,
     primary: PrimaryScene,
+    preview: Option<Res<kjk_game::scene::room_switch::Preview>>,
     fitted: Res<FittedVolumeLights>,
     scene_lights: Option<Res<SceneLights>>,
     blades: Option<Res<BladeLights>>,
@@ -222,12 +223,21 @@ fn gather_volumetric_lights(
                 (rgb * (sun_scale / (1.0 + luma * 0.85)) * air_colour).extend(0.0)
             }
         };
-        let s1 = loaded.probes.sun.map_or((Vec4::ZERO, Vec4::ZERO), |sun| {
-            (
-                sun.way.normalize_or_zero().extend(1.0),
-                compress_sun(sun.colour),
-            )
-        });
+        let sun = loaded.probes.sun.map(|sun| (sun.way, sun.colour));
+        let room = kjk_game::light_probes::room_sun(loaded, preview.as_deref());
+        let (air, reach) = match (sun, &loaded.images.room_art.sun) {
+            (None, Some(own)) => (own.air, own.reach),
+            _ => (1.0, 0.0),
+        };
+        let s1 = sun
+            .or(room)
+            .map_or((Vec4::ZERO, Vec4::ZERO), |(way, colour)| {
+                (
+                    way.normalize_or_zero().extend(1.0),
+                    // The shader reads the haze's reach from `w`.
+                    (compress_sun(colour) * air).with_w(reach),
+                )
+            });
         let s2 = loaded
             .probes
             .sun2

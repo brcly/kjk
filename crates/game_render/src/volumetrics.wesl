@@ -247,7 +247,9 @@ fn march_half(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         // 1. Directional sun shafts (only along rays oriented within the forward phase lobe).
         if (has_sun1 && sun1_phase > 0.002) || (has_sun2 && sun2_phase > 0.002) {
             let sun_steps: u32 = select(8u, 5u, vol.counts.w == 1u);
-            let sun_step_len = scene_dist / f32(sun_steps);
+            // A room's own sun may set a shorter reach, in metres (`RoomSun::reach`).
+            let sun_reach = select(vol.settings.w, min(vol.sun_color.w, vol.settings.w), vol.sun_color.w > 0.0);
+            let sun_step_len = min(scene_dist, sun_reach) / f32(sun_steps);
 @if(!VOL_RT_OCCLUSION) {
             let clip_cam = view.clip_from_world * vec4<f32>(view.world_position, 1.0);
             let clip_ray = view.clip_from_world * vec4<f32>(ray_dir, 0.0);
@@ -265,7 +267,7 @@ fn march_half(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
             if sun1_active || sun2_active {
                 for (var s = 0u; s < sun_steps; s++) {
                     let march_t = (f32(s) + 0.2 + 0.8 * jitter) * sun_step_len;
-                    let dist_fade = 1.0 - smoothstep(vol.settings.w * 0.6, vol.settings.w, march_t);
+                    let dist_fade = 1.0 - smoothstep(sun_reach * 0.6, sun_reach, march_t);
 @if(VOL_RT_OCCLUSION) {
                     let sample_pos = view.world_position + ray_dir * march_t;
                     if sun1_active {

@@ -427,7 +427,7 @@ def plan(survey, dest):
     check_workshop(dest)
     check_table(dest)
     expected = dict(mesh507=19, mesh580=19, mesh546=48, plane76=44,
-                    box229=12, mesh540=48, object385=4,
+                    box238=4, box229=12, mesh540=48, object385=4,
                     cylinder13=16, mesh589=96, ngon21=14, cylinder12=16, mesh570=96, ngon20=14,
                     box230=158, box228=158, box227=158, box234=158, **WALL_CUTS,
                     object376=16, mesh557=16, plane01=2, plane74=64, mesh561=14,
@@ -603,6 +603,12 @@ def plan(survey, dest):
         *[[*point(depth, (start+end)/2, .31), 2.2, 2.2, .79, 2.3, .16]
           for _,depth,start,end in bays()],
     ]
+    # The original glazing holds back about 96% of the light from the city.
+    # Two clear panes sit just inside its plane, behind the seals.
+    job.config['instrument_glass'] = [
+        [*point(bay, 15.862, 1.875), 45, 90, 3.03, 2.22] for bay in (-3.606, 3.606)]
+    # A faint, soft reflection. A crisp one looks like a second doorway outside.
+    job.reflections['pane'] = [.42, .03]
     for bay in (-3.606, 3.606):
         job.put('Window', *point(bay, 13.751, 0)[:2], yaw=45)
         # Separate the broad, cool sky return from the narrower shaft of

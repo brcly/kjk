@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use asset_odyssey::model::{MeshIr, ModelIr, NodeIr, invert_rigid, matrix};
 use asset_odyssey::texture::TextureIr;
+use bevy::math::Vec3;
 use serde::Deserialize;
 use vfs::resolver::Resolver;
 
@@ -144,6 +145,8 @@ struct Section {
     #[serde(default)]
     window_light: Option<WindowLight>,
     #[serde(default)]
+    sun: Option<RoomSun>,
+    #[serde(default)]
     bounce: Vec<Bounce>,
     #[serde(default)]
     furniture: Vec<Furniture>,
@@ -157,6 +160,49 @@ pub(crate) struct Bounce {
     pub at: [f32; 3],
     pub radius: f32,
     pub rgb: [f32; 3],
+}
+
+/// Low sunlight for an indoor module that has windows but no sun of its own.
+/// The room's own walls and the city outside cast its shadows.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RoomSun {
+    /// The way towards the sun, in module coordinates.
+    pub way: [f32; 3],
+    /// Linear colour, including its strength.
+    pub rgb: [f32; 3],
+    /// The share of the usual sun haze it raises in the air, from 0 to 4.
+    #[serde(default = "RoomSun::usual_air")]
+    pub air: f32,
+    /// How far from the camera that haze reaches, in metres. A short reach
+    /// keeps the shafts indoors and leaves the view outside clear. Zero
+    /// keeps the usual reach.
+    #[serde(default)]
+    pub reach: f32,
+}
+
+impl RoomSun {
+    fn usual_air() -> f32 {
+        1.0
+    }
+
+    fn valid(&self) -> bool {
+        self.way.iter().chain(&self.rgb).all(|v| v.is_finite())
+            && self.way.iter().map(|v| v * v).sum::<f32>() > 1e-4
+            && self.rgb.iter().all(|v| (0.0..=16.0).contains(v))
+            && (0.0..=4.0).contains(&self.air)
+            && (self.reach == 0.0 || (4.0..=200.0).contains(&self.reach))
+    }
+
+    /// The direction in Bevy's space, and the colour.
+    #[must_use]
+    pub fn light(&self) -> (Vec3, Vec3) {
+        let [x, y, z] = self.way;
+        (
+            Vec3::new(x, z, -y).normalize_or_zero(),
+            Vec3::from_array(self.rgb),
+        )
+    }
 }
 
 /// The middle of three paired ports along Y, in module coordinates.
@@ -291,6 +337,7 @@ impl Rig {
 /// Model and mesh indices are local to one loaded scene.
 #[derive(Default)]
 pub struct Assets {
+    pub sun: Option<RoomSun>,
     pub(crate) bounce: Vec<Bounce>,
     pub(crate) probe_lit: BTreeSet<usize>,
     pub detail: BTreeMap<usize, BTreeMap<usize, Detail>>,
@@ -417,6 +464,7 @@ pub(super) fn prepare(
         || section.window_light.as_ref().is_some_and(|w| {
             !(1.0..=30.0).contains(&w.pitch) || !w.center.iter().all(|v| v.abs() < 10_000.0)
         })
+        || section.sun.as_ref().is_some_and(|sun| !sun.valid())
         || !(0..3).all(|i| section.low[i] < section.high[i])
     {
         return Err("incompatible room art manifest".into());
@@ -507,6 +555,10 @@ pub(super) fn apply(
     if !window_available && section.window_light.is_some() {
         return Err("only one exterior window rig is supported per module".into());
     }
+    if assets.sun.is_some() && section.sun.is_some() {
+        return Err("only one sun is supported per module".into());
+    }
+    assets.sun = assets.sun.or(section.sun);
     // Commit only after every cut and replacement has been validated.
     for mut b in section.bounce {
         b.at = std::array::from_fn(|i| b.at[i] + origin[i]);

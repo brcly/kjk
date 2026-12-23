@@ -12,7 +12,7 @@ from PIL import Image
 
 import alignment
 import deck_light
-from finishes import RELIEF_TXI, finish
+from finishes import RELIEF_TXI, SATIN, finish
 
 
 def unit(v):
@@ -569,6 +569,10 @@ def materials(folder, palette, displays, baked_finishes, polish=False, *, light_
             save(name, np.full((16, 16, 3), rgb))
             continue
         finish(name, rgb, rough, metal, save, cabin_finish=polish, service_wear=service_wear)
+        if name in SATIN and metal < .10:
+            # From .10 metal up `reflections` writes this file instead.
+            (folder / (name+'_rm.txi')).write_text(
+                f'clear_coat_roughness {SATIN[name][1]:g}\n', encoding='ascii')
     # Horizontal coordinate is illuminance. The vertical coordinate blends
     # between cool hull bounce and practical warm light.
     value = np.linspace(0, 1, 256)[None, :, None]
