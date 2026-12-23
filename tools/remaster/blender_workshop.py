@@ -149,11 +149,14 @@ def window(parent):
     for mat, width, y, d in [('iron',.039,2.013,.048), ('seal',.053,2.058,.073)]:
         s.rim('Window stop',mat,outline(3.084,2.27,.066,0,1.875),
               outline(3.066-2*width,2.25-2*width,.038,0,1.875),y,y+d,.004)
-    s.box('Lower return','fold',0,1.669,.711,3.091,.95,.078,.006)
+    # Keep this ledge below the top of the slope. At .750 m its sunlit top
+    # showed from the entry as a strip one pixel tall, which flickered.
+    s.box('Lower return','fold',0,1.669,.640,3.091,.95,.078,.006)
+    s.box('Frame skirt','iron',0,2.036,.716,3.091,.040,.096,.004)
     # Sill base is a tapered wedge, flush with the floor at the front.
     loft(s,'Plinth','fold',[
         [(-w,y,0),(w,y,0),(w,y,h),(-w,y,h)]
-        for w,y,h in [(1.808,0,.067),(1.538,1.236,.789),(1.539,1.278,.75)]], .006)
+        for w,y,h in [(1.808,0,.067),(1.538,1.236,.789),(1.539,1.278,.679)]], .006)
     rake = degrees(atan2(.667,1.137))
     slope = Section(parent, 'Sill panels', (0,.024,.104), rake=rake)
     for sign in (-1,1):

@@ -104,6 +104,11 @@ def niche(parent, side, inside, outside, curves, place, flip):
 
 def end_walls(parent):
     s = Section(parent, 'Sun block')
+    # The sun also stands behind the seating side. It reached the edges of the
+    # ribs through the hollow behind the curved plaster. The blocks touch the
+    # backs of the ribs, because even a narrow gap lets a spot of sun through.
+    for depth, a, b in [(-7.995, .55, 3.70), (-9.995, 3.50, 10.55), (-7.995, 10.30, 13.85)]:
+        s.box('Cove block', 'ribcoat', depth, (a+b)/2, 5.6, .05, b-a, 11.2, 0)
     for side in (-1, 1):
         # The low sun stands behind the window wall. Close the space behind
         # both niches and the open joint where the last rib meets the wall.

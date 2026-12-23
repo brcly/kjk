@@ -45,9 +45,9 @@ def spans(outline, z, below):
     return list(zip(hits[::2], hits[1::2]))
 
 
-def panel(parent, name, slot, outline, place, front, back=-.004):
+def panel(parent, name, slot, outline, place, front, back=-.004, sample=SAMPLE, gap=GAP):
     """One raised panel. `place(x, z, out)` maps it onto the wall."""
-    outline = inset(outline, GAP)
+    outline = inset(outline, gap)
     points, faces, uv = [], [], []
 
     def quad(corners):
@@ -65,7 +65,7 @@ def panel(parent, name, slot, outline, place, front, back=-.004):
     # so that the edge shades smoothly and the face stays flat.
     for e in range(len(outline)):
         f = (e+1) % len(outline)
-        n = ceil(hypot(outline[f][0]-outline[e][0], outline[f][1]-outline[e][1])/SAMPLE)
+        n = ceil(hypot(outline[f][0]-outline[e][0], outline[f][1]-outline[e][1])/sample)
         k = len(points)
         for ring, out in rings:
             (ax, az), (bx, bz) = ring[e], ring[f]
@@ -83,7 +83,7 @@ def panel(parent, name, slot, outline, place, front, back=-.004):
         if z1-z0 < 1e-4:
             continue
         for (l0, r0), (l1, r1) in zip(spans(face, z0, False), spans(face, z1, True), strict=True):
-            n, m = ceil(max(r0-l0, r1-l1)/SAMPLE), ceil((z1-z0)/SAMPLE)
+            n, m = ceil(max(r0-l0, r1-l1)/sample), ceil((z1-z0)/sample)
 
             def at(i, j):
                 left, right = l0+(l1-l0)*j/m, r0+(r1-r0)*j/m
@@ -99,11 +99,12 @@ def panel(parent, name, slot, outline, place, front, back=-.004):
     return mesh_object(name, points, faces, uv, ['rs_'+slot], parent)
 
 
-def bar(parent, slot, x, z, w, h, place, front, rows):
+def bar(parent, slot, x, z, w, h, place, front, rows, *, sample=SAMPLE, gap=GAP):
     # A bar over a row of light samples leaves a dark smudge around it.
     # `rows` is the part of the wall it stands on. Move it between two rows.
-    low, high = rows[0]+GAP+EDGE, rows[1]-GAP-EDGE
-    count = ceil((high-low)/SAMPLE)
+    # `sample` and `gap` must match the panel behind it.
+    low, high = rows[0]+gap+EDGE, rows[1]-gap-EDGE
+    count = ceil((high-low)/sample)
     z = low+(int((z-low)/(high-low)*count)+.5)*(high-low)/count
     outline = [(x-w/2, z-h/2), (x+w/2, z-h/2), (x+w/2, z+h/2), (x-w/2, z+h/2)]
     outline = inset(outline, -GAP)
