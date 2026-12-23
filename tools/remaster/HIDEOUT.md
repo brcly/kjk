@@ -226,3 +226,14 @@ The original game treats this module as an indoor area with no sun. The skyline 
 ## Upper wall panels
 
 `blender_hideout_panels.py` lays raised panels over the tall fields above the windows and the bays. The original fields were plain. The seams follow the hourglass on the original sheets `lts_bwall02i` and `lts_pwall04`, and the small dark bars follow their stampings. In the bays, the level band of the pattern covers the original change of plane at 4.80 m. Each bar sits between two rows of light samples, because a bar over a row leaves a dark smudge.
+
+## End walls, ribs and ceiling panels
+
+`blender_hideout_ends.py` builds these parts.
+
+- The four low niches replace the original `mesh563`, `mesh565` and `mesh581` to `mesh584`. They keep the original outlines. The upper corner is now a smooth curve.
+- The flat wall on each side of the door carries one hourglass seam. Level seams from edge to edge look like drawers there, especially with dark bars on them.
+- The dark sheets above the niches and on the deep ribs follow the rails, taper and vents of `lts_pwall04`, like the pillar.
+- The ceiling has a border 115 mm deep around a pale centre. The original ceiling was plain, with its brightest light in the same rectangle.
+- The low sun stands behind the window wall. Two solid blocks behind each window niche stop sunlight from leaking through the joints. Inspect `workside` and `workchair` after any change.
+- The cot lamps light the walls beside the cots and the recesses behind them. The original is darker here.

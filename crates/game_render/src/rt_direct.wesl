@@ -728,7 +728,10 @@ fn spatial_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
         let motion = textureLoad(motion_tex, tap, 0i).xy;
         let prev_uv = tap_uv - motion;
         if prev_uv.x >= 0.0 && prev_uv.x < 1.0 && prev_uv.y >= 0.0 && prev_uv.y < 1.0 {
-            let pcoord = prev_uv * vec2<f32>(dims) - vec2<f32>(0.5);
+            // The sample sits off the middle of its texel, and so did the last
+            // one. Only the motion moves the lookup, or a still picture would
+            // blend in a neighbouring row every frame.
+            let pcoord = vec2<f32>(gid.xy) - motion * vec2<f32>(dims);
             let pbase = vec2<i32>(floor(pcoord));
             let pfrac = clamp(pcoord - vec2<f32>(pbase), vec2<f32>(0.0), vec2<f32>(1.0));
             var h_rad = vec3<f32>(0.0);

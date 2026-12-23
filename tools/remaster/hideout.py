@@ -434,7 +434,8 @@ def plan(survey, dest):
                     mesh543=32, plane72=16, mesh585=12, mesh586=18, mesh587=18, mesh588=12,
                     object01=8,
                     object133=32, object135=96, object306=48, line170=48, mesh547=152,
-                    box223=20, object386=32, object387=48, line199=48, mesh579=128)
+                    box223=20, object386=32, object387=48, line199=48, mesh579=128,
+                    mesh563=20, mesh565=58, mesh581=10, mesh582=23, mesh583=10, mesh584=23)
     job = Job(survey, 'tar_m02af', 'm02af_01a', 'ta', expected,
               [0, -23, -.02], [23, .2, 11.4],
               [point(0, 9, 1.4), [0, -23, 0], [23, .2, 11.4]],
@@ -445,7 +446,8 @@ def plan(survey, dest):
     # The two inner inlays of mesh547 are part of the floor now.
     job.put('Floor', *point(0, 0, 0)[:2], yaw=45)
     job.put('HighWalls', *point(0, 0, 0)[:2], yaw=45)
-    job.put('Ceiling', *point(0, 0, 0)[:2], yaw=45)
+    for name in ('Ceiling', 'CeilingPanels', 'EndWalls', 'Ribs'):
+        job.put(name, *point(0, 0, 0)[:2], yaw=45)
     # The second instance closes the short passage beyond the party
     # selection door. Both keep the original GIT bearings and pivots.
     for template, along, anchor in [
@@ -568,6 +570,8 @@ def plan(survey, dest):
         # Cool indirect light reflected from the pale return and the sill.
         *[[*point(x, .74, 1.62), 2.84, 2.84, 2.74, 3.85, .85] for x in (-2.1, 2.1)],
         [*point(0, .70, 3.4), 3.5, 3.5, 6.4, 3.8, .72],
+        # The low walls beside the door keep the green cast of the original.
+        *[[*point(x, .75, 1.6), 3.2, 3.2, 2.3, 1.3, .9] for x in (-4.9, 4.9)],
         [*point(0, .42, .05), 3.1, 3.1, 1.5, 3.7, .83],
         [*point(0, 13.75, 6.3), 7, 7, 5.5, 3.3, 0],
         # The central drum sits in the blue pool along the entry lane.
@@ -587,6 +591,13 @@ def plan(survey, dest):
           for _,depth,start,end in bays() if depth < 0],
         *[[*point(depth, (start+end)/2, 1.05), 2.45, 2.45, .81, 2.25, .16]
           for _,depth,start,end in bays() if depth < 0],
+        # The lit heads of the two cots reach the recesses behind them.
+        *[[*point(10.0, y, 1.05), 2.1, 2.1, 1.3, 3.9, .16] for y in (5.337, 8.740)],
+        *[[*point(8.5, y, 1.25), 1.5, 1.5, 1.6, 3.9, .22] for y in (3.95, 10.25)],
+        # The dark sheets by the door and on the deep ribs stay readable.
+        *[[*point(x, .76, 5.8), 1.8, 1.8, 5.6, 2.5, .16] for x in (-3.85, 3.85)],
+        *[[*point(side*6.4, y, 6.2), 1.25, 1.25, 5.2, 2.8, .16]
+          for side in (-1, 1) for y in (3.75, 10.34)],
         # The original washes the tall walls with upright bands of light.
         # Dim each green field a little, then lift a band down its middle.
         *[pocket for x in (-3.55, 3.45) for pocket in (

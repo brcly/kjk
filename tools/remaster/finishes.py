@@ -687,7 +687,9 @@ def finish(name, color, rough, metal, save, cabin_finish=False, *, service_wear=
             # The original sheets have a fine upright grain. Anything broader
             # than a few centimetres shows as a repeat on these tall fields.
             grit = field(rng, dim, 124)
-            drag = brushed(rng, dim, 170, 11)
+            # The ceiling is seen from far below, where long strokes look
+            # like streaks on the picture. Keep only a trace of them.
+            drag = brushed(rng, dim, 170, 11)*(.35 if name == 'rs_skimming' else 1)
             tone += 1.7*grit + 2.9*drag - 2.7*coarse
             height += .012*grit + .024*drag - .036*coarse
             gloss += .018*grit + .02*drag - .02*coarse
