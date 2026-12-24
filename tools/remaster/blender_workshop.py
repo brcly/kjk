@@ -2,11 +2,13 @@
 
 from math import atan2, degrees, radians
 
+import bpy
 from mathutils import Matrix
 
 from blender_hideout_panels import field
 from blender_headwall import Section
 from blender_passage import outline, tube
+from pier_layout import SHEETS, VENT_STEP, VENTS, WIDTH, bars
 
 
 def loft(s, name, mat, loops, edge):
@@ -206,30 +208,35 @@ def pier(parent):
         s.box('Joint lip','pier',0,-.1,z,3.40,.040,.044,.007)
     # Stamped bars and shallow pressings, placed as the original sheet has
     # them. The two sides are deliberately not mirror images.
-    for i,(x,z,w,h) in enumerate([(-1.45,2.30,.40,.026),(-1.52,2.36,.22,.026),(-.86,2.62,.30,.022),
-                    (-.92,2.14,.36,.022),(.92,2.40,.34,.022),(1.43,2.62,.36,.026),
-                    (1.49,2.56,.24,.026),(.84,2.08,.24,.022),(0,3.02,.58,.022),
-                    (-1.44,3.62,.30,.024),(1.47,4.05,.24,.024),(0,3.74,.62,.024),
-                    (-.36,4.52,.30,.024),(.30,4.86,.40,.024),(0,5.58,1.02,.034),
-                    (-1.44,7.05,.36,.028),(1.46,7.62,.30,.028),(-.52,7.42,.56,.028),
-                    (.40,8.10,.70,.028),(-.20,9.30,.92,.034)]):
-        # A bar over a row of light samples leaves a dark smudge around it.
-        # Move each bar to the middle of the gap between two rows.
-        low, high, rows = next(p for p in ((1.958,3.068,9),(3.082,6.08,23),(6.14,11.25,38)) if z < p[1])
-        z = low + (int((z-low)/(high-low)*rows)+.5)*(high-low)/rows
+    for i,(x,z,w,h) in enumerate(bars()):
         inset = abs(x) < .15 + .55*(z-1.958)/1.6 or z > 6.14 and abs(x) < 1.0
         # Every second one is a dark recess, so few edges catch the light.
         s.box('Stamped bar','join' if i%2 else 'pier',x,-.066 if inset else -.082,z,w,.018,h,.004)
     # Two banks of slots breathe for the plant behind the wall.
-    for x,z0,count,w,y in [(1.46,2.05,4,.30,-.0865),(-1.46,3.18,3,.28,-.0865),(0,6.72,5,.74,-.0705)]:
+    for x,z0,count,w,y in VENTS:
         for i in range(count):
-            s.box('Vent slot','join',x,y,z0+.062*i,w,.006,.026,.002)
-            s.box('Vent hood','pier',x,y-.007,z0+.062*i+.020,w+.022,.022,.014,.004)
+            s.box('Vent slot','join',x,y,z0+VENT_STEP*i,w,.006,.026,.002)
+            s.box('Vent hood','pier',x,y-.007,z0+VENT_STEP*i+.020,w+.022,.022,.014,.004)
     for i in range(5):
         s.box('Recessed catch','join',0,-.072,2.17+.152*i,.086,.008,.048,.003)
     for z in (6.38,10.98):
         s.box('Shadow joint','join',0,-.073,z,1.134,.01,.129)
         s.box('Cover','pier',0,-.081,z,1.103,.016,.098)
+    # Map the plates in pillar coordinates, so that the wear follows the seams.
+    # Depth shifts both axes a little, which keeps the narrow returns sharp.
+    high = bpy.data.materials.get('rs_pierhigh') or bpy.data.materials['rs_pier'].copy()
+    high.name = 'rs_pierhigh'
+    for obj in s.parts.all_objects:
+        if obj.active_material.name != 'rs_pier':
+            continue
+        middle = obj.matrix_world.translation.z
+        slot = 'pier' if middle < SHEETS['pierhigh'][0] else 'pierhigh'
+        if slot == 'pierhigh':
+            obj.data.materials[0] = high
+        low, height = SHEETS[slot]
+        for loop, uv in zip(obj.data.loops, obj.data.uv_layers.active.data):
+            x, y, z = obj.matrix_world @ obj.data.vertices[loop.vertex_index].co
+            uv.uv = (.5+(x+y+.085)/WIDTH, (z-low+y+.085)/height)
     hood(parent)
 
 

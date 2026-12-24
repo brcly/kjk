@@ -9,13 +9,15 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 from cabin_layout import crown_covers
+from pier_layout import JOINTS, SHEETS, TAPER, UPRIGHT, VENT_STEP, VENTS, WIDTH, bars
 from runs import LINER_FIELDS, LINER_PANEL
 
 
 # Taris paints under a satin coat: how much coat, and how rough it is.
 # `materials` in kit.py writes the roughness beside the texture.
 SATIN = {'rs_drum': (.85, .15), 'rs_slate': (.95, .09), 'rs_patina': (.60, .16),
-         'rs_ribcoat': (.85, .17), 'rs_channel': (.85, .15), 'rs_pier': (.80, .18)}
+         'rs_ribcoat': (.85, .17), 'rs_channel': (.85, .15), 'rs_pier': (.80, .18),
+         'rs_pierhigh': (.80, .18)}
 
 
 def saturate(x):
@@ -724,6 +726,84 @@ def chipped_paint(name, rng, s, t, albedo, gloss, height, cavity):
     return albedo, gloss, height, cavity.clip(.2, 1), bare
 
 
+
+def pier_plates(name, rng, s, t, albedo, gloss, height, cavity):
+    """Brushed blue-grey plates, as on the original sheet `lts_pwall04`. It has
+    thin horizontal score lines and a bright edge beside every dark seam. The
+    dust, the runs under the vents and the bare edges are our own additions."""
+    dim = len(s)
+    low, tall = SHEETS[name[3:]]
+    x, z = (s-.5)*WIDTH, low+(1-t)*tall
+    ax = abs(x)
+
+    def noise(across, up):
+        """Grain with this many cells per metre."""
+        return brushed(rng, dim, max(2, round(across*WIDTH)), max(2, round(up*tall)))
+
+    broad = .7*noise(.9, .7)+.5*noise(2.3, 1.7)+.3*noise(6, 5)
+    ragged = .6*noise(18, 14)+.5*noise(45, 36)+.4*noise(110, 90)
+    drawn = .6*noise(130, 1.6)+.5*noise(60, .8)     # Vertical brushing.
+    # Signed distance to the taper. It is positive on the outer plates.
+    taper = np.full_like(s, 9)
+    for z0, z1, w0, w1 in TAPER:
+        slope = (w1-w0)/(z1-z0)
+        tier = (z > z0-.01) & (z < z1+.01)
+        taper = np.where(tier, (ax-w0-(z-z0)*slope)/np.hypot(1, slope), taper)
+    joints = np.min([abs(z-j)-(.10 if j == 6.11 else 0) for j in JOINTS], axis=0)
+    upright = np.where(z > 1.951, abs(ax-UPRIGHT)-.033, 9)
+    corner = np.where(z > 1.951, abs(ax-1.712), 9)
+    seam = np.min([abs(taper), abs(joints), abs(upright), corner], axis=0)
+    # Each plate took the paint slightly differently.
+    tier = np.searchsorted(JOINTS, z.ravel()).reshape(z.shape)
+    column = np.where(taper < 0, 0, np.where(ax < UPRIGHT, 1, 2))*np.where(x < 0, -1, 1)+2
+    shade = rng.uniform(-1, 1, (len(JOINTS)+1, 5))[tier, column]
+    # The original scatters dark and light score lines over every plate.
+    dark, light = np.zeros_like(s), np.zeros_like(s)
+    for i in range(round(16*tall)):
+        length, thick = rng.uniform(.08, .52), rng.uniform(.0022, .0042)
+        u, v = rng.uniform(-1.75, 1.75), low+rng.uniform(0, tall)
+        a, b = (int(np.clip(k, 0, dim)) for k in ((u/WIDTH+.5)*dim, ((u+length)/WIDTH+.5)*dim))
+        c, d = (int(np.clip(k, 0, dim)) for k in ((1-(v+.03-low)/tall)*dim, (1-(v-.03-low)/tall)*dim))
+        line = band(z[c:d, a:b]-v, thick, .003)*rng.uniform(.35, 1)
+        part = (dark if i % 3 else light)[c:d, a:b]
+        np.maximum(part, line, out=part)
+    clear = saturate((seam-.02)/.02)
+    dark, light = dark*clear, light*clear
+    # Dust and damp run down from the joints, the bars and the vents.
+    runs = np.zeros_like(s)
+    thread = saturate(.45+.55*noise(48, .5)+.35*noise(17, .4))
+    for j in JOINTS:
+        drop = j-z
+        runs = np.maximum(runs, .55*(drop > 0)*np.exp(-drop/(.16+.22*thread)))
+    marks = [(u, v, w, .55, .20) for u, v, w, _ in bars()]
+    marks += [(u, v+VENT_STEP*(n-1), w, 1, .48) for u, v, n, w, _ in VENTS]
+    for u, v, w, amount, reach in marks:
+        drop = v-z
+        side = saturate((w/2+.02+.012*ragged-abs(x-u))/.06)
+        runs = np.maximum(runs, amount*side*(drop > 0)*np.exp(-np.maximum(drop, 0)/(reach*(.4+thread))))
+    runs *= saturate(1.5*thread-.25+.2*ragged)
+    dirt = saturate(np.exp(-seam/.030)*(.62+.25*ragged+.2*broad))
+    # Handling polishes the wall beside the bench, up to head height.
+    rub = saturate((2.0-z)/.5)*saturate((z-.7)/.4)*saturate(.4+.35*broad+.2*ragged)
+    # Paint has worn off the folded edges in short, broken lengths.
+    edge = np.exp(-(seam/.011)**2)*saturate(.35+.6*ragged+.6*noise(5, 4))
+    chip = saturate(6*(ragged+.6*broad-1.9))*saturate(1.2-seam/.16)
+
+    albedo = albedo+(4.5*shade+4*broad+3.2*drawn+2.2*ragged)[..., None]
+    albedo += (.30*saturate(.25+.5*broad))[..., None]*([84, 93, 110]-albedo)
+    albedo += (.52*dark)[..., None]*([44, 45, 54]-albedo)
+    albedo += (.42*light)[..., None]*([158, 158, 168]-albedo)
+    albedo += (.50*runs)[..., None]*([57, 53, 54]-albedo)
+    albedo += (.55*dirt)[..., None]*([46, 44, 47]-albedo)
+    albedo += (.55*chip)[..., None]*([62, 64, 70]-albedo)
+    albedo += (.55*edge)[..., None]*([138, 141, 150]-albedo)
+    bare = saturate(.16*edge+.10*light)
+    height = height-.55*dark+.22*light-.22*chip-.10*edge+.05*drawn
+    gloss = gloss+.13*runs+.15*dirt-.12*rub+.03*broad-.03*drawn+.05*chip
+    cavity = cavity-.22*dark-.22*dirt
+    return albedo, gloss, height, cavity.clip(.3, 1), bare
+
+
 def finish(name, color, rough, metal, save, cabin_finish=False, *, service_wear=False):
     # Start with exactly the same enamel grain on serviceable and failed doors.
     scorched = name == 'rs_burn'
@@ -754,7 +834,7 @@ def finish(name, color, rough, metal, save, cabin_finish=False, *, service_wear=
     if name in ('rs_issue', 'rs_pad', 'rs_crown', 'rs_deckpress', 'rs_passdeck') or pressed_walk:
         dim = 1536
     liner = stock == 'rs_liner'
-    if name == 'rs_worktop':
+    if name in ('rs_worktop', 'rs_pier', 'rs_pierhigh'):
         dim = 2048
     if liner or (service_wear and name == 'rs_case') or name in (
             'rs_verdigris', 'rs_louvre', 'rs_hood', 'rs_drum', 'rs_slate', 'rs_flag', 'rs_sage', 'rs_ink'):
@@ -1041,7 +1121,7 @@ def finish(name, color, rough, metal, save, cabin_finish=False, *, service_wear=
         if name in ('rs_jamb', 'rs_sill', 'rs_fold'):
             # Low sun rakes across the window returns and picks out every mark.
             hair *= .12
-        elif name == 'rs_pier':
+        elif name in ('rs_pier', 'rs_pierhigh'):
             # The bench lamp does the same to the wall behind it.
             hair *= .25
         grain = brushed(rng, dim, 9, dim//2)*metal
@@ -1405,6 +1485,8 @@ def finish(name, color, rough, metal, save, cabin_finish=False, *, service_wear=
             gloss += .09*fold
     if name in ('rs_verdigris', 'rs_worktop', 'rs_louvre', 'rs_hood'):
         albedo, gloss, height, cavity, bare = chipped_paint(name, rng, s, t, albedo, gloss, height, cavity)
+    if name in ('rs_pier', 'rs_pierhigh'):
+        albedo, gloss, height, cavity, bare = pier_plates(name, rng, s, t, albedo, gloss, height, cavity)
     substrate = [157, 161, 162] if tread else [201, 199, 188]
     albedo += bare[..., None]*(substrate-albedo)
     if name == 'rs_passdeck':
