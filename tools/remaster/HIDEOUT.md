@@ -22,6 +22,9 @@ The first Terra review identified two low mirrored beds, the diagonal supports u
 
 - The original `box238` glazing holds back about 96% of the light from the city. Two clear panes replace it, set by `instrument_glass` in `hideout.py`. See [the skyline](#the-skyline) for the view outside. The two splayed reveals are 2.132 m deep. Preserve the two warm inclined plates, narrow central spine, angled foot seams and shadowed edges on each sill. Follow the tall pier's converging seams up from the hood.
 - `reptab002` is the upgrade station. Check `k_ptar_workbench.dlg` entries 40532–5. Preserve its offset 0.277 m left of the pier, three unequal intake openings, white rim, elbow arm and small amber instrument. The hood belongs to the room. The tools and lamp belong to the bench. Their exact functions remain interpretations.
+- The bench is painted steel. The original sheet `PLC_RepTab2` shows grey-green paint worn through to blue primer, ragged chips down to dark steel, thin cracks and a torn square of paler paint under the hand tool. `chipped_paint` in `finishes.py` makes all of this for `rs_verdigris`, `rs_worktop` and `rs_louvre`. Soft clouds and round spots make the bench look like marble. The grilles and the arm have the same paint as the cabinet.
+- The top carries a pressed border with two clips at the front and two rows of rivets. They are mapped in metres on the bench. The guard hides the front 30 mm of the plate, so the front border sits further in.
+- The screen is amber with red lines, as in the original. Small dark clips hold the glass of the light strips. They are our own addition.
 - `footlker001` is a separate usable container. Keep its original two animated nodes and the same case assembly as the Spire. Check the open locker from the side and the approach to both objects in third person.
 
 ## The skyline
