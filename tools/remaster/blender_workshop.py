@@ -115,13 +115,6 @@ def bench(parent):
             plate(s, 'Recess', 'seal', outline(.021,.021,.009,x,-.437),.798,.8005,.0004)
             plate(s, 'Captive head', 'alloy', outline(.014,.014,.006,x,-.437),.8,.802,.0005)
         s.box('Lip wear strip', 'louvre', .52*side,-.545,.800,.755,.004,.018,.001)
-    # Clips hold the glass of the light strips, with a cap on each corner.
-    for x in (-.6,-.2,.2,.6):
-        s.box('Lamp clip', 'iron', x,.366,.834,.014,.034,.030,.002)
-    for side in (-1,1):
-        for y in (-.27,.05):
-            s.box('Lamp clip', 'iron', side*.913,y,.834,.036,.014,.030,.002)
-        s.box('Lamp corner', 'iron', side*.913,.366,.834,.036,.036,.032,.003)
     tools(parent)
     # One repeat of the worn paint covers 1.8 m, so no chip shows twice along
     # the front. Preserve the monitor's dedicated UVs.
@@ -237,11 +230,53 @@ def pier(parent):
     for z in (6.38,10.98):
         s.box('Shadow joint','join',0,-.073,z,1.134,.01,.129)
         s.box('Cover','pier',0,-.081,z,1.103,.016,.098)
-    s.profile('Hood seat','hood',[(-.36,1.2),(.36,1.2),(.424,1.272),(.18,1.95),
-                                  (-.18,1.95),(-.424,1.272)],-.17,-.065,.009)
-    loft(s,'Hood','hood',[
-        [(-a,y,z),(a,y,z),(b,y2,h),(-b,y2,h)]
-        for a,y,z,b,y2,h in [(.38,-.162,1.23,.18,-.165,1.95),
-                              (.27,-.255,1.275,.135,-.426,1.50),
-                              (.225,-.596,1.275,.135,-.596,1.463),
-                              (.09,-.724,1.275,.045,-.766,1.35)]],.008)
+    hood(parent)
+
+
+def hood(parent):
+    """The casing over the bench, on the exact corners of the original
+    `mesh540`. It is one closed shape with a flat underside."""
+    s = Section(parent, 'Hood')
+    half = [(.18,-.169,1.95), (.18,-.065,1.95), (.425,-.169,1.272), (.425,-.065,1.272),
+            (.36,-.169,1.2), (.36,-.065,1.2), (.377,-.204,1.231), (.27,-.254,1.275),
+            (.135,-.425,1.5), (.27,-.425,1.275), (.135,-.595,1.463), (.225,-.595,1.275),
+            (.045,-.766,1.35), (.09,-.723,1.275)]
+    n = len(half)
+    points = half + [(-x,y,z) for x,y,z in half]
+    # Faces of one side, then those that cross the middle.
+    side = [(0,2,3,1), (2,4,5,3), (0,2,6,7), (0,7,8), (2,4,6), (7,8,9),
+            (8,10,11,9), (11,13,12), (12,10,11)]
+    across = [(0,1), (0,8), (4,5), (4,6), (6,7), (8,10), (10,12), (12,13)]
+    faces = side + [tuple(k+n for k in face) for face in side]
+    faces += [(a,b,b+n,a+n) for a,b in across]
+    under, back = (7,9,11,13), (1,3,5)
+    faces += [under+tuple(k+n for k in reversed(under)), back+tuple(k+n for k in reversed(back))]
+    s.solid('Casing','hood',points,faces,.007)
+    # An air intake in the flat underside: a dark throat, a frame and slats.
+    s.box('Throat','seal',0,-.440,1.2735,.40,.270,.004,.001)
+    s.rim('Intake frame','iron',outline(.44,.31,.030,0,-.440),outline(.396,.266,.018,0,-.440),
+          1.262,1.276,.003,horizontal=True)
+    for i in range(7):
+        s.box('Intake slat','iron',0,-.550+.0367*i,1.268,.40,.010,.008,.002)
+    # A clamp holds the neck to the wall plate.
+    s.box('Neck clamp','iron',0,-.124,1.925,.412,.118,.026,.004)
+    for x in (-.15,-.05,.05,.15):
+        s.knob('Clamp fixing','alloy',x,-.186,1.925,.007,.008)
+
+    def slope(u, v, out):
+        """The front of the neck: across it, down it, and out of it."""
+        run, drop = .4902, .8691
+        return (u, -.169-run*v-drop*out, 1.95-drop*v+run*out)
+
+    def cover(name, mat, contour, low, high, edge):
+        loft(s,name,mat,[[slope(u,v,h) for u,v in contour] for h in (low, high)],edge)
+
+    # A service plate with four slots follows the taper of the neck.
+    cover('Service plate','hood',[(-.128,.085),(.128,.085),(.110,.420),(-.110,.420)],-.004,.007,.003)
+    for i in range(4):
+        w, v = .078-.0015*i, .165+.036*i
+        cover('Plate slot','seal',[(-w,v),(w,v),(w,v+.013),(-w,v+.013)],.004,.0076,.0006)
+        cover('Slot hood','hood',[(-w-.006,v-.009),(w+.006,v-.009),(w+.006,v+.001),(-w-.006,v+.001)],.006,.014,.002)
+    for sign in (-1,1):
+        for u, v in ((.112,.103), (.097,.402)):
+            cover('Plate fixing','iron',outline(.015,.015,.004,sign*u,v),.006,.0105,0)

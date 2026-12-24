@@ -631,7 +631,8 @@ def chipped_paint(name, rng, s, t, albedo, gloss, height, cavity):
     ragged chips and cracked. The worktop is mapped in metres, so its border,
     rivets and torn patch stay in place."""
     dim, top = len(s), name == 'rs_worktop'
-    wide, deep = (1.82, .85) if top else (1.8, 1.8)
+    hood = name == 'rs_hood'
+    wide, deep = (1.82, .85) if top else (1, 1) if hood else (1.8, 1.8)
 
     def noise(per_metre):
         return brushed(rng, dim, max(2, round(per_metre*wide)), max(2, round(per_metre*deep)))
@@ -644,7 +645,7 @@ def chipped_paint(name, rng, s, t, albedo, gloss, height, cavity):
     ragged = rough_edge(9, 6, .74)
     grit = noise(190)
     x, y = (s-.5)*1.82, (.5-t)*.85-.058   # Metres on the bench, for the worktop.
-    amount = {'rs_verdigris': 0, 'rs_worktop': -.05, 'rs_louvre': -.75}[name]
+    amount = {'rs_verdigris': 0, 'rs_worktop': -.05, 'rs_louvre': -.75, 'rs_hood': -1.1}[name]
     thin = saturate((broad+.42*ragged+.22*grit+amount-.42)*1.7)
     flaked = ragged+.42*broad+amount-1.62
     # Handled edges and the sweep of the right hand are rubbed smooth.
@@ -688,14 +689,21 @@ def chipped_paint(name, rng, s, t, albedo, gloss, height, cavity):
         crack = np.maximum(crack, saturate(1.35-abs(slow)/slope)*saturate(noise(5)*1.6-.95))
     crack *= 1-chip
     grime = saturate(.34+.30*rough_edge(1.7, 5))
+    if hood:
+        # Soot has settled above the lower lip, 1.2 m from the floor.
+        up = 1-t-.2
+        soot = saturate((.30-up+.03*ragged+.05*broad)/.22)*(up > -.02)
+        grime = saturate(grime+.75*soot)
     if name == 'rs_verdigris':
         grime = saturate(grime+.17*brushed(rng, dim, 120, 5))
     albedo = albedo+(6*broad+8*ragged+5*grit)[..., None]
+    # Only the bench has blue primer. The hood is plain grey under its paint.
+    primer = np.array([88, 84, 79] if hood else [74, 88, 93])
     # Fine speckles where the top coat has worn through to the primer.
     fleck = saturate(1.1*noise(75)+.5*ragged-.85)*(1-.6*patch)
-    albedo += (.38*fleck)[..., None]*([80, 97, 100]-albedo)
+    albedo += (.38*fleck)[..., None]*(primer+8-albedo)
     albedo += patch[..., None]*[24, 25, 20]+(13*rub*(1-chip))[..., None]
-    albedo += (.78*thin)[..., None]*(np.array([74, 88, 93])+(9*grit)[..., None]-albedo)
+    albedo += (.78*thin)[..., None]*(primer+(9*grit)[..., None]-albedo)
     albedo += (.30*grime*(1-.6*rub))[..., None]*([60, 68, 60]-albedo)
     # Dirt collects against the raised edge of every flake.
     rim = Image.fromarray((255*chip).astype('u1')).filter(ImageFilter.GaussianBlur(dim/420))
@@ -749,7 +757,7 @@ def finish(name, color, rough, metal, save, cabin_finish=False, *, service_wear=
     if name == 'rs_worktop':
         dim = 2048
     if liner or (service_wear and name == 'rs_case') or name in (
-            'rs_verdigris', 'rs_louvre', 'rs_drum', 'rs_slate', 'rs_flag', 'rs_sage', 'rs_ink'):
+            'rs_verdigris', 'rs_louvre', 'rs_hood', 'rs_drum', 'rs_slate', 'rs_flag', 'rs_sage', 'rs_ink'):
         dim = 1024
     t, s = (np.indices((dim, dim), dtype=np.float32)+.5)/dim
     fine = rng.standard_normal(s.shape, dtype=np.float32)
@@ -1395,7 +1403,7 @@ def finish(name, color, rough, metal, save, cabin_finish=False, *, service_wear=
             cavity -= .32*fold
             albedo *= (1-.36*fold)[..., None]
             gloss += .09*fold
-    if name in ('rs_verdigris', 'rs_worktop', 'rs_louvre'):
+    if name in ('rs_verdigris', 'rs_worktop', 'rs_louvre', 'rs_hood'):
         albedo, gloss, height, cavity, bare = chipped_paint(name, rng, s, t, albedo, gloss, height, cavity)
     substrate = [157, 161, 162] if tread else [201, 199, 188]
     albedo += bare[..., None]*(substrate-albedo)
