@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use asset_odyssey::anim::{AnimationIr, NodeTrack};
 use asset_odyssey::model::{MeshIr, ModelIr, NodeIr, invert_rigid, matrix};
 use asset_odyssey::texture::TextureIr;
-use bevy::math::Vec3;
+use bevy::math::{Vec3, Vec4};
 use serde::Deserialize;
 use vfs::resolver::Resolver;
 
@@ -269,7 +269,7 @@ pub struct RoomSun {
     pub way: [f32; 3],
     /// Linear colour, including its strength.
     pub rgb: [f32; 3],
-    /// The share of the usual sun haze it raises in the air, from 0 to 4.
+    /// The share of the usual sun haze it raises in the air, from 0 to 16.
     #[serde(default = "RoomSun::usual_air")]
     pub air: f32,
     /// How far from the camera that haze reaches, in metres. A short reach
@@ -277,6 +277,12 @@ pub struct RoomSun {
     /// keeps the usual reach.
     #[serde(default)]
     pub reach: f32,
+    /// The plane of the glass: its outward normal in module coordinates and
+    /// its distance along that normal, in metres. Haze stops there, so the
+    /// view outside stays clear, and the shafts also show from the side.
+    /// Zeros leave it out.
+    #[serde(default)]
+    pub glass: [f32; 4],
 }
 
 impl RoomSun {
@@ -288,8 +294,20 @@ impl RoomSun {
         self.way.iter().chain(&self.rgb).all(|v| v.is_finite())
             && self.way.iter().map(|v| v * v).sum::<f32>() > 1e-4
             && self.rgb.iter().all(|v| (0.0..=16.0).contains(v))
-            && (0.0..=4.0).contains(&self.air)
+            && (0.0..=16.0).contains(&self.air)
             && (self.reach == 0.0 || (4.0..=200.0).contains(&self.reach))
+            && self.glass.iter().all(|v| v.is_finite())
+            && (self.glass == [0.0; 4] || {
+                let [x, y, z, _] = self.glass;
+                (Vec3::new(x, y, z).length() - 1.0).abs() < 1e-3
+            })
+    }
+
+    /// The glass as a plane in Bevy's space: its normal and its distance.
+    #[must_use]
+    pub fn glass_plane(&self) -> Vec4 {
+        let [x, y, z, at] = self.glass;
+        Vec4::new(x, z, -y, at)
     }
 
     /// The direction in Bevy's space, and the colour.

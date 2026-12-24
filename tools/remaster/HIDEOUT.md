@@ -224,7 +224,7 @@ The map is read by position in the room. The lightmap coordinates could not be u
 
 ## The sunset
 
-The original game treats this module as an indoor area with no sun. The skyline room now declares one, in the `sun` field of its manifest. `SUN` in `taris_city.py` holds its bearing (152 degrees), its height (11 degrees), its colour, the share of haze it raises in the air and how far from the camera that haze reaches. The reach is 17 m, so the shafts of light stay indoors. The haze still lies between the camera and the window. At a share of 1.5 it covered the view with a green-yellow veil, so the share is 0.4.
+The original game treats this module as an indoor area with no sun. The skyline room now declares one, in the `sun` field of its manifest. `SUN` in `taris_city.py` holds its bearing (152 degrees), its height (11 degrees), its colour, the share of haze it raises in the air and how far from the camera that haze reaches. `GLASS` holds the plane of the window glass, and the haze stops there. The view of the city therefore stays clear while beams of light cross the room. Behind a glass plane the dust also scatters light to the side, so the beams show from every angle. This needs ray tracing. A haze share of 9 tinted the left window yellow-green from the entry, so the share is 6.5.
 
 - The engine traces the sunlight through the two windows. The walls, the furniture, the characters and the nearby towers cast its shadows.
 - The sun is added in full on top of the room's baked light, because the baked light does not contain it. It goes out when the remaster is switched off.

@@ -13,6 +13,10 @@ import bevy_render::view::View;
 
 const VOL_LIGHTS: u32 = 32u;
 const PI: f32 = 3.14159265;
+// How far forward the dust of a sunlit room scatters. It is lower than the
+// 0.76 of open air, so the shafts show from the side without a veil in front
+// of the window.
+const GLASS_FORWARD: f32 = 0.45;
 
 struct VolumetricLight {
     // xyz: camera-relative center, w: bounding sphere radius
@@ -40,6 +44,9 @@ struct VolumetricUniform {
     settings: vec4<f32>,
     // x: frame_count, y: light_count (<= 32), z: debug_mode, w: quality (1 = low, 2/0 = high, 3 = ultra).
     counts: vec4<u32>,
+    // The glass that ends the haze of a room's own sun (`RoomSun::glass`).
+    // xyz: outward normal, w: distance along it. Zero: no glass.
+    sun_glass: vec4<f32>,
     lights: array<VolumetricLight, 32>,
 }
 
@@ -230,11 +237,20 @@ fn march_half(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let sun2_cos = dot(ray_dir, vol.sun2_dir.xyz);
     let sun1_align = smoothstep(0.05, 0.72, sun1_cos);
     let sun2_align = smoothstep(0.05, 0.72, sun2_cos);
-    let sun1_phase = select(0.0, min(hg_phase(sun1_cos, 0.76), 1.35) * sun1_align, has_sun1);
+    let glass = vol.sun_glass;
+    let has_glass = has_sun1 && dot(glass.xyz, glass.xyz) > 0.5;
+@if(VOL_RT_OCCLUSION) {
+    // Traced shadows hold at any angle, so room dust also scatters sideways.
+    let room_dust = has_glass;
+} @else {
+    let room_dust = false;
+}
+    let sun1_open = min(hg_phase(sun1_cos, 0.76), 1.35) * sun1_align;
+    let sun1_phase = select(0.0, select(sun1_open, hg_phase(sun1_cos, GLASS_FORWARD), room_dust), has_sun1);
     let sun2_phase = select(0.0, min(hg_phase(sun2_cos, 0.76), 1.35) * sun2_align, has_sun2);
 
     var scatter = vec3<f32>(0.0);
-    if is_sky {
+    if is_sky && !has_glass {
         if has_sun1 {
             scatter = scatter + vol.sun_color.rgb * (pow(max(sun1_cos, 0.0), 10.0) * 0.08);
         }
@@ -246,10 +262,20 @@ fn march_half(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
 
         // 1. Directional sun shafts (only along rays oriented within the forward phase lobe).
         if (has_sun1 && sun1_phase > 0.002) || (has_sun2 && sun2_phase > 0.002) {
-            let sun_steps: u32 = select(8u, 5u, vol.counts.w == 1u);
+            let sun_steps: u32 = select(select(8u, 16u, has_glass), 5u, vol.counts.w == 1u);
             // A room's own sun may set a shorter reach, in metres (`RoomSun::reach`).
             let sun_reach = select(vol.settings.w, min(vol.sun_color.w, vol.settings.w), vol.sun_color.w > 0.0);
-            let sun_step_len = min(scene_dist, sun_reach) / f32(sun_steps);
+            var sun_end = min(scene_dist, sun_reach);
+            if has_glass {
+                let toward = dot(glass.xyz, ray_dir);
+                let gap = glass.w - dot(glass.xyz, view.world_position);
+                if gap <= 0.0 {
+                    sun_end = 0.0;
+                } else if toward > 1e-4 {
+                    sun_end = min(sun_end, gap / toward);
+                }
+            }
+            let sun_step_len = sun_end / f32(sun_steps);
 @if(!VOL_RT_OCCLUSION) {
             let clip_cam = view.clip_from_world * vec4<f32>(view.world_position, 1.0);
             let clip_ray = view.clip_from_world * vec4<f32>(ray_dir, 0.0);
