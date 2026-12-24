@@ -39,6 +39,10 @@ The city outside is a second room, `m02af_02a`, with its own art. `taris_city.py
 - Raised ribs run over the crowns, and some crowns carry aerials, like the towers over the Upper City. Only low domes may stand in front of the sun.
 - `DUSK` sets the brightness of the sky and the buildings. `LAMPS` sets the brightness of the windows. Keep the city darker than the apartment. The room's own baked light does not come from the city.
 
+- Speeders and air buses fly between the towers. The original Upper City areas `tar_m02ab` and `tar_m02ac` play a sound named "Air Traffic", but the original view had no vehicles. The vehicles are our own simple shapes. `LANES` sets five lanes with 29 vehicles, between 56 m and 292 m away. The whole timetable repeats after 120 seconds.
+- `lane` searches for the smoothest course that stays at least 3 m clear of every tower. Between flights a vehicle waits 600 m below the city. Vehicles more than 190 m away are only lamps.
+- The `traffic` field of a room manifest holds the vehicles. The engine turns it into a looping clip on the room model, so the vehicles move like an original animated room part. They have no collision.
+
 Unpack the original model once, then build the skyline and pack it with the apartment. `$kjk` is the game binary, `$survey` the room survey and `$apartment` the streamed apartment folder.
 
 ```sh
@@ -238,6 +242,7 @@ The original game treats this module as an indoor area with no sun. The skyline 
 - The dark sheets above the niches and on the deep ribs follow the rails, taper and vents of `lts_pwall04`, like the pillar.
 - The ceiling has a border 115 mm deep around a pale centre. The original ceiling was plain, with its brightest light in the same rectangle.
 - The low sun stands behind the window wall. Two solid blocks behind each window niche stop sunlight from leaking through the joints. Inspect `workside` and `workchair` after any change.
+- A solid `Ceiling block` lies above the ceiling panels. Without it, low sun lights their joints as orange lines one pixel tall, and the lines flicker.
 - The cot lamps light the walls beside the cots and the recesses behind them. The original is darker here.
 
 ## Bedding and dust sheets

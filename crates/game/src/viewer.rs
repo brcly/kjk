@@ -4582,14 +4582,16 @@ pub fn module_scene_with(
             let _ = crate::replacement::draw_meshes(&area_data, &ir, true);
             let fx = ModelFx::read(&parsed);
             let (loops, scripted) = room_clips(&ir);
-            let fx_item = (!loops.is_empty() || !scripted.is_empty() || !fx.emitters.is_empty())
-                .then(|| (loops, scripted, Arc::new(fx.chunks(resolver)), Arc::new(fx)));
             let prepared = art
                 .as_ref()
                 .and_then(|library| library.manifest(module, &room.model))
                 .map(|manifest| {
                     room_art::prepare(manifest, module, art_textures, &ir, &validated.pixels)
                 });
+            let moves = matches!(&prepared, Some(Ok(ready)) if ready.moves());
+            let fx_item =
+                (moves || !loops.is_empty() || !scripted.is_empty() || !fx.emitters.is_empty())
+                    .then(|| (loops, scripted, Arc::new(fx.chunks(resolver)), Arc::new(fx)));
             (ir, grass_tufts, fx_item, prepared)
         });
         let (floor_faces, floor_error) = match floor(resolver, &room.model, &walkable) {
@@ -4606,7 +4608,7 @@ pub fn module_scene_with(
     for (room, (built, floor_faces, floor_error)) in area.rooms.iter().zip(room_results) {
         let room_idx = rooms.len();
         let index = match built {
-            Some((mut ir, grass_tufts, fx_item, prepared)) => {
+            Some((mut ir, grass_tufts, mut fx_item, prepared)) => {
                 let finishes = art.as_ref().and_then(|a| a.finishes.get(&room.model));
                 let original =
                     (live_art && (prepared.is_some() || finishes.is_some())).then(|| Placed {
@@ -4627,6 +4629,10 @@ pub fn module_scene_with(
                         Ok((props, ports)) => {
                             window_light = window_light.or(ports);
                             changed = true;
+                            // Room art can add moving scenery to a room.
+                            if let Some((loops, ..)) = &mut fx_item {
+                                *loops = room_clips(&ir).0;
+                            }
                             furniture.push((room.position, props));
                         }
                         Err(error) => room_assets

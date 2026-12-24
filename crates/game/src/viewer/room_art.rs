@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use asset_odyssey::anim::{AnimationIr, NodeTrack};
 use asset_odyssey::model::{MeshIr, ModelIr, NodeIr, invert_rigid, matrix};
 use asset_odyssey::texture::TextureIr;
 use bevy::math::Vec3;
@@ -150,6 +151,103 @@ struct Section {
     bounce: Vec<Bounce>,
     #[serde(default)]
     furniture: Vec<Furniture>,
+    #[serde(default)]
+    traffic: Option<Traffic>,
+}
+
+/// Distant vehicles that repeat one timetable for as long as the room is
+/// loaded. They are scenery only, without collision or game objects.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Traffic {
+    /// The length of the timetable. It starts again at the first key.
+    seconds: f32,
+    movers: Vec<Mover>,
+}
+
+/// One vehicle. Its surfaces are modelled around their own origin.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Mover {
+    surfaces: Vec<Surface>,
+    keys: Vec<MoverKey>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MoverKey {
+    /// Seconds into the timetable.
+    at: f32,
+    /// Room-local position.
+    place: [f32; 3],
+    /// Unit rotation as x, y, z, w.
+    turn: [f32; 4],
+}
+
+impl Traffic {
+    fn valid(&self) -> bool {
+        (1.0..=3600.0).contains(&self.seconds)
+            && (1..=64).contains(&self.movers.len())
+            && self.movers.iter().all(|mover| {
+                !mover.surfaces.is_empty()
+                    && mover.surfaces.iter().all(|s| s.detail.is_none())
+                    && (1..=512).contains(&mover.keys.len())
+                    && mover.keys.is_sorted_by(|a, b| a.at < b.at)
+                    && mover.keys.iter().all(|key| {
+                        (0.0..=self.seconds).contains(&key.at)
+                            && key.place.iter().all(|v| v.abs() < 10_000.0)
+                            && (0.98..1.02).contains(&key.turn.iter().map(|v| v * v).sum::<f32>())
+                    })
+            })
+    }
+
+    /// Add the vehicles as nodes and their timetable as a looping room clip,
+    /// so that they move exactly as a room's original animated pieces do.
+    fn apply(self, model: &mut ModelIr) {
+        let scale = if model.animation_scale.abs() > 1e-6 {
+            model.animation_scale
+        } else {
+            1.0
+        };
+        let mut tracks = Vec::new();
+        for (index, mover) in self.movers.into_iter().enumerate() {
+            let (rest, turn) = (mover.keys[0].place, mover.keys[0].turn);
+            let name = format!("room_traffic_{index}");
+            let node = model.nodes.len();
+            model.nodes.push(NodeIr {
+                name: name.clone(),
+                parent: None,
+                translation: rest,
+                rotation: turn,
+                world: matrix(rest, turn),
+                animated: true,
+            });
+            model
+                .meshes
+                .extend(mover.surfaces.into_iter().map(|s| s.mesh(node)));
+            tracks.push(NodeTrack {
+                node: name,
+                // Clips hold offsets from the rest position.
+                positions: (mover.keys.iter())
+                    .map(|key| {
+                        let offset =
+                            std::array::from_fn(|axis| (key.place[axis] - rest[axis]) / scale);
+                        (key.at, offset)
+                    })
+                    .collect(),
+                orientations: mover.keys.iter().map(|key| (key.at, key.turn)).collect(),
+            });
+        }
+        model.animations.push(AnimationIr {
+            name: "animloop_traffic".into(),
+            length: self.seconds,
+            transition: 0.0,
+            root: None,
+            tracks,
+            settings: Vec::new(),
+            events: Vec::new(),
+        });
+    }
 }
 
 /// Diffuse return from a nearby fitting, sampled by moving models only.
@@ -433,6 +531,13 @@ pub(super) struct Prepared {
     images: BTreeMap<String, TextureIr>,
 }
 
+impl Prepared {
+    /// Whether the room gains a looping clip of its own.
+    pub(super) fn moves(&self) -> bool {
+        self.section.traffic.is_some()
+    }
+}
+
 pub(super) fn prepare(
     manifest: bundle::Manifest,
     module: &str,
@@ -465,6 +570,7 @@ pub(super) fn prepare(
             !(1.0..=30.0).contains(&w.pitch) || !w.center.iter().all(|v| v.abs() < 10_000.0)
         })
         || section.sun.as_ref().is_some_and(|sun| !sun.valid())
+        || section.traffic.as_ref().is_some_and(|t| !t.valid())
         || !(0..3).all(|i| section.low[i] < section.high[i])
     {
         return Err("incompatible room art manifest".into());
@@ -518,7 +624,9 @@ pub(super) fn prepare(
         }
     }
     let props = section.furniture.iter().flat_map(Furniture::surfaces);
-    for part in section.surfaces.iter().chain(props) {
+    let movers = section.traffic.iter().flat_map(|t| &t.movers);
+    let vehicles = movers.flat_map(|mover| &mover.surfaces);
+    for part in section.surfaces.iter().chain(props).chain(vehicles) {
         if !part.valid() {
             return Err(format!("invalid surface {}", part.texture));
         }
@@ -594,6 +702,9 @@ pub(super) fn apply(
                 .insert(model.meshes.len(), detail);
         }
         model.meshes.push(surface.mesh(node));
+    }
+    if let Some(traffic) = section.traffic {
+        traffic.apply(model);
     }
     bevy::log::info!("Loaded room art for {}/{}", section.module, model.name);
     Ok((section.furniture, section.window_light))
