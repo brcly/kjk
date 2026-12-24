@@ -623,6 +623,8 @@ def surfaces(manifest):
         yield from item.get('surfaces', [])
         for part in item.get('rig', {}).get('parts', {}).values():
             yield from part['surfaces']
+    for mover in (manifest.get('traffic') or {}).get('movers', []):
+        yield from mover['surfaces']
 
 
 def namespace(folder, manifest, prefix):

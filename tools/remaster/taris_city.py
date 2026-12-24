@@ -37,6 +37,14 @@ HAZE = np.array([[70, 66, 96.], [116, 74, 62.]])
 BANDS = 8
 FAR = 175.    # Beyond this many metres a tower uses the hazy, plainer sheets.
 STREET = -170.
+# The air traffic repeats after this many seconds. Each lane gives its nearest
+# and farthest distance, its height, how many vehicles it has, their speed in
+# metres a second, their flights in one timetable and whether they fly back.
+# Every lane stays below the sun, so no vehicle throws a shadow into the room.
+TIMETABLE = 120.
+LANES = ((66, 90, -5.5, 4, 21., 4, False), (55, 95, -9., 4, 19., 3, True),
+         (95, 180, 1., 6, 27., 2, False), (95, 180, -5., 6, 25., 2, True),
+         (190, 330, 9., 9, 32., 1, False))
 
 
 def smooth(a, b, x):
@@ -214,6 +222,9 @@ def tubes(folder):
     save(folder, 'tc_tube', np.repeat(rgb[:, None], 64, axis=1))
     for name, tint in (('tc_beacon', [255, 58, 40]), ('tc_sun', [255, 226, 170])):
         save(folder, name, np.full((16, 16, 3), tint, float))
+    # Head lamps, tail lamps and cabin windows of the air traffic.
+    lamps = np.repeat(np.array([[214, 236, 255], [255, 70, 40], [255, 214, 150.]]), 16, 0)
+    save(folder, 'tc_lamp', np.repeat(lamps[None], 16, 0))
 
 
 def ambient(folder):
@@ -527,7 +538,7 @@ def dome(city):
 
 def skyline(city, rng, taken):
     """Rings of towers. Leave clear sky between them for the low sun."""
-    placed = []
+    placed, built = [], []
     for near, far, count, sizes in ((95, 165, 9, (7, 12)), (180, 300, 16, (10, 19)), (320, 520, 26, (14, 30))):
         tries = 0
         while count and tries < 4000:
@@ -544,12 +555,187 @@ def skyline(city, rng, taken):
             off = abs(np.degrees(bearing)-SUN[0])-np.degrees(np.arctan(radius*1.6/d))
             if off < 7:
                 kind, rise = 'dome', rng.uniform(-.06, .03)
-            tower(city, rng, x, y, radius*{'spire': .62, 'bullet': 1., 'dome': 1.5}[kind],
-                  EYE[2]+d*rise, kind)
+            wide = radius*{'spire': .62, 'bullet': 1., 'dome': 1.5}[kind]
+            tower(city, rng, x, y, wide, EYE[2]+d*rise, kind)
             placed.append((x, y, radius*1.5))
+            # The lower shells reach up to 1.26 times as far as the tower.
+            built.append((x, y, wide*1.26))
             count -= 1
         if count:
             raise ValueError(f'{count} towers did not fit between {near} and {far} m')
+    return built
+
+
+def hull(stations, sides=14):
+    """Loft one closed body along +X. Each station gives x, half width, the
+    height of its middle, its half height and how square its section is."""
+    a = np.linspace(0, 2*np.pi, sides, endpoint=False)
+    rings = []
+    for x, wide, middle, tall, square in stations:
+        c, s = np.cos(a), np.sin(a)
+        rings.append(np.column_stack((np.full(sides, x), wide*np.sign(c)*np.abs(c)**square,
+                                      middle+tall*np.sign(s)*np.abs(s)**square)))
+    p = np.concatenate(rings)
+    i = np.arange(len(p)).reshape(-1, sides)
+    j = np.roll(i, -1, axis=1)
+    tri = np.stack((i[:-1], i[1:], j[1:], j[:-1]), -1).reshape(-1, 4)[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)
+    face = np.cross(p[tri[:, 1]]-p[tri[:, 0]], p[tri[:, 2]]-p[tri[:, 0]])
+    if (face*(p[tri].mean(1)-p.mean(0))).sum() < 0:
+        tri, face = tri[:, ::-1], -face
+    n = np.zeros_like(p)
+    for k in range(3):
+        np.add.at(n, tri[:, k], face)
+    return p, n/np.maximum(1e-9, np.linalg.norm(n, axis=1, keepdims=True)), tri
+
+
+def craft(kind):
+    """Our own simple vehicles: an open speeder and a long air bus. The nose
+    points along +X. Returns the pale hull, the dark trim and the lamps. Each
+    lamp has its colour and its three half sizes."""
+    if kind == 'speeder':
+        pale = [hull([(3.0, .03, .02, .02, 1), (2.5, .42, .04, .13, .8), (1.3, .80, .10, .27, .7),
+                      (-.6, .92, .16, .36, .7), (-2.0, .78, .20, .32, .7), (-2.5, .55, .22, .20, .8),
+                      (-2.55, .03, .22, .03, 1)])]
+        dark = [hull([(.95, .05, .40, .04, 1), (.45, .52, .50, .24, .8), (-.45, .58, .56, .30, .8),
+                      (-1.4, .30, .48, .16, .9), (-1.7, .03, .44, .03, 1)])]
+        pod, wide = [(.2, .05, .2, .05, 1), (0, .26, .2, .26, 1), (-2.4, .30, .24, .30, 1),
+                     (-3.0, .20, .24, .20, 1), (-3.02, .03, .24, .03, 1)], 1.18
+        lamps = [((2.45, y, .06), 0, (.22, .13, .10)) for y in (-.36, .36)]
+        lamps += [((-3.1, y, .24), 1, (.34, .19, .19)) for y in (-wide, wide)]
+    else:
+        pale = [hull([(5.4, .06, -.1, .06, 1), (5.0, .8, .0, .45, .7), (3.7, 1.2, .15, .85, .55),
+                      (-4.0, 1.25, .2, .95, .55), (-5.0, .9, .3, .6, .7), (-5.3, .06, .4, .06, 1)], 16)]
+        # A raised spine, and a dark band that holds the cabin windows.
+        dark = [hull([(2.6, .05, 1.0, .03, 1), (2.0, .4, 1.0, .22, .8), (-3.8, .45, 1.1, .3, .8), (-4.6, .05, 1.0, .05, 1)]),
+                hull([(3.6, .8, .42, .2, .5), (3.2, 1.235, .42, .2, .3), (-3.7, 1.285, .44, .2, .3), (-4.1, .8, .44, .2, .5)])]
+        pod, wide = [(1.0, .06, -.6, .06, 1), (.5, .36, -.6, .34, .9), (-4.2, .4, -.55, .4, .9),
+                     (-5.0, .26, -.5, .26, 1), (-5.02, .04, -.5, .04, 1)], 1.55
+        lamps = [((4.95, y, -.05), 0, (.2, .2, .12)) for y in (-.5, .5)]
+        lamps += [((-5.1, y, -.5), 1, (.4, .25, .25)) for y in (-wide, wide)]
+        lamps += [((x, side*1.26, .43), 2, (.27, .06, .1)) for side in (-1, 1) for x in np.arange(-3.3, 3, .72)]
+    for side in (-1, 1):
+        p, n, tri = hull(pod, 10)
+        dark.append((p+[0, side*wide, 0], n, tri))
+    return pale, dark, lamps
+
+
+def lamp(at, tint, half, boxy):
+    """One glowing solid, a lozenge for a lamp or a flat box for a window."""
+    x, y, z = half
+    square = .15 if boxy else 1
+    p, n, tri = hull([(x*s, y*w, 0, z*w, square) for s, w in ((1, .5), (.8, 1), (-.8, 1), (-1, .5))], 8)
+    return p+at, n, np.full((len(p), 2), [(tint+.5)/3, .5]), tri
+
+
+def lane(rng, taken, near, far, level):
+    """The smoothest course round the view that keeps clear of every tower."""
+    off = np.radians(np.arange(-100, 100.1, 2))
+    reach = np.arange(near, far+.1, 1.)
+    b = np.radians(FACING)+off
+    x = EYE[0]+reach[:, None]*np.cos(b)
+    y = EYE[1]+reach[:, None]*np.sin(b)
+    room = np.min([np.hypot(x-u, y-v)-r for u, v, r in taken], axis=0)
+    cost = np.maximum(0, 7-room)**2 + 1e4*(room < 2)
+    # Walk across the bearings and move up to 4 steps nearer or farther.
+    total, back = cost[:, 0], []
+    steps = np.arange(-4, 5)
+    for k in range(1, len(off)):
+        came = np.clip(np.arange(len(reach))[:, None]+steps, 0, len(reach)-1)
+        price = total[came]+.6*steps**2
+        pick = price.argmin(1)
+        back.append(came[np.arange(len(reach)), pick])
+        total = price.min(1)+cost[:, k]
+    path = [int(total.argmin())]
+    for step in reversed(back):
+        path.append(int(step[path[-1]]))
+    d = np.pad(reach[path[::-1]], 6, mode='edge')
+    soft = np.exp(-(np.arange(-6, 7)/2.5)**2)
+    d = np.convolve(d, soft/soft.sum(), mode='valid')
+    x, y = EYE[0]+d*np.cos(b), EYE[1]+d*np.sin(b)
+    room = min((np.hypot(x-u, y-v)-r).min() for u, v, r in taken)
+    if room < 3:
+        raise ValueError(f'No clear course between {near} and {far} m, best {room:.1f} m')
+    return np.column_stack((x, y, level+.6*np.sin(3*off+rng.uniform(0, 6))))
+
+
+def flights(course, speed, every, phase):
+    """Keys for one vehicle that flies `course` every `every` seconds. Between
+    its flights it waits far below the city."""
+    length = np.r_[0, np.cumsum(np.linalg.norm(np.diff(course, axis=0), axis=1))]
+    spent = length[-1]/speed
+    if spent > every-1:
+        raise ValueError(f'A flight of {spent:.0f} s does not fit in {every} s')
+    way = np.gradient(course, axis=0)
+    yaw = np.unwrap(np.arctan2(way[:, 1], way[:, 0]))
+    bank = np.clip(-np.gradient(yaw)/np.gradient(length)*speed*speed/9.8, -.45, .45)
+
+    def pose(t):
+        t = (t+phase) % every
+        if t > spent:
+            return [*course[0][:2], -600.], [0., 0., 0., 1.]
+        s = t*speed
+        place = [np.interp(s, length, course[:, k]) for k in range(3)]
+        y, b = np.interp(s, length, yaw)/2, np.interp(s, length, bank)/2
+        # The bank turns about the nose first, then the heading about Z.
+        return place, [np.cos(y)*np.sin(b), np.sin(y)*np.sin(b), np.sin(y)*np.cos(b), np.cos(y)*np.cos(b)]
+
+    times = set(np.arange(0, TIMETABLE+.5, 1.).tolist())
+    for k in range(int(TIMETABLE/every)+2):
+        for edge in (k*every-phase, k*every-phase+spent):
+            times |= {edge-.002, edge+.002}
+    keys, last = [], None
+    for t in sorted(x for x in times if 0 <= x <= TIMETABLE):
+        place, turn = pose(t if t < TIMETABLE else 0.)
+        # A turn and its negative are the same. Keep neighbours close.
+        if last is not None and np.dot(turn, last) < 0:
+            turn = [-v for v in turn]
+        last = turn
+        keys.append(dict(at=round(float(t), 4), place=[round(float(v), 4) for v in place],
+                         turn=[round(float(v), 6) for v in turn]))
+    return keys
+
+
+def surface(texture, pieces, **settings):
+    count, out = 0, dict(texture=texture, positions=[], normals=[], uv=[], indices=[], **settings)
+    for p, n, uv, tri in pieces:
+        out['positions'] += np.round(p, 4).tolist()
+        out['normals'] += np.round(n, 5).tolist()
+        out['uv'] += np.round(uv, 4).tolist()
+        out['indices'] += (tri.reshape(-1)+count).tolist()
+        count += len(p)
+    return out
+
+
+def traffic(rng, taken):
+    """Air traffic between the towers. The Upper City plays the sound of it."""
+    movers, ahead = [], np.array([np.cos(np.radians(FACING)), np.sin(np.radians(FACING))])
+    for near, far, level, count, speed, times, back in LANES:
+        course = lane(rng, taken, near, far, level)
+        course = course[::-1] if back else course
+        every = TIMETABLE/times
+        slots = (np.arange(count)+rng.uniform(.15, .75, count))/count*every
+        # Farther vehicles are a little larger, or they would be mere specks.
+        size, glare = (1.1, 1.) if near < 90 else (1.4, 1.5) if near < 190 else (1.5, 3.)
+        for k, phase in enumerate(slots):
+            pale, dark, lamps = craft('bus' if k % 4 == 3 else 'speeder')
+            surfaces = []
+            # Beyond 190 metres only the lamps are large enough to see.
+            for sheet, parts in (('tc_shell', pale), ('tc_rust' if k % 4 == 1 else 'tc_rib', dark)) if near < 190 else ():
+                body = surface(sheet, [(p*size, n, p[:, [0, 2]]/9+[k*.13, .2], tri) for p, n, tri in parts],
+                               lightmap='tc_ambient')
+                # One haze for the whole vehicle, as thick as on the towers
+                # behind it. With less, a hull in shade looks brown.
+                normals = np.concatenate([n for _, n, _ in parts])
+                middle = np.repeat((EYE+[*(near+90)*ahead, level])[None], len(normals), 0)
+                # A little extra light keeps the hull apart from the towers.
+                shade = dusk(middle, normals)+[.22, 0]
+                body['uv2'] = shade.clip(.01, .99).round(5).tolist()
+                surfaces.append(body)
+            lights = [lamp(np.array(at)*size, tint, np.array(half)*size*(1 if tint == 2 else glare), tint == 2)
+                      for at, tint, half in lamps]
+            surfaces.append(surface('tc_lamp', lights, glow=[2.6]*3))
+            movers.append(dict(surfaces=surfaces, keys=flights(course, speed, every, phase)))
+    return dict(seconds=TIMETABLE, movers=movers)
 
 
 def build(survey, glb, dest):
@@ -586,7 +772,7 @@ def build(survey, glb, dest):
         raise ValueError('The model does not match the survey')
     for (sheet, settings), (p, n, uv, tri) in zip(sheets, refine(near)):
         city.add(sheet, p, n, uv, tri, **settings)
-    skyline(city, rng, taken)
+    towers = skyline(city, rng, taken)
     sky(dest, rng)
     strips(dest, rng, 'tc_strip', 16, [[96, 168, 255], [120, 224, 240], [226, 238, 255], [150, 124, 240]],
            [.42, .30, .20, .08], [16, 13, 20.])
@@ -601,6 +787,7 @@ def build(survey, glb, dest):
     bearing, height, colour, air, reach = SUN
     a, e = np.radians([bearing, height])
     way = [np.cos(e)*np.cos(a), np.cos(e)*np.sin(a), np.sin(e)]
+    manifest['traffic'] = traffic(np.random.default_rng(7), taken+towers)
     manifest['sun'] = dict(way=[float(v) for v in way], rgb=colour, air=air, reach=reach)
     (dest/f'{ROOM}.json').write_text(json.dumps(manifest))
     print({s['texture']: len(s['indices'])//3 for s in manifest['surfaces']})

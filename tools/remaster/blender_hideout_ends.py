@@ -109,6 +109,9 @@ def end_walls(parent):
     # backs of the ribs, because even a narrow gap lets a spot of sun through.
     for depth, a, b in [(-7.995, .55, 3.70), (-9.995, 3.50, 10.55), (-7.995, 10.30, 13.85)]:
         s.box('Cove block', 'ribcoat', depth, (a+b)/2, 5.6, .05, b-a, 11.2, 0)
+    # Low sun also came in above the ceiling panels and lit their seams. The
+    # lines were one pixel tall, and they flickered.
+    s.box('Ceiling block', 'ribcoat', 0, 7.25, 11.03, 14.6, 13.7, .22, 0)
     for side in (-1, 1):
         # The low sun stands behind the window wall. Close the space behind
         # both niches and the open joint where the last rib meets the wall.
