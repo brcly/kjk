@@ -625,6 +625,97 @@ def neglected_plaster(rng, dim, coarse, flake, albedo, gloss, height, tall=False
     return albedo, gloss, height
 
 
+def chipped_paint(name, rng, s, t, albedo, gloss, height, cavity):
+    """Old grey-green paint over blue primer and dark steel, as on the original
+    sheet `PLC_RepTab2`. The paint has worn thin in wide patches, flaked off in
+    ragged chips and cracked. The worktop is mapped in metres, so its border,
+    rivets and torn patch stay in place."""
+    dim, top = len(s), name == 'rs_worktop'
+    wide, deep = (1.82, .85) if top else (1.8, 1.8)
+
+    def noise(per_metre):
+        return brushed(rng, dim, max(2, round(per_metre*wide)), max(2, round(per_metre*deep)))
+
+    def rough_edge(first, octaves, fall=.62):
+        total = sum(fall**k*noise(first*2**k) for k in range(octaves))
+        return total/np.sqrt(sum(fall**(2*k) for k in range(octaves)))
+
+    broad = rough_edge(2.4, 7)
+    ragged = rough_edge(9, 6, .74)
+    grit = noise(190)
+    x, y = (s-.5)*1.82, (.5-t)*.85-.058   # Metres on the bench, for the worktop.
+    amount = {'rs_verdigris': 0, 'rs_worktop': -.05, 'rs_louvre': -.75}[name]
+    thin = saturate((broad+.42*ragged+.22*grit+amount-.42)*1.7)
+    flaked = ragged+.42*broad+amount-1.62
+    # Handled edges and the sweep of the right hand are rubbed smooth.
+    rub = np.zeros_like(s)
+    patch = np.zeros_like(s)
+    seam = np.zeros_like(s)
+    lip = np.zeros_like(s)
+    rivet = np.zeros_like(s)
+    if top:
+        rub = np.exp(-((x-.33)/.44)**2-((y+.126)/.26)**2)
+        # A square of newer paint. Two sides still follow the masking tape.
+        # The other two have torn away.
+        tape = np.minimum(.497-x, y+.142)
+        torn = np.minimum(x-.055-.05*ragged-.05*broad, .150-y+.05*ragged+.05*broad)
+        patch = saturate(np.minimum(tape/.0015, torn/.003))
+        lip = band(tape, .003, .002)*saturate(torn/.01)
+        thin *= 1-.8*patch
+        flaked = flaked-.55*patch-.45*rub
+        # The pressed border steps round two clips on the front edge.
+        cx, cy = abs(x), y+.058
+        # The guard hides the front of the plate, so the border sits further in.
+        inset = np.minimum(.8885-cx, np.minimum(.4065-cy, .376+cy))
+        clip = (abs(cx-.47) < .085) & (cy < 0)
+        line = np.where(clip, inset-.062, inset-.042)
+        ends = np.where(cy < 0, np.maximum(abs(abs(cx-.47)-.085), np.maximum(.042-inset, inset-.062)), 9)
+        seam = np.maximum(band(line, .0022, .0018), band(ends, .0022, .0018))
+        lip = np.maximum(lip, .6*band(line-.006, .002, .002))
+        for u in (-.79, -.47, -.158, .158, .47, .79):
+            for v in (-.287, .317):
+                hole = np.hypot(cx*np.sign(x)-u, cy-v)
+                rivet = np.maximum(rivet, saturate((.0062-hole)/.0015))
+                seam = np.maximum(seam, .7*band(hole-.0078, .0012, .0012))
+        thin = saturate(thin+.5*saturate((.05-inset)/.05))
+        flaked = np.maximum(flaked, ragged+.9*saturate((.03-inset)/.03)-1.35)
+    chip = saturate(9*flaked)
+    # Hairline cracks follow the contours of two slow fields.
+    crack = np.zeros_like(s)
+    for k in range(2):
+        slow = rough_edge(2.6, 6, .5)
+        slope = np.hypot(*np.gradient(slow))+1e-4
+        crack = np.maximum(crack, saturate(1.35-abs(slow)/slope)*saturate(noise(5)*1.6-.95))
+    crack *= 1-chip
+    grime = saturate(.34+.30*rough_edge(1.7, 5))
+    if name == 'rs_verdigris':
+        grime = saturate(grime+.17*brushed(rng, dim, 120, 5))
+    albedo = albedo+(6*broad+8*ragged+5*grit)[..., None]
+    # Fine speckles where the top coat has worn through to the primer.
+    fleck = saturate(1.1*noise(75)+.5*ragged-.85)*(1-.6*patch)
+    albedo += (.38*fleck)[..., None]*([80, 97, 100]-albedo)
+    albedo += patch[..., None]*[24, 25, 20]+(13*rub*(1-chip))[..., None]
+    albedo += (.78*thin)[..., None]*(np.array([74, 88, 93])+(9*grit)[..., None]-albedo)
+    albedo += (.30*grime*(1-.6*rub))[..., None]*([60, 68, 60]-albedo)
+    # Dirt collects against the raised edge of every flake.
+    rim = Image.fromarray((255*chip).astype('u1')).filter(ImageFilter.GaussianBlur(dim/420))
+    rim = np.asarray(rim, dtype=np.float32)/255
+    rim = saturate(4*rim*(1-rim))*(1-chip)
+    albedo += (.30*rim)[..., None]*([46, 48, 42]-albedo)
+    albedo += (.93*chip)[..., None]*(np.array([44, 48, 50])+(7*ragged)[..., None]-albedo)
+    rust = saturate(noise(34)*.9-.75)*chip
+    albedo += (.55*rust)[..., None]*([92, 63, 42]-albedo)
+    albedo += (.6*crack)[..., None]*([38, 41, 38]-albedo)
+    albedo += (.82*seam)[..., None]*([30, 33, 32]-albedo)
+    albedo += (18*lip)[..., None]+(16*rivet)[..., None]
+    score = scratches(rng, dim, 150, length_scale=.5)
+    bare = saturate(.30*score*(.35+rub)+.20*saturate(4*chip*(1-chip))+.18*rivet)
+    height = height+.10*patch-.42*chip-.30*crack-.75*seam+.25*lip+.5*rivet-.05*score+.02*grit*(1-chip)
+    gloss = gloss+.07*grime+.05*thin-.13*chip-.13*rub+.22*rust
+    cavity = cavity-.30*chip*rim-.35*crack-.5*seam
+    return albedo, gloss, height, cavity.clip(.2, 1), bare
+
+
 def finish(name, color, rough, metal, save, cabin_finish=False, *, service_wear=False):
     # Start with exactly the same enamel grain on serviceable and failed doors.
     scorched = name == 'rs_burn'
@@ -655,8 +746,10 @@ def finish(name, color, rough, metal, save, cabin_finish=False, *, service_wear=
     if name in ('rs_issue', 'rs_pad', 'rs_crown', 'rs_deckpress', 'rs_passdeck') or pressed_walk:
         dim = 1536
     liner = stock == 'rs_liner'
+    if name == 'rs_worktop':
+        dim = 2048
     if liner or (service_wear and name == 'rs_case') or name in (
-            'rs_verdigris', 'rs_worktop', 'rs_drum', 'rs_slate', 'rs_flag', 'rs_sage', 'rs_ink'):
+            'rs_verdigris', 'rs_louvre', 'rs_drum', 'rs_slate', 'rs_flag', 'rs_sage', 'rs_ink'):
         dim = 1024
     t, s = (np.indices((dim, dim), dtype=np.float32)+.5)/dim
     fine = rng.standard_normal(s.shape, dtype=np.float32)
@@ -940,6 +1033,9 @@ def finish(name, color, rough, metal, save, cabin_finish=False, *, service_wear=
         if name in ('rs_jamb', 'rs_sill', 'rs_fold'):
             # Low sun rakes across the window returns and picks out every mark.
             hair *= .12
+        elif name == 'rs_pier':
+            # The bench lamp does the same to the wall behind it.
+            hair *= .25
         grain = brushed(rng, dim, 9, dim//2)*metal
         polish = brushed(rng, dim, 17, 91)
         # Metal grain runs in short overlapping strokes. Grease disrupts
@@ -1299,38 +1395,8 @@ def finish(name, color, rough, metal, save, cabin_finish=False, *, service_wear=
             cavity -= .32*fold
             albedo *= (1-.36*fold)[..., None]
             gloss += .09*fold
-    if name in ('rs_verdigris', 'rs_worktop'):
-        # The cast frame and the removable sheet have the same oxidised
-        # finish. Broad blooms survive the reduction to gameplay distance.
-        cloud = .74*field(rng, dim, 31) + .63*coarse + .57*flake
-        grain = field(rng, dim, 145) + .45*fine
-        bloom = saturate(.47*cloud+.22*grain-.08)
-        pits = saturate(-.38*cloud-.64*grain-.56)
-        scoring = scratches(rng, dim, 235, length_scale=.44)
-        drag = brushed(rng, dim, 22, 457)
-        albedo += bloom[..., None]*[20, 31, 32] - pits[..., None]*[45, 52, 42]
-        albedo += (6*drag+6*cloud)[..., None]
-        height += .085*bloom - .16*pits - .037*scoring
-        gloss += .085*bloom + .09*pits - .12*scoring - .026*drag
-        cavity -= .27*pits
-        bare = saturate(bare+.64*scoring)
-        if name == 'rs_worktop':
-            # Metres in the plate's own UV chart. The pad sits to the
-            # left, the right hand sweeps the tool across the clear side.
-            x, y = (s-.5)*1.82, (.5-t)*.85-.058
-            reach = np.exp(-((x-.33)/.44)**2-((y+.126)/.26)**2)
-            arc = np.hypot(x+.53, y+.126)
-            sweep = band(arc-.82, .079, .126)*reach
-            margin = np.minimum(.8885-abs(x), .4065-abs(y+.058))
-            rim = saturate((.044-margin+.012*cloud+.007*grain)*31)
-            dragline = brushed(rng, dim, 9, 343)
-            rub = saturate((.78*reach+.32*sweep)*(1+.23*flake)+.14*dragline)
-            albedo += rub[..., None]*[32, 28, 23] - rim[..., None]*[42, 45, 40]
-            # Fine scoring through the polish where the bit is set down.
-            albedo += (9*dragline*reach)[..., None]
-            gloss -= .17*rub
-            cavity -= .27*rim
-            bare = saturate(bare + rub*(.11+.51*scoring))
+    if name in ('rs_verdigris', 'rs_worktop', 'rs_louvre'):
+        albedo, gloss, height, cavity, bare = chipped_paint(name, rng, s, t, albedo, gloss, height, cavity)
     substrate = [157, 161, 162] if tread else [201, 199, 188]
     albedo += bare[..., None]*(substrate-albedo)
     if name == 'rs_passdeck':

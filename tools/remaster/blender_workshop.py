@@ -92,7 +92,6 @@ def tools(parent):
     tube(s, 'Tip', 'brass', [(.337,.008,.811),(.47,-.052,.804)],.004)
     tube(s, 'Pick', 'alloy', [(.673,-.175,.811),(.775,.105,.811)],.011)
     tube(s, 'Point', 'brass', [(.650,-.25,.803),(.675,-.171,.811)],.003)
-    plate(s, 'Shim', 'alloy', [(.209,-.14),(.495,-.14),(.492,.004),(.205,0)], .800,.802,.0008)
 
 
 def bench(parent):
@@ -116,14 +115,21 @@ def bench(parent):
             plate(s, 'Recess', 'seal', outline(.021,.021,.009,x,-.437),.798,.8005,.0004)
             plate(s, 'Captive head', 'alloy', outline(.014,.014,.006,x,-.437),.8,.802,.0005)
         s.box('Lip wear strip', 'louvre', .52*side,-.545,.800,.755,.004,.018,.001)
+    # Clips hold the glass of the light strips, with a cap on each corner.
+    for x in (-.6,-.2,.2,.6):
+        s.box('Lamp clip', 'iron', x,.366,.834,.014,.034,.030,.002)
+    for side in (-1,1):
+        for y in (-.27,.05):
+            s.box('Lamp clip', 'iron', side*.913,y,.834,.036,.014,.030,.002)
+        s.box('Lamp corner', 'iron', side*.913,.366,.834,.036,.036,.032,.003)
     tools(parent)
-    # Break up the corrosion along the long worktop without tiling the
-    # same stain twice across it. Preserve the monitor's dedicated UVs.
+    # One repeat of the worn paint covers 1.8 m, so no chip shows twice along
+    # the front. Preserve the monitor's dedicated UVs.
     for obj in parent.all_objects:
         if obj.active_material.name == 'rs_verdigris':
             for loop in obj.data.uv_layers.active.data:
-                loop.uv.x *= .48
-                loop.uv.y *= .81
+                loop.uv.x *= .55
+                loop.uv.y *= .55
 
 
 def light(parent):

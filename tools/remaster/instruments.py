@@ -41,7 +41,7 @@ def alignment_scope(rgb):
     """Amber alignment trace on the small articulated workshop display."""
     canvas = Image.new('RGB', (1024, 1024), (12, 14, 12))
     d = ImageDraw.Draw(canvas)
-    ink, fine = (74, 26, 10), (117, 59, 16)
+    ink, fine = (128, 24, 8), (152, 78, 16)
     d.rectangle((23, 109, 1001, 915), fill=tuple(rgb), outline=ink, width=9)
     for x in range(70, 1000, 54):
         d.line((x, 119, x, 904), fine, 2)
