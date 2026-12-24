@@ -53,7 +53,7 @@ const MAX_LIGHTS: usize = 32;
 const MAX_DIST: f32 = 36.0;
 const LOCAL_DENSITY: f32 = 0.0065;
 const SUN_DENSITY: f32 = 0.009;
-const UNIFORM_WORDS: usize = 7 + MAX_LIGHTS * 4;
+const UNIFORM_WORDS: usize = 8 + MAX_LIGHTS * 4;
 const UNIFORM_BYTES: usize = UNIFORM_WORDS * 16;
 
 /// Fitted lights of the active scene kept on CPU for volumetric selection (`scene.rs`).
@@ -75,6 +75,8 @@ pub(crate) struct VolLight {
 pub(crate) struct VolumetricState {
     pub(crate) sun_dir: Vec4,
     pub(crate) sun_color: Vec4,
+    /// The glass that ends a room's own sun haze (`RoomSun::glass`), or zero.
+    pub(crate) sun_glass: Vec4,
     pub(crate) sun2_dir: Vec4,
     pub(crate) sun2_color: Vec4,
     pub(crate) light_count: u32,
@@ -86,6 +88,7 @@ impl Default for VolumetricState {
         Self {
             sun_dir: Vec4::ZERO,
             sun_color: Vec4::ZERO,
+            sun_glass: Vec4::ZERO,
             sun2_dir: Vec4::ZERO,
             sun2_color: Vec4::ZERO,
             light_count: 0,
@@ -212,6 +215,7 @@ fn gather_volumetric_lights(
         .as_ref()
         .and_then(|air| air.air.as_ref())
         .map_or(Vec3::ONE, |air| air.colour);
+    let mut sun_glass = Vec4::ZERO;
     let (sun_dir, sun_color, sun2_dir, sun2_color) = if let Some(loaded) = primary.get() {
         let has_both = loaded.probes.sun.is_some() && loaded.probes.sun2.is_some();
         let sun_scale = if has_both { 0.62 } else { 1.0 };
@@ -226,7 +230,12 @@ fn gather_volumetric_lights(
         let sun = loaded.probes.sun.map(|sun| (sun.way, sun.colour));
         let room = kjk_game::light_probes::room_sun(loaded, preview.as_deref());
         let (air, reach) = match (sun, &loaded.images.room_art.sun) {
-            (None, Some(own)) => (own.air, own.reach),
+            (None, Some(own)) => {
+                if room.is_some() {
+                    sun_glass = own.glass_plane();
+                }
+                (own.air, own.reach)
+            }
             _ => (1.0, 0.0),
         };
         let s1 = sun
@@ -256,12 +265,14 @@ fn gather_volumetric_lights(
         if state.light_count != 0
             || state.sun_dir != sun_dir
             || state.sun_color != sun_color
+            || state.sun_glass != sun_glass
             || state.sun2_dir != sun2_dir
             || state.sun2_color != sun2_color
         {
             *state = VolumetricState {
                 sun_dir,
                 sun_color,
+                sun_glass,
                 sun2_dir,
                 sun2_color,
                 light_count: 0,
@@ -394,6 +405,7 @@ fn gather_volumetric_lights(
     *state = VolumetricState {
         sun_dir,
         sun_color,
+        sun_glass,
         sun2_dir,
         sun2_color,
         light_count: count as u32,
@@ -644,8 +656,10 @@ pub(crate) fn cull_volumetrics(
 ) -> CulledVolumetrics {
     let view_from_world = world_from_view.inverse();
     let cam_pos = world_from_view.w_axis.truncate();
-    let sun1_visible =
-        state.sun_dir.w > 0.5 && sun_in_frustum(view_from_world, proj, state.sun_dir.truncate());
+    // Haze behind glass also scatters sideways, so it shows from every angle.
+    let sun1_visible = state.sun_dir.w > 0.5
+        && (state.sun_glass != Vec4::ZERO
+            || sun_in_frustum(view_from_world, proj, state.sun_dir.truncate()));
     let sun2_visible =
         state.sun2_dir.w > 0.5 && sun_in_frustum(view_from_world, proj, state.sun2_dir.truncate());
 
@@ -800,6 +814,11 @@ fn pack_uniform(
         &mut bytes,
         &mut at,
         [frame_count, light_count, debug_mode(), quality],
+    );
+    write_words(
+        &mut bytes,
+        &mut at,
+        state.sun_glass.to_array().map(f32::to_bits),
     );
     for i in 0..MAX_LIGHTS {
         let light = lights_slice.get(i).copied().unwrap_or(VolLight::default());

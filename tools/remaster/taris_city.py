@@ -24,8 +24,11 @@ FACING = 135.
 # A low sun in the gap between the towers. The engine traces its light and
 # shadows through the apartment windows. Bearing and height in degrees, linear
 # colour, the share of the usual haze it raises in the air, and how many metres
-# from the camera that haze reaches. The short reach keeps the shafts indoors.
-SUN = (152., 11., [3.4, 1.25, .38], .4, 17.)
+# from the camera that haze reaches.
+SUN = (152., 11., [5.1, 1.8, .6], 6.5, 36.)
+# The plane of the window glass: its outward normal and its distance along it.
+# The haze stops there, so the view of the city stays clear.
+GLASS = [-.5**.5, .5**.5, 0., 46.62]
 SPAN = 230.   # Degrees of sky painted around FACING.
 LOW, HIGH = -40., 75.
 # The apartment is dim. Hold the city at a dusk level so that the room stays
@@ -788,7 +791,7 @@ def build(survey, glb, dest):
     a, e = np.radians([bearing, height])
     way = [np.cos(e)*np.cos(a), np.cos(e)*np.sin(a), np.sin(e)]
     manifest['traffic'] = traffic(np.random.default_rng(7), taken+towers)
-    manifest['sun'] = dict(way=[float(v) for v in way], rgb=colour, air=air, reach=reach)
+    manifest['sun'] = dict(way=[float(v) for v in way], rgb=colour, air=air, reach=reach, glass=GLASS)
     (dest/f'{ROOM}.json').write_text(json.dumps(manifest))
     print({s['texture']: len(s['indices'])//3 for s in manifest['surfaces']})
 
