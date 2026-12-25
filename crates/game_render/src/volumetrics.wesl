@@ -422,7 +422,16 @@ fn march_half(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         }
     }
 
-    scatter = sanitize_hdr(min(scatter * vol.settings.x, vec3<f32>(0.15)));
+    scatter = scatter * vol.settings.x;
+    // An outdoor sun of a remastered area (`RoomSun::reach`, no glass) keeps
+    // its colour at the limit. Cutting each channel alone turns an orange
+    // sun's haze green.
+    if has_sun1 && !has_glass && vol.sun_color.w > 0.0 {
+        let peak = max(scatter.r, max(scatter.g, scatter.b));
+        scatter = scatter * min(1.0, 0.26 / max(peak, 1e-5));
+    }
+    let most = select(0.15, 0.26, has_sun1 && !has_glass && vol.sun_color.w > 0.0);
+    scatter = sanitize_hdr(min(scatter, vec3<f32>(most)));
     return vec4<f32>(scatter, raw_dist);
 }
 }

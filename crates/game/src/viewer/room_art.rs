@@ -153,6 +153,43 @@ struct Section {
     furniture: Vec<Furniture>,
     #[serde(default)]
     traffic: Option<Traffic>,
+    #[serde(default)]
+    plants: Vec<Plants>,
+}
+
+/// Clumps of grass that the room file adds to the original's, such as the
+/// grass that hangs from a cliff's lip.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Plants {
+    /// The lightmap that `Plant::lightmap_uv` reads.
+    pub lightmap: Option<String>,
+    /// Whether they only fill ground that the original left without grass.
+    /// A clump close to one of the original's is then left out.
+    #[serde(default)]
+    pub fill: bool,
+    pub clumps: Vec<Plant>,
+}
+
+/// One clump: its foot, the ground's normal, its size, its kind (the
+/// grass's own numbers, `game_grass`) and its place in the lightmap.
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Plant {
+    pub foot: [f32; 3],
+    pub normal: [f32; 3],
+    pub size: f32,
+    pub kind: u8,
+    pub lightmap_uv: [f32; 2],
+}
+
+impl Plant {
+    fn valid(&self) -> bool {
+        self.foot.iter().all(|v| v.abs() < 10_000.0)
+            && (Vec3::from_array(self.normal).length() - 1.0).abs() < 0.02
+            && (0.05..=4.0).contains(&self.size)
+            && self.kind < 8
+            && self.lightmap_uv.iter().all(|v| v.is_finite())
+    }
 }
 
 /// Distant vehicles that repeat one timetable for as long as the room is
@@ -455,6 +492,8 @@ impl Rig {
 pub struct Assets {
     pub sun: Option<RoomSun>,
     pub(crate) bounce: Vec<Bounce>,
+    /// The added grass by the number of its room's model, in game space.
+    pub plants: Vec<(usize, Plants)>,
     pub(crate) probe_lit: BTreeSet<usize>,
     pub detail: BTreeMap<usize, BTreeMap<usize, Detail>>,
     pub textures: BTreeSet<String>,
@@ -576,8 +615,10 @@ pub(super) fn prepare(
     if section.version != 1
         || section.module != module
         || section.room != model.name
-        || section.surfaces.is_empty()
-        || section.cuts.is_empty()
+        // A section may bring only a sun and keep all of the original room.
+        || section.surfaces.is_empty() != section.cuts.is_empty()
+        || (section.surfaces.is_empty() && section.sun.is_none() && section.plants.is_empty())
+        || section.plants.iter().flat_map(|p| &p.clumps).any(|plant| !plant.valid())
         || section.bounce.len() > 64
         || section.bounce.iter().any(|b| {
             !(0.05..=12.0).contains(&b.radius)
@@ -614,7 +655,9 @@ pub(super) fn prepare(
             }
         }
         let removed = (mesh.indices.len() - kept.len()) / 3;
-        if removed != expected || removed == 0 || mesh.skinned || mesh.dangly.is_some() {
+        // A mesh that sways can only go as a whole.
+        let sways = mesh.dangly.is_some() && !kept.is_empty();
+        if removed != expected || removed == 0 || mesh.skinned || sways {
             return Err(format!(
                 "{} does not match the section layout ({removed} triangles)",
                 node.name
@@ -689,6 +732,12 @@ pub(super) fn apply(
     for mut b in section.bounce {
         b.at = std::array::from_fn(|i| b.at[i] + origin[i]);
         assets.bounce.push(b);
+    }
+    for mut plants in section.plants {
+        for plant in &mut plants.clumps {
+            plant.foot = std::array::from_fn(|i| plant.foot[i] + origin[i]);
+        }
+        assets.plants.push((index, plants));
     }
     assets.textures.extend(images.keys().cloned());
     validated.images.extend(images);

@@ -242,6 +242,7 @@ pub mod stream_policy;
 #[cfg(feature = "probes")]
 pub mod stream_probes;
 pub mod sun;
+pub mod sun_shade;
 pub mod surface;
 pub mod surroundings;
 pub mod systems;

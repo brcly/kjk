@@ -33,6 +33,10 @@ struct GrassParams {
     // (0: none); its colour.
     flash_at: vec4<f32>,
     flash_colour: vec4<f32>,
+    // A remastered area's low sun: the way towards it, and 1 while it shows.
+    // Then its linear colour.
+    sun_way: vec4<f32>,
+    sun_colour: vec4<f32>,
 }
 
 // `GrassParams::shape.w`: see `grass.rs`.
@@ -63,6 +67,8 @@ struct Vertex {
     @location(3) sway: f32,
     @location(4) base: vec3<f32>,
     @if(GRASS_VERTEX_LIT) @location(5) color: vec4<f32>,
+    // The share of the low sun that reaches the vertex.
+    @location(6) sun: f32,
 }
 
 @if(PREPASS_PIPELINE) {
@@ -80,6 +86,8 @@ struct Varyings {
     @location(2) world_position: vec3<f32>,
     @location(3) fade: f32,
     @if(GRASS_VERTEX_LIT) @location(4) color: vec3<f32>,
+    // x: the share of the low sun, y: the height in the tuft from 0 to 1.
+    @location(5) sun: vec2<f32>,
 }
 }
 
@@ -220,10 +228,31 @@ fn vertex(vertex: Vertex) -> Varyings {
     out.uv_b = vertex.uv_b;
     out.world_position = world;
     out.fade = fade_at(base);
+    out.sun = vec2<f32>(vertex.sun, vertex.sway);
 @if(GRASS_VERTEX_LIT) {
     out.color = vertex.color.rgb;
 }
     return out;
+}
+
+// Dry grass in a low sun. `shaded` is the tuft in the area's own light, and
+// `blade` its linear texture.
+fn sunlit(shaded: vec3<f32>, blade: vec3<f32>, share: f32, height: f32, at: vec3<f32>) -> vec3<f32> {
+    let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
+    // The original grass is gold and brown. The brighter output of Enhanced
+    // lighting turns its darkest blades red, so they move back to gold.
+    let straw = vec3<f32>(1.55, 0.98, 0.34);
+    let tint = mix(blade, straw * dot(blade, luma), 0.55);
+    let base = mix(shaded, straw * dot(shaded, luma), 0.45);
+    // Other blades keep light from the roots.
+    let depth = mix(0.38, 1.0, smoothstep(0.0, 0.75, height));
+    let toward = normalize(at - view.world_position);
+    let facing = dot(toward, grass.sun_way.xyz);
+    // The blades stand upright, so a low sun strikes them nearly square.
+    let front = 1.15 + 0.55 * max(-facing, 0.0);
+    // Seen against the sun, light comes through the thin blades.
+    let through = 4.5 * pow(max(facing, 0.0), 5.0) * smoothstep(0.1, 1.0, height);
+    return base * depth + tint * grass.sun_colour.rgb * (share * depth * (front + through));
 }
 
 /// The motion twin's main pass: every corner at one point, nothing drawn
@@ -291,6 +320,9 @@ fn fragment(in: Varyings) -> @location(0) vec4<f32> {
         if linear_main {
             colour = decode_22(colour);
         }
+    }
+    if grass.sun_way.w > 0.5 && linear_main {
+        colour = sunlit(colour, decode_22(texel.rgb), in.sun.x, in.sun.y, in.world_position);
     }
     if (flags & FOGGED) != 0u {
         var fog_col = grass.fog_color.rgb;

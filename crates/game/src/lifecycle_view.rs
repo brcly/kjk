@@ -581,6 +581,28 @@ fn game_screen(
     *ours = true;
 }
 
+/// Returns the memory that a load freed to the system. glibc keeps freed
+/// memory for itself, and a load frees every texture and mesh that it read
+/// once the GPU has them. On Dantooine that was over 1 GB. Other systems'
+/// allocators return it on their own. A thread of its own does the work, so
+/// that no frame waits for it.
+fn give_back_memory() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        let trim = || {
+            let start = Instant::now();
+            // SAFETY: `malloc_trim` takes no pointers and any thread may call it.
+            let freed = unsafe { libc::malloc_trim(0) } == 1;
+            let ms = (start.elapsed().as_secs_f32() * 1000.0).round();
+            info!(target: "lifecycle", ms, freed, "gave the load's freed memory back");
+        };
+        let thread = std::thread::Builder::new().name("memory trim".into());
+        if let Err(e) = thread.spawn(trim) {
+            bevy::log::warn!(target: "lifecycle", "no thread to give memory back: {e}");
+        }
+    }
+}
+
 /// Once the module is in: a moment, and then until the new scene can be
 /// drawn whole (`Picture`), then the fade; the screen's alpha. A scene
 /// already ready fades after the moment, as it always did. The world's
@@ -604,6 +626,7 @@ fn settle(loading: &mut Loading, overlay: &mut Overlay, picture: &Picture, game:
             }
             let ms = (committed.elapsed().as_secs_f32() * 1000.0).round();
             info!(target: "lifecycle", ms, "the loading screen lifts, the area drawn");
+            give_back_memory();
             let now = Instant::now();
             overlay.fading = Some((committed, now));
             now

@@ -51,6 +51,8 @@
 //! Without a motion prepass there are no twins and nothing costs more.
 
 use asset_odyssey::grass::Tuft;
+mod blades;
+
 use bevy::asset::{RenderAssetUsages, uuid_handle};
 use bevy::camera::primitives::Aabb;
 use bevy::camera::visibility::{NoAutoAabb, VisibilityRange};
@@ -83,13 +85,20 @@ const SWAY: MeshVertexAttribute =
 const BASE: MeshVertexAttribute =
     MeshVertexAttribute::new("GrassBase", 988_540_918, VertexFormat::Float32x3);
 
+/// The share of a remastered area's low sun that reaches the vertex
+/// (`sun_shade::shares`). It is 0 in an area without such a sun.
+const SUN: MeshVertexAttribute =
+    MeshVertexAttribute::new("GrassSun", 988_540_919, VertexFormat::Float32);
+
 /// A room's grass mesh: the room's index in `LoadedScene::rooms`. Each also
 /// carries the game's `scene::RoomPart`, which the room culling reads.
 #[derive(Component)]
 struct GrassOf(usize);
 /// The grass's shader, which imports the game's `kjk::lighting`.
-pub const SHADERS: &[kjk_game::shader_checks::SystemShader] =
-    &[kjk_game::system_shader!("grass.wesl")];
+pub const SHADERS: &[kjk_game::shader_checks::SystemShader] = &[
+    kjk_game::system_shader!("grass.wesl"),
+    kjk_game::system_shader!("blades.wesl"),
+];
 
 /// Whole within this distance (metres), and swaying (EXE-NOTES
 /// `GRASS_FADE`, `GRASS_WIND`).
@@ -134,7 +143,7 @@ pub const SYSTEM: kjk_game::systems::SystemCrate = kjk_game::systems::SystemCrat
     shaders: SHADERS,
     // The grass is spawned from the area as loaded (`SceneGrass`).
     area_builders: &[],
-    vertex_attributes: &[("sway", SWAY), ("base", BASE)],
+    vertex_attributes: &[("sway", SWAY), ("base", BASE), ("sun", SUN)],
     probes: PROBES,
 };
 
@@ -190,6 +199,14 @@ fn stand_in(words: &[&str], entity: Entity, world: &mut World) {
         ["1", "1"] => (true, true),
         _ => return,
     };
+    // Older stores learned grass whose meshes had no `SUN` yet.
+    let has_sun = world
+        .get::<Mesh3d>(entity)
+        .and_then(|mesh| world.resource::<Assets<Mesh>>().get(&mesh.0))
+        .is_some_and(|mesh| matches!(mesh.try_attribute_option(SUN), Ok(Some(_))));
+    if !has_sun {
+        return;
+    }
     // Skip stale remembered `vertex_lit` pairs whose stand-in mesh lacks
     // `Mesh::ATTRIBUTE_COLOR` (older stores learned `grass _ 1` on lightmapped
     // patches that have no vertex colour attribute).
@@ -249,6 +266,17 @@ impl Plugin for GrassPlugin {
             .insert(&CLOCK, kjk_game::shader_data::buffer_of(&Vec4::ZERO));
         game_render::warmup::register_stand_ins(app, WARMUP_KIND, 2, stand_in);
         game_render::extract_gates::gate_material::<GrassMaterial>(app);
+        game_render::extract_gates::gate_material::<blades::BladeMaterial>(app);
+        app.add_plugins(MaterialPlugin::<blades::BladeMaterial>::default())
+            .init_resource::<blades::BladeMeshes>()
+            .add_systems(
+                Update,
+                (
+                    game_render::vram_pressure::rebind_material::<blades::BladeMaterial>
+                        .after(game_render::vram_pressure::rebind_replaced),
+                    blades::show.after(scene::RoomsCulled),
+                ),
+            );
         app.add_plugins(MaterialPlugin::<GrassMaterial>::default())
             .add_systems(
                 Update,
@@ -276,6 +304,7 @@ impl Plugin for GrassPlugin {
                         .before(console::ConsoleQueue),
                 ),
             )
+            .add_systems(PostUpdate, sun.before(bevy::asset::AssetEventSystems))
             .add_systems(
                 PostUpdate,
                 flash
@@ -307,6 +336,11 @@ pub struct GrassParams {
     /// Its colour: its keyed colour × its multiplier, added to the stored
     /// (gamma-encoded) values the shader works on.
     pub flash_colour: Vec4,
+    /// The way towards a remastered area's low sun in Bevy space, and 1 while
+    /// that sun is shown (`sun`).
+    pub sun_way: Vec4,
+    /// The sun's linear colour.
+    pub sun_colour: Vec4,
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
@@ -423,6 +457,7 @@ impl Material for GrassMaterial {
             Mesh::ATTRIBUTE_UV_1.at_shader_location(2),
             SWAY.at_shader_location(3),
             BASE.at_shader_location(4),
+            SUN.at_shader_location(6),
         ];
         if key.bind_group_data.vertex_lit {
             attrs.push(Mesh::ATTRIBUTE_COLOR.at_shader_location(5));
@@ -497,7 +532,7 @@ impl Material for GrassMaterial {
 /// u from 0.5 when odd, v from 0.5 from the third), its v rising up the
 /// quad as the game's do (the other way round stands the tufts on their
 /// heads: flowers at the ground).
-fn patch_mesh(tufts: &[Tuft], colors: Option<&[[f32; 4]]>, quad: f32) -> Mesh {
+fn patch_mesh(tufts: &[Tuft], colors: Option<&[[f32; 4]]>, sunlit: &[[f32; 2]], quad: f32) -> Mesh {
     let mut positions = Vec::with_capacity(tufts.len() * 4);
     let mut uvs = Vec::with_capacity(tufts.len() * 4);
     let mut indices = Vec::with_capacity(tufts.len() * 6);
@@ -546,6 +581,15 @@ fn patch_mesh(tufts: &[Tuft], colors: Option<&[[f32; 4]]>, quad: f32) -> Mesh {
         tufts
             .iter()
             .flat_map(|tuft| [tuft.position; 4])
+            .collect::<Vec<_>>(),
+    )
+    .with_inserted_attribute(
+        SUN,
+        (0..tufts.len())
+            .flat_map(|index| {
+                let [foot, tip] = sunlit.get(index).copied().unwrap_or([0.0; 2]);
+                [foot, foot, tip, tip]
+            })
             .collect::<Vec<_>>(),
     )
     .with_inserted_indices(Indices::U32(indices));
@@ -678,6 +722,55 @@ fn params(
         wind: wind.extend(0.0).extend(0.0),
         flash_at: Vec4::ZERO,
         flash_colour: Vec4::ZERO,
+        sun_way: Vec4::ZERO,
+        sun_colour: Vec4::ZERO,
+    }
+}
+
+/// The share of the area's low sun that reaches each tuft's foot and tip.
+/// Empty in an area without such a sun.
+fn sunlit(solid: Option<&kjk_game::sun_shade::Ground>, tufts: &[Tuft], quad: f32) -> Vec<[f32; 2]> {
+    let Some(solid) = solid else {
+        return Vec::new();
+    };
+    let points: Vec<Vec3> = tufts
+        .iter()
+        .flat_map(|tuft| {
+            let foot = Vec3::from_array(tuft.position);
+            [foot + Vec3::Z * 0.1, foot + Vec3::Z * quad * tuft.size]
+        })
+        .collect();
+    kjk_game::sun_shade::shares(solid, &points)
+        .as_chunks::<2>()
+        .0
+        .to_vec()
+}
+
+/// The low sun of the area the player is in, put into the grass's materials
+/// when it changes. It goes out when the original graphics are shown.
+fn sun(
+    primary: PrimaryScene,
+    preview: Option<Res<kjk_game::scene::room_switch::Preview>>,
+    mut grass: ResMut<Assets<GrassMaterial>>,
+    mut blades: ResMut<Assets<blades::BladeMaterial>>,
+) {
+    let light = primary
+        .get()
+        .and_then(|scene| kjk_game::light_probes::room_sun(scene, preview.as_deref()));
+    let (way, colour) = light.map_or((Vec4::ZERO, Vec4::ZERO), |(way, colour)| {
+        (way.extend(1.0), colour.extend(0.0))
+    });
+    blades::sun(way, colour, &mut blades);
+    let stale: Vec<_> = grass
+        .iter()
+        .filter(|(_, m)| m.params.sun_way != way || m.params.sun_colour != colour)
+        .map(|(id, _)| id)
+        .collect();
+    for id in stale {
+        if let Some(mut material) = grass.get_mut(id) {
+            material.params.sun_way = way;
+            material.params.sun_colour = colour;
+        }
     }
 }
 
@@ -770,12 +863,18 @@ fn spawn(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<GrassMaterial>>,
     mut images: ResMut<Assets<Image>>,
+    (mut blade_materials, mut buffers, blade_meshes): (
+        ResMut<Assets<blades::BladeMaterial>>,
+        ResMut<Assets<ShaderBuffer>>,
+        Res<blades::BladeMeshes>,
+    ),
+    old_blades: Query<(Entity, Option<&CellMember>), With<blades::Blades>>,
     mut spawned_cells: Local<std::collections::BTreeMap<RenderCell, (Entity, bool)>>,
 ) {
     let Some(scenes) = scenes else {
         if !spawned_cells.is_empty() {
             spawned_cells.clear();
-            for (patch, _) in &old {
+            for (patch, _) in old.iter().chain(&old_blades) {
                 commands.entity(patch).try_despawn();
             }
         }
@@ -795,7 +894,7 @@ fn spawn(
             continue;
         }
         // Despawn any prior grass patches belonging to this cell (e.g. LightingMode toggle).
-        for (patch, member) in &old {
+        for (patch, member) in old.iter().chain(&old_blades) {
             if member.is_none_or(|m| m.0 == cell) {
                 commands.entity(patch).try_despawn();
             }
@@ -813,6 +912,50 @@ fn spawn(
         let art = images.add(grass_art(art, enhanced));
         let is_dormant = entry.state != scene::CellRenderState::Active;
         let mut lightmaps = std::collections::BTreeMap::new();
+        let solid = loaded
+            .images
+            .room_art
+            .sun
+            .map(|_| kjk_game::sun_shade::Ground::new(loaded));
+        let grown = solid
+            .as_ref()
+            .filter(|_| enhanced && blades::blades_wanted());
+        if let Some(solid) = &solid {
+            for (model, plants) in &loaded.images.room_art.plants {
+                if grown.is_none() && !blades::leaves(plants) {
+                    continue;
+                }
+                let Some(room) = loaded.rooms.iter().position(|r| r.model == Some(*model)) else {
+                    continue;
+                };
+                let texture = plants
+                    .lightmap
+                    .as_ref()
+                    .and_then(|name| Some((name, loaded.textures.get(name)?)));
+                let linear = texture.is_some_and(|(_, t)| {
+                    t.encoding == asset_odyssey::texture::Encoding::Rgba16Float
+                });
+                let lightmap = texture.map(|(name, texture)| {
+                    lightmaps
+                        .entry(name)
+                        .or_insert_with(|| images.add(scene::material_image(texture)))
+                        .clone()
+                });
+                blades::spawn_added(
+                    &mut commands,
+                    (&mut blade_materials, &mut buffers, &blade_meshes),
+                    (loaded, grass, solid),
+                    (room, plants),
+                    (lightmap, linear),
+                    |group| {
+                        group.insert((ChildOf(root), CellMember(cell)));
+                        if is_dormant {
+                            group.insert(DormantCell);
+                        }
+                    },
+                );
+            }
+        }
         for patch in &grass.patches {
             if patch.tufts.is_empty() {
                 continue;
@@ -846,6 +989,30 @@ fn spawn(
                     .map(|tuft| unlightmapped_tuft_color(loaded, patch.room, tuft.position))
                     .collect()
             });
+            // The blades stand on the remaster's ground, so they take its light.
+            let relit = patch.relit.as_ref().and_then(|name| {
+                let texture = loaded.textures.get(name)?;
+                let image = lightmaps
+                    .entry(name)
+                    .or_insert_with(|| images.add(scene::material_image(texture)));
+                Some((Some(image.clone()), false))
+            });
+            if let Some(solid) = grown {
+                blades::spawn(
+                    &mut commands,
+                    (&mut blade_materials, &mut buffers, &blade_meshes),
+                    (loaded, grass, solid),
+                    (patch.room, &patch.tufts),
+                    relit.unwrap_or((lightmap.clone(), linear_lightmap)),
+                    |group| {
+                        group.insert((ChildOf(root), CellMember(cell)));
+                        if is_dormant {
+                            group.insert(DormantCell);
+                        }
+                    },
+                );
+            }
+            let sunlit = sunlit(solid.as_ref(), &patch.tufts, grass.quad_size);
             let material = materials.add(GrassMaterial {
                 params: params(
                     grass,
@@ -864,7 +1031,7 @@ fn spawn(
                     patch_bundle(
                         patch.room,
                         &patch.tufts,
-                        colors.as_deref(),
+                        (colors.as_deref(), &sunlit),
                         grass,
                         initial_visibility,
                         (&mut meshes, &material),
@@ -883,10 +1050,14 @@ fn spawn(
                 let colors: Option<Vec<[f32; 4]>> = colors
                     .as_ref()
                     .map(|colors| chunk.iter().map(|&index| colors[index]).collect());
+                let lit: Vec<[f32; 2]> = chunk
+                    .iter()
+                    .filter_map(|&index| sunlit.get(index).copied())
+                    .collect();
                 let bundle = patch_bundle(
                     patch.room,
                     &tufts,
-                    colors.as_deref(),
+                    (colors.as_deref(), &lit),
                     grass,
                     initial_visibility,
                     (&mut meshes, &material),
@@ -925,14 +1096,14 @@ type PatchBundle = (
 fn patch_bundle(
     room: usize,
     tufts: &[Tuft],
-    colors: Option<&[[f32; 4]]>,
+    (colors, sunlit): (Option<&[[f32; 4]]>, &[[f32; 2]]),
     grass: &SceneGrass,
     visibility: Visibility,
     (meshes, material): (&mut Assets<Mesh>, &Handle<GrassMaterial>),
 ) -> PatchBundle {
     (
         (GrassOf(room), scene::RoomPart(room)),
-        Mesh3d(meshes.add(patch_mesh(tufts, colors, grass.quad_size))),
+        Mesh3d(meshes.add(patch_mesh(tufts, colors, sunlit, grass.quad_size))),
         MeshMaterial3d(material.clone()),
         bounds(tufts, grass.quad_size, grass.wind),
         NoAutoAabb,
@@ -949,8 +1120,10 @@ fn patch_bundle(
 /// Each room's grass shown when the room is (and the option is on: while
 /// it is off `option` keeps every patch hidden), and the grass in the dump.
 #[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments)]
 fn show(
     primary: PrimaryScene,
+    preview: Option<Res<kjk_game::scene::room_switch::Preview>>,
     culling: Res<Culling>,
     display: Option<Res<Display>>,
     mut patches: Query<
@@ -964,14 +1137,19 @@ fn show(
         Without<DormantCell>,
     >,
     cameras: Query<&GlobalTransform, With<scene::FlyCamera>>,
+    grown: Query<&blades::Blades>,
     (mut facts, dump_due): (ResMut<DumpFacts>, Res<DumpDue>),
 ) {
     let Some(scene) = primary.get() else { return };
     let on = display.is_none_or(|display| display.grass);
+    // A remastered area grows blades in place of the original's cards. Classic
+    // lighting has no blades, so it keeps the cards.
+    let bladed = grown.iter().any(|group| !group.leaves);
+    let cards = on && !(bladed && blades::grown(&primary, preview.as_deref()));
     let eye = cameras.single().ok().map(GlobalTransform::translation);
     let (mut entities, mut shown, mut in_range) = (0, 0, 0);
     for (room, mut visibility, place, bounds, range) in &mut patches {
-        let visible = on && culling.shows(room.0);
+        let visible = cards && culling.shows(room.0);
         entities += 1;
         shown += usize::from(visible);
         // What `VisibilityRange` leaves of the shown grass for the scene

@@ -1,0 +1,139 @@
+# Dantooine · The grassland outside the Enclave
+
+This is the working brief for the area `danm14aa`. The original game decides what Dantooine looks like. The KOTOR Remake pictures only guide the mood and the level of detail.
+
+## What the game says
+
+These lines come from the game's own text (`dialog.tlk`). The number is the line's place in the file.
+
+- "Dantooine is a peaceful and pastoral planet. There are few large communities." (1923)
+- "It's all plains and herders and small settlements." (2805)
+- "majestic fields, rolling plains, wide open terra firma" (6501)
+- "Climate: Temperate grassland. Native Species: none native, now settled." (38691, shortened)
+- "I couldn't see it that well, mind you, cause the damn sun was in my eyes." (8634) A quest in this area depends on a low sun near the bridge.
+- Kath hounds and iriaz live on the plains. Settlers carry weapons there (8471, 8472).
+
+## What the original shows
+
+- The painted sky holds a sun close to the horizon. It stands at a yaw of 268.8 degrees and 7.9 degrees above the horizon, measured from three views.
+- The sky also holds two moons, thin evening clouds, a pink horizon and flat-topped mountains.
+- The grass is gold and brown with a few pink flowers. Classic lighting is the reference, because Enhanced lighting makes the grass redder.
+- The Enclave has pale walls with a slight purple tint, tapered towers and pink stone terraces with grass on their roofs.
+- Cliffs with a lip of hanging grass, standing stones with moss, and a few broad trees with thick pale trunks stand far apart in open ground.
+
+## What to protect
+
+1. The wide, open and quiet ground. Extra plants must not fill it.
+2. The outline of the Enclave towers, the standing stones and the cliff edges.
+3. The gold and brown grass, the two moons and the sun's place in the sky.
+4. The small number of buildings and people.
+
+Other Star Wars sources describe lavender grass. Search summaries of Wookieepedia say that this is a seasonal tint after spring rain. The original game shows gold grass, so the grass stays gold.
+
+## Light and air
+
+A room file may bring only a sun (`sun` without `surfaces` and `cuts`). `danm14aa/m14aa_01b` brings the sun of this area. The sun lights the rooms, the characters, the air and the grass, and it goes out when the original graphics are shown.
+
+The grass finds out once, while the area loads, which tufts the sun reaches (`sun_shade.rs`). Its shader then adds the sunlight, the light that passes through the blades, and darker roots.
+
+### Light textures
+
+The original's light textures are 16 to 256 pixels wide, and the low sun is painted into them. With the remaster's real sun on top, sunny places were lit twice and turned a flat orange.
+
+`dantooine_light.py` and `skylight.cpp` make new light textures at four to eight times the size. They hold the light of the painted sky and the sunlight that bounces off the ground and the walls. They leave out the direct sun, because the renderer adds it with real shadows. Run the bake again after any change to a shape, to the sun or to the sky.
+
+A room's `finishes` in the pack can name a light texture as well as a surface texture. Classic lighting has no real sun, so an area that loads under Classic keeps the original's light textures. The engine makes this choice while the area loads.
+
+## Grass
+
+The remaster draws separate curved blades in place of the original's flat cards (`crates/game_grass/src/blades.rs`). Each of the area's 125,211 original clumps grows its own blades, so grass stands only where the original game has it. A clump keeps the kind that the game gave it, which is short, russet, gold or with flowers.
+
+- A clump has up to 40 blades within 5 metres of the camera. The number falls with distance, and the last blades shrink into the ground between 135 and 165 metres.
+- The original's cards were gone at 30 metres.
+- Gusts of wind roll over the whole field.
+- The flowers are the original's closed lilac buds. A few clumps near the original's flowers also become flowers, so that they stand in small drifts.
+- `KJK_GRASS_BLADES=off` keeps the original's cards in a remastered area. Classic lighting always keeps them.
+
+## Cliffs, stones and ground
+
+`dantooine_paint.py` paints four materials from scratch: `dr_cliff`, `dr_stone`, `dr_ground` and `dr_gravel`. The average colours of the original textures set their tones. The cliff keeps the original's pointed clay buttresses, dark lip and broken stone along the foot. The stones keep their green and yellow lichen on pinkish grey rock.
+
+`dantooine_land.py` reads the rooms that `kjk export-room` writes. It divides the original's 17 cliff meshes and 63 stone meshes finely, rounds them and moves their surface along its normals. Every piece keeps its place, and collision does not change. The ground and the gravel keep their original shape and only get the new material.
+
+The original paints long grass on the cliff lips, at the foot of the cliffs, round the stones and on the far hills. The modeller plants clumps there (`plants` in the room file), and `blades.rs` draws them like the rest of the grass.
+
+```
+kjk export-room --game k1 danm14aa --out rooms
+python3 tools/remaster/dantooine_paint.py paint
+python3 tools/remaster/dantooine_walls_paint.py art paint
+python3 tools/remaster/dantooine_speeders_paint.py paint
+python3 tools/remaster/dantooine_fittings_paint.py art paint
+python3 tools/remaster/dantooine_sky.py rooms art paint
+kjk texture k1 lda_leaf02 --out leaf
+g++ -O3 -march=native -fopenmp -std=c++20 -o skylight tools/remaster/skylight.cpp -lembree4
+g++ -O2 -std=c++17 -I$MESHOPT/src -o reduce tools/remaster/reduce.cpp $MESHOPT/src/*.cpp
+python3 tools/remaster/dantooine_land.py rooms paint leaf/lda_leaf02.png art skylight reduce stage
+```
+
+`art` is a folder of PNG files that `kjk texture` writes. It holds the original's wall, floor and sky textures and every `m14aa_01*_lm*` light texture. Take them from a game folder without texture mods.
+
+`MESHOPT` is the source folder of the meshoptimizer library, version 0.22 or later.
+
+The last command needs the Python packages `blake3` and `lz4`. It also needs Blender, which bevels the walls of the Enclave. `KJK_ROOM_ART=stage` loads the result.
+
+## Trees
+
+The area has 18 trees. Each has a swollen pale trunk, a few thick bare arms and a thin crown. This outline marks a tree as Dantooine's, so it must stay.
+
+- `dantooine_paint.py` paints two barks, `dr_bark` for the larger trees and `dr_bark2` for the smaller ones. Both keep the original's golden skin above and its pale, folded roots below.
+- `dantooine_land.py` divides the original trunks into smaller triangles and adds a little depth. The trunks do not move.
+- The original hangs 395 flat pictures of a small tree on the arms. `dantooine_trees.py` replaces each picture with a real branch. The twigs end where the picture has leaves.
+- The leaves are separate shapes that `blades.wesl` draws and moves in the wind. They are dark olive with a few yellow ones, as in the original picture.
+- The leaves show under Classic lighting too, and they stay when the player turns the grass off.
+- The leaves cast no shadows of their own. The trunks and branches do.
+
+## The Enclave
+
+`dantooine_walls.py` rebuilds the walls, floors, towers and dome from the original's own meshes. The outline and the collision do not change.
+
+- Round parts, such as the ends of the wings, get more sides. The four towers stay flat.
+- `blender_dantooine_bevel.py` rounds every hard edge by 1.5 to 10 centimetres.
+- The original only paints its joints, ribs, niches and louvres. The modeller cuts the meshes along those lines and moves the surface, so that they become real shapes and cast real shadows.
+- The niches in the two walls beside the doors are only 1.2 centimetres deep, because the doors stand close behind those walls.
+- `dantooine_walls_paint.py` paints 11 materials. The average colours of the original textures set their tones.
+- The ivy on the wings has painted leaves on the wall and real leaves in front of it. The real leaves use the same system as the trees.
+- The light is baked on the shapes before the ribs and joints are cut. This keeps the light textures free of noise.
+
+### Doors, lamps and blast marks
+
+`dantooine_fittings.py` builds these parts, and `dantooine_fittings_paint.py` paints them.
+
+- All four doors use the game's model `dor_lda03`. Its 13 visible sliding parts get new shapes of the same size, so the game's own animation still moves them. The slats, the lock with its two blue lights and the bolts at the foot are real shapes.
+- The lamps are glowing tubes in metal frames. They stand where the original paints them.
+- The pockets with pipes beside two of the doors hold real pipes.
+- The blast marks on the floors keep the outline of the original's picture. They lie 6 millimetres above the paving instead of 5 centimetres.
+- Grass no longer grows through the bridge, the walls or the two speeders. The modeller removes every added clump that has a floor, a wall or a speeder less than 1.1 metres above it.
+
+## The sky
+
+`dantooine_sky.py` paints the five sky pictures again at four times the size. The top picture is twice the size.
+
+- The original's pictures, slightly blurred, set the colours and the place of every cloud bank, the sun, the two moons and the hills.
+- The fine structure of the clouds, the surface of the moons, the flat-topped hills and the plain are new.
+- The painter follows the real shape of the sky mesh, which bulges outwards. This makes the pictures join without a visible seam.
+- The light bake still reads the original's sky, because its broad colours are the same.
+
+## The speeders
+
+Two landspeeders stand near the start. One is red and tan, and the other is blue. `dantooine_speeders.py` builds both of them new, and `dantooine_speeders_paint.py` paints their materials. `hardware.py` holds the shapes that any vehicle or machine can use, such as hull plates, louvres, pipes and seats.
+
+- Both keep the original's outline, size, place and paint colours. Their collision does not change.
+- The hull plates, seams, louvres, seats, instruments, pipes and engine nozzles are real shapes. The original paints them on 698 triangles for the red speeder and 892 for the blue one. The new models have about 78,000 and 64,000.
+- The windscreen and the two canopies are glass that the player can see through.
+- The game's own model stays underneath, so its animations and effects still work. Each part of it that shows gets the new shape (`rig` in the room file).
+
+## Memory
+
+- `dantooine_land.py` merges triangles where the surface moves by less than 3 millimetres. The limit is 6 millimetres for bark and standing stones and 10 millimetres for cliffs.
+- The roughness maps have half the width and height of the colour maps.
+- On Linux, the game gives the memory that a load freed back to the system when the loading screen lifts (`lifecycle_view.rs`).

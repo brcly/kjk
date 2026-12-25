@@ -458,6 +458,8 @@ pub struct GrassPatch {
     pub room: usize,
     pub tufts: Vec<asset_odyssey::grass::Tuft>,
     pub lightmap: Option<String>,
+    /// The remaster's light texture for the same ground.
+    pub relit: Option<String>,
 }
 
 /// The area's grass as drawn: its texture and quad size, its colours, the
@@ -501,7 +503,7 @@ impl SceneGrass {
         std::iter::once(&self.texture).chain(
             self.patches
                 .iter()
-                .filter_map(|patch| patch.lightmap.as_ref()),
+                .flat_map(|patch| patch.lightmap.iter().chain(&patch.relit)),
         )
     }
 }
@@ -4768,7 +4770,12 @@ pub fn module_scene_with(
                 // Bind only after checking all the replacement images for this room.
                 if let Some(bindings) = finishes {
                     match bindings.apply(&mut ir.meshes, art_textures, &mut room_assets) {
-                        Ok(bound) => changed |= bound,
+                        Ok(bound) => {
+                            changed |= bound;
+                            if classic {
+                                bindings.unlight(&mut ir.meshes, (models.len(), &mut room_assets));
+                            }
+                        }
                         Err(reason) => room_assets
                             .warnings
                             .push(format!("Invalid finishes for {}: {reason}", room.model)),
@@ -4781,6 +4788,10 @@ pub fn module_scene_with(
                     drawn.patches.push(GrassPatch {
                         room: room_idx,
                         tufts,
+                        relit: finishes
+                            .filter(|_| !classic)
+                            .zip(lightmap.as_deref())
+                            .and_then(|(f, name)| f.relit(name)),
                         lightmap,
                     });
                 }

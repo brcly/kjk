@@ -8340,6 +8340,7 @@ pub fn verify_pruning_invariants() -> Result<String, String> {
         patches: vec![GrassPatch {
             room: 0,
             tufts: Vec::new(),
+            relit: None,
             lightmap: Some("grass_lm".into()),
         }],
     });

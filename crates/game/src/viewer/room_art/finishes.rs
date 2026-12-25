@@ -36,6 +36,33 @@ impl Finishes {
         self.0.iter().map(|(from, to)| (from.as_str(), to.name()))
     }
 
+    /// The light texture that takes the place of `name`.
+    pub(in crate::viewer) fn relit(&self, name: &str) -> Option<String> {
+        match self.0.get(name)? {
+            Finish::Texture(new) => Some(new.clone()),
+            Finish::Panels { .. } => None,
+        }
+    }
+
+    /// Give a room back the game's own light textures. Classic lighting has no
+    /// real sun, and the remaster's light textures leave the sun out.
+    pub(in crate::viewer) fn unlight(
+        &self,
+        meshes: &mut [MeshIr],
+        (room, assets): (usize, &mut Assets),
+    ) {
+        let plants = assets.plants.iter_mut().filter(|(owner, _)| *owner == room);
+        let lightmaps = (meshes.iter_mut().map(|mesh| &mut mesh.lightmap))
+            .chain(plants.map(|(_, plants)| &mut plants.lightmap));
+        for lightmap in lightmaps.flatten() {
+            let old = self.names().find(|(_, new)| new == lightmap);
+            if let Some((old, _)) = old {
+                assets.textures.insert(old.to_owned());
+                old.clone_into(lightmap);
+            }
+        }
+    }
+
     /// Stage all changes first. A different model layout must never show a
     /// partial atlas, or leave both versions of a transparent surface visible.
     pub(in crate::viewer) fn apply(
@@ -45,10 +72,17 @@ impl Finishes {
         assets: &mut Assets,
     ) -> Result<bool, String> {
         let mut pending = Vec::new();
+        let mut relit = Vec::new();
         for (from, finish) in &self.0 {
             let name = finish.name();
             if super::super::texture(resolver, name).is_none() {
                 return Err(format!("missing texture {name}"));
+            }
+            // A light texture takes only a plain replacement.
+            if let Finish::Texture(_) = finish {
+                relit.extend(meshes.iter().enumerate().filter_map(|(i, mesh)| {
+                    (mesh.lightmap.as_deref() == Some(from)).then_some((i, name))
+                }));
             }
             let mut next = 0;
             for (i, mesh) in meshes.iter().enumerate() {
@@ -73,7 +107,11 @@ impl Finishes {
                 return Err(format!("panel count mismatch for {from}: found {next}"));
             }
         }
-        let changed = !pending.is_empty();
+        let changed = !pending.is_empty() || !relit.is_empty();
+        for (i, name) in relit {
+            assets.textures.insert(name.to_owned());
+            meshes[i].lightmap = Some(name.to_owned());
+        }
         for (i, name, uv) in pending {
             if let Some(uv) = uv {
                 meshes[i].uv1 = uv;
