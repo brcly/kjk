@@ -296,6 +296,33 @@ def paint_all(meshes, art, out):
         print('painted', name, flush=True)
 
 
+# The directions of a cube map's six faces: ahead, to the right and down.
+CUBE = (((1, 0, 0), (0, 0, -1), (0, -1, 0)), ((-1, 0, 0), (0, 0, 1), (0, -1, 0)), ((0, 1, 0), (1, 0, 0), (0, 0, 1)),
+        ((0, -1, 0), (1, 0, 0), (0, 0, -1)), ((0, 0, 1), (1, 0, 0), (0, -1, 0)), ((0, 0, -1), (-1, 0, 0), (0, -1, 0)))
+
+
+def mirror(meshes, art, out, side=256):
+    """The sky as a cube map, which the river reflects, and the river's own
+    settings."""
+    box = Box(meshes, art)
+    at = (np.arange(side) + .5) / side * 2 - 1
+    x, y = np.meshgrid(at, at)
+    faces = []
+    for ahead, right, down in np.array(CUBE, 'f4'):
+        ways = unit(ahead + x[..., None] * right + y[..., None] * down)
+        # Below the horizon the map repeats the horizon.
+        ways[..., 2] = np.maximum(ways[..., 2], .02)
+        faces.append(box.look(unit(ways)))
+    # Classic lighting blends the picture by its alpha. The river's shader
+    # does not read the alpha.
+    sky = np.concatenate(faces)
+    sky = np.dstack([sky, np.full(sky.shape[:2], 115)])
+    Image.fromarray(np.rint(np.clip(sky, 0, 255)).astype('u1')).save(out / 'dr_watersky.tga')
+    (out / 'dr_watersky.txi').write_text('cube 1\n')
+    Image.new('RGB', (64, 64), (60, 80, 80)).save(out / 'dr_water.tga')
+    (out / 'dr_water.txi').write_text('wateralpha 0.75\nbumpyshinytexture dr_watersky\nbumpmaptexture lda_water03b\nriverflow 0.9\n')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('rooms', type=Path)
@@ -303,7 +330,9 @@ def main():
     parser.add_argument('out', type=Path)
     args = parser.parse_args()
     from dantooine_land import read
-    paint_all(read(next(args.rooms.glob('*_01h.glb')), NAMES), args.art, args.out)
+    sky = read(next(args.rooms.glob('*_01h.glb')), NAMES)
+    paint_all(sky, args.art, args.out)
+    mirror(sky, args.art, args.out)
 
 
 if __name__ == '__main__':

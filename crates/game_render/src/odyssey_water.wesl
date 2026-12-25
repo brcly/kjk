@@ -639,6 +639,185 @@ fn water_modern_core(
     return WaterShade(out_lin, final_alpha, foam, foam_lit);
 }
 
+@if(MODERN_WATER) {
+// How much of the bed's light a metre of the river's water lets through, as
+// the exponent for red, green and blue, and the colour of its own haze.
+const RIVER_ABSORB: vec3<f32> = vec3<f32>(0.62, 0.25, 0.24);
+const RIVER_HAZE: vec3<f32> = vec3<f32>(0.030, 0.066, 0.062);
+
+// The slope of one layer of ripples, along (across, downstream). `at` is in
+// metres, and the layer is stretched along the current.
+fn river_layer(at: vec2<f32>, tile: f32, turn: vec2<f32>, speed: f32, footprint: f32) -> vec2<f32> {
+    let p = vec2<f32>(at.x, (at.y - globals.time * speed) * 0.55);
+    let q = vec2<f32>(p.x * turn.x - p.y * turn.y, p.x * turn.y + p.y * turn.x) / tile;
+    let size = f32(textureDimensions(water_spectrum_texture, 0).x);
+    let lod = clamp(log2(max(footprint * size / tile, 1.0)), 0.0, 8.0);
+    let s = textureSampleLevel(water_spectrum_texture, water_spectrum_sampler, q, lod).rg * 2.0 - vec2<f32>(1.0);
+    let back = vec2<f32>(s.x * turn.x + s.y * turn.y, -s.x * turn.y + s.y * turn.x);
+    return vec2<f32>(back.x, back.y * 0.55);
+}
+
+struct RiverTrace {
+    rgb: vec3<f32>,
+    // 1 where the ray met something on the screen.
+    hit: f32,
+}
+
+// Follows a reflected ray over the frame behind the water.
+fn river_trace(origin: vec3<f32>, way: vec3<f32>, pixel: vec2<f32>) -> RiverTrace {
+@if(DEPTH_PREPASS && VIEW_TRANSMISSION_TEXTURE) {
+    let clip_origin = view.clip_from_world * vec4<f32>(origin, 1.0);
+    let clip_way = view.clip_from_world * vec4<f32>(way, 0.0);
+    let corner = view.main_pass_viewport.xy;
+    let size = max(view.main_pass_viewport.zw, vec2<f32>(1.0));
+    let noise = fract(52.9829189 * fract(dot(pixel + 5.588238 * f32(globals.frame_count % 64u), vec2<f32>(0.06711056, 0.00583715))));
+    var step = 0.16;
+    var before = 0.0;
+    var along = step * (0.4 + 0.6 * noise);
+    for (var i = 0u; i < 30u; i++) {
+        let clip = clip_origin + clip_way * along;
+        if clip.w <= 1e-4 {
+            break;
+        }
+        let ndc = clip.xy / clip.w;
+        if abs(ndc.x) > 1.0 || abs(ndc.y) > 1.0 {
+            break;
+        }
+        let at = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+        let depth = textureLoad(depth_prepass_texture, vec2<i32>(corner + at * size), 0i);
+        let gap = clip.w - view_distance(depth);
+        if depth > 1e-6 && gap > 0.0 && gap < 0.35 + step * 1.3 {
+            // Halve the last step until it ends on the surface.
+            var low = before;
+            var high = along;
+            for (var j = 0u; j < 5u; j++) {
+                let middle = 0.5 * (low + high);
+                let c = clip_origin + clip_way * middle;
+                let n = c.xy / c.w;
+                let m = vec2<f32>(n.x * 0.5 + 0.5, 0.5 - n.y * 0.5);
+                let d = textureLoad(depth_prepass_texture, vec2<i32>(corner + m * size), 0i);
+                if c.w > view_distance(d) {
+                    high = middle;
+                } else {
+                    low = middle;
+                }
+            }
+            let c = clip_origin + clip_way * high;
+            let n = c.xy / c.w;
+            let edge = max(abs(n.x), abs(n.y));
+            let raw = max(water_screen_at(vec2<f32>(n.x * 0.5 + 0.5, 0.5 - n.y * 0.5)).rgb, vec3<f32>(0.0));
+            return RiverTrace(min(raw, vec3<f32>(8.0)), 1.0 - smoothstep(0.88, 1.0, edge));
+        }
+        before = along;
+        step *= 1.22;
+        along += step;
+    }
+}
+    return RiverTrace(vec3<f32>(0.0), 0.0);
+}
+
+// A clear stream (`TextureFacts::river_flow`). The bed shows through water
+// that takes away red light first, ripples run with the current, and the
+// surface mirrors the frame and then the env map, which holds the area's sky.
+fn river(in: VertexOutput, dp1: vec3<f32>, dp2: vec3<f32>, light: vec3<f32>, linear_output: bool) -> WaterShade {
+    let flow = params.glow.w;
+    let spot = in.uv * 4.0;
+    // The directions across the river and downstream, from the UVs.
+    let du = dpdx(in.uv);
+    let dv = dpdy(in.uv);
+    let turn = du.x * dv.y - dv.x * du.y;
+    let safe = select(turn, 1e-9, abs(turn) < 1e-9);
+    let down = safe_normalize((dp2 * du.x - dp1 * dv.x) / safe, vec3<f32>(0.0, 0.0, 1.0));
+    let across = safe_normalize((dp1 * dv.y - dp2 * du.y) / safe, vec3<f32>(1.0, 0.0, 0.0));
+
+    let to_eye = view.world_position - in.world_position.xyz;
+    let cam_dist = length(to_eye);
+    let v = to_eye / max(cam_dist, 1e-4);
+    let up = max(v.y, 0.02);
+
+    // How deep the water is under the point that the eye sees through it.
+    var deep = 1.0;
+    var surface_distance = 1.0;
+@if(DEPTH_PREPASS) {
+    let last = vec2<i32>(textureDimensions(depth_prepass_texture)) - vec2<i32>(1);
+    let here = clamp(vec2<i32>(in.position.xy), vec2<i32>(0), last);
+    surface_distance = view_distance(in.position.z);
+    let bed = textureLoad(depth_prepass_texture, here, 0i);
+    deep = max(view_distance(bed) / max(surface_distance, 1e-4) - 1.0, 0.0) * to_eye.y;
+}
+
+    let footprint = cam_dist * 0.0011 / sqrt(up);
+    let swirl = textureSampleLevel(water_spectrum_texture, water_spectrum_sampler,
+        (spot - vec2<f32>(0.0, globals.time * flow * 0.35)) / vec2<f32>(23.0, 41.0), 3.0).rg - vec2<f32>(0.5);
+    let bent = spot + swirl * vec2<f32>(2.2, 1.2);
+    // Shallow water runs rougher over its stones.
+    let rough_run = mix(1.5, 0.85, smoothstep(0.08, 0.80, deep));
+    let slope = (river_layer(bent, 11.0, vec2<f32>(0.970, 0.242), flow * 0.8, footprint) * 0.075
+        + river_layer(bent, 4.3, vec2<f32>(-0.292, 0.956), flow * 1.05, footprint) * 0.120
+        + river_layer(bent, 1.7, vec2<f32>(-0.755, -0.656), flow * 1.25, footprint) * 0.105) * rough_run;
+    let n = normalize(vec3<f32>(0.0, 1.0, 0.0) - across * slope.x - down * slope.y);
+    let ndotv = max(dot(n, v), 0.02);
+    let fresnel = 0.035 + 0.90 * pow(1.0 - ndotv, 4.6);
+
+    // The bed, bent by the ripples.
+    var body = RIVER_HAZE * light;
+@if(DEPTH_PREPASS && VIEW_TRANSMISSION_TEXTURE) {
+    let corner = view.main_pass_viewport.xy;
+    let size = max(view.main_pass_viewport.zw, vec2<f32>(1.0));
+    let bend = -n.xz * min(deep, 1.0) * 0.28 / max(surface_distance, 0.5);
+    let right = vec2<f32>(view.world_from_view[0].x, view.world_from_view[0].z);
+    let ahead = vec2<f32>(view.world_from_view[1].x, view.world_from_view[1].z);
+    let straight = water_frame_uv(in.position.xy);
+    var at = clamp(straight + vec2<f32>(dot(bend, right), -dot(bend, ahead)) * view.clip_from_view[1][1] * 0.5,
+        vec2<f32>(0.001), vec2<f32>(0.999));
+    let bent_depth = textureLoad(depth_prepass_texture, vec2<i32>(corner + at * size), 0i);
+    var under = max(view_distance(bent_depth) / max(surface_distance, 1e-4) - 1.0, 0.0) * to_eye.y;
+    // Do not take the colour of a stone that stands in front of the water.
+    if under < 0.01 {
+        at = straight;
+        under = deep;
+    }
+    let raw = max(water_screen_at(at).rgb, vec3<f32>(0.0));
+    var seen = select(decode_22(raw), raw, linear_output);
+    let caustic = water_caustics(in.world_position.xz + slope * 0.6, globals.time * 1.6);
+    seen *= 1.0 + (caustic * 1.1 - 0.16) * smoothstep(0.02, 0.25, under) * exp(-under * 0.9) * (1.0 - smoothstep(18.0, 40.0, cam_dist));
+    // The light comes down through the water, and back up at the angle that
+    // it bends to.
+    let path = under * (1.15 + 1.0 / sqrt(1.0 - (1.0 - up * up) / 1.777));
+    let through = exp(-path * RIVER_ABSORB);
+    body = seen * through + RIVER_HAZE * light * (vec3<f32>(1.0) - exp(-vec3<f32>(path * 0.8)));
+}
+
+    // The mirror: the frame where the ray meets it, else the sky.
+    var way = reflect(-v, n);
+    way = normalize(vec3<f32>(way.x, max(way.y, 0.015), way.z));
+    let blur = clamp(log2(max(footprint * 40.0, 1.0)), 0.0, 3.0);
+    let sky = decode_22(textureSampleLevel(envmap_texture, envmap_sampler, vec3<f32>(way.x, -way.z, way.y), blur).rgb);
+    let traced = river_trace(in.world_position.xyz + vec3<f32>(0.0, 0.01, 0.0), way, in.position.xy);
+    let mirrored = mix(sky, select(decode_22(traced.rgb), traced.rgb, linear_output), traced.hit);
+
+    var glint = vec3<f32>(0.0);
+    if probe_list.sun_way.w > 0.5 {
+        glint = probe_list.sun_colour.rgb * ggx_spec(n, v, probe_list.sun_way.xyz, 0.11, vec3<f32>(0.02)) * (1.0 - traced.hit);
+    }
+
+    // A little broken foam where the water runs thin over stones.
+    let lace = sample_cellular_foam(vec2<f32>(bent.x, bent.y * 0.6) * 1.5, vec2<f32>(0.0, 1.0), flow * 0.9, globals.time, cam_dist);
+    let thin = (1.0 - smoothstep(0.03, 0.16, deep)) * 0.62 + (1.0 - smoothstep(0.10, 0.60, deep)) * 0.24;
+    // Patches of the river are broken, and others run smooth.
+    let patch_ = smoothstep(-0.16, 0.14, swirl.x + swirl.y);
+    let broken = lace.z * 0.50 + lace.x * 0.35 + lace.y * 0.15 + thin * 0.42 + patch_ * 0.10;
+    let foam = smoothstep(0.68, 1.02, broken) * smoothstep(0.02, 0.30, thin) * 0.72;
+    let foam_colour = light * vec3<f32>(0.66, 0.62, 0.55);
+
+    var rgb = mix(body * (1.0 - fresnel) + mirrored * fresnel, foam_colour, foam) + min(glint, vec3<f32>(8.0)) * (1.0 - foam);
+    if !linear_output {
+        rgb = encode_22(clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0)));
+    }
+    return WaterShade(rgb, smoothstep(0.0, 0.035, deep), foam, foam_colour);
+}
+}
+
 fn water_modern(
     in: VertexOutput,
     uv: vec2<f32>,

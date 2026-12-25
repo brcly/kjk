@@ -83,6 +83,7 @@ import kjk::odyssey_water::{water_shine};
     sample_cellular_foam, sample_water_sdf, shore_coast_warp_m, water_caustics, water_modern,
     water_modern_core
 };
+@if(MODERN_WATER) import kjk::odyssey_water::{WaterShade, river};
 import kjk::odyssey_lightmap::{sample_lightmap_bicubic};
 @if(OVERDRAW_DEBUG) import kjk::odyssey_overdraw::{overdraw_colour};
 @if(!PARTICLE_SURFACE && WOUND_CAP) import kjk::odyssey_wound::{eval_wound_cap};
@@ -2080,7 +2081,16 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
     if water || opaque_water {
         if modern_water {
             let lit_base = select(base.rgb, lighting * base.rgb, opaque_water && (params.flags & HAS_LIGHTMAP) != 0u);
+@if(MODERN_WATER) {
+            var w_res: WaterShade;
+            if water && params.glow.w > 0.0 {
+                w_res = river(in, dp1, dp2, decode_22(lightmap_texel.rgb), linear_output);
+            } else {
+                w_res = water_modern(in, uv, dp1, dp2, duv1, duv2, linear_output, lit_base, opaque_water);
+            }
+} @else {
             let w_res = water_modern(in, uv, dp1, dp2, duv1, duv2, linear_output, lit_base, opaque_water);
+}
             colour = w_res.rgb;
             water_alpha = w_res.alpha;
             water_foam = w_res.foam;

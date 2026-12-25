@@ -2607,6 +2607,7 @@ impl<'t> Spawner<'t> {
                     .maps(maps)
                     .dir_lightmap(dir_handle)
                     .water_if(water_opt.map(|(alpha, bump)| (handle(bump), alpha)))
+                    .river(diffuse.and_then(|facts| facts.river_flow))
                     .opaque_water(
                         water_opt.is_none() && kjk_game::surface::is_opaque_water(texture, diffuse),
                     )

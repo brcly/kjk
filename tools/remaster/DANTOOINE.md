@@ -58,7 +58,7 @@ The remaster draws separate curved blades in place of the original's flat cards 
 
 `dantooine_paint.py` paints four materials from scratch: `dr_cliff`, `dr_stone`, `dr_ground` and `dr_gravel`. The average colours of the original textures set their tones. The cliff keeps the original's pointed clay buttresses, dark lip and broken stone along the foot. The stones keep their green and yellow lichen on pinkish grey rock.
 
-`dantooine_land.py` reads the rooms that `kjk export-room` writes. It divides the original's 17 cliff meshes and 63 stone meshes finely, rounds them and moves their surface along its normals. Every piece keeps its place, and collision does not change. The ground and the gravel keep their original shape and only get the new material.
+`dantooine_land.py` reads the rooms that `kjk export-room` writes. It divides the original's 17 cliff meshes and 63 stone meshes finely, rounds them and moves their surface along its normals. Every piece keeps its place, and collision does not change. The ground keeps its original shape and only gets the new material. So does the gravel, apart from the bed of the river.
 
 The original paints long grass on the cliff lips, at the foot of the cliffs, round the stones and on the far hills. The modeller plants clumps there (`plants` in the room file), and `blades.rs` draws them like the rest of the grass.
 
@@ -68,14 +68,16 @@ python3 tools/remaster/dantooine_paint.py paint
 python3 tools/remaster/dantooine_walls_paint.py art paint
 python3 tools/remaster/dantooine_speeders_paint.py paint
 python3 tools/remaster/dantooine_fittings_paint.py art paint
+python3 tools/remaster/dantooine_props_paint.py art paint
 python3 tools/remaster/dantooine_sky.py rooms art paint
+kjk export-model --game k1 --out props/plc_rubble.glb plc_rubble
 kjk texture k1 lda_leaf02 --out leaf
 g++ -O3 -march=native -fopenmp -std=c++20 -o skylight tools/remaster/skylight.cpp -lembree4
 g++ -O2 -std=c++17 -I$MESHOPT/src -o reduce tools/remaster/reduce.cpp $MESHOPT/src/*.cpp
-python3 tools/remaster/dantooine_land.py rooms paint leaf/lda_leaf02.png art skylight reduce stage
+python3 tools/remaster/dantooine_land.py rooms paint leaf/lda_leaf02.png art skylight reduce props stage
 ```
 
-`art` is a folder of PNG files that `kjk texture` writes. It holds the original's wall, floor and sky textures and every `m14aa_01*_lm*` light texture. Take them from a game folder without texture mods.
+`art` is a folder of PNG files that `kjk texture` writes. It holds the original's wall, floor and sky textures and every `m14aa_01*_lm*` light texture, `plc_chair1` and `plc_rubble`. Take them from a game folder without texture mods.
 
 `MESHOPT` is the source folder of the meshoptimizer library, version 0.22 or later.
 
@@ -131,6 +133,27 @@ Two landspeeders stand near the start. One is red and tan, and the other is blue
 - The hull plates, seams, louvres, seats, instruments, pipes and engine nozzles are real shapes. The original paints them on 698 triangles for the red speeder and 892 for the blue one. The new models have about 78,000 and 64,000.
 - The windscreen and the two canopies are glass that the player can see through.
 - The game's own model stays underneath, so its animations and effects still work. Each part of it that shows gets the new shape (`rig` in the room file).
+
+## Benches, rubble and the river
+
+`dantooine_props.py` builds these parts, and `dantooine_props_paint.py` paints them.
+
+- The four benches keep their size, pale green stone and sunk panels. The frames, gaps and steel brackets are real shapes.
+- The nine piles of rubble keep the original's five stones each. The stones are divided finely and get cracks and uneven faces.
+- The original's river bed lies about half a metre below the water. The engine's own water draws foam wherever the water is shallow, so foam covered most of the river. The new bed is up to 1.1 metres lower so that the water has visible depth.
+- 1,500 loose stones lie along the edge of the water. They have no collision.
+
+### The water
+
+The engine's own water mirrors a fixed picture and covers shallow water with foam. The river has its own shader instead (`river` in `odyssey_water.wesl`).
+
+- The setting `riverflow` in a water texture's TXI file turns it on, and gives the speed of the current in metres each second. No other water in the game changes.
+- The water mirrors what is on the screen. Where the mirrored ray leaves the screen, it mirrors a cube map of the painted sky (`dr_watersky`, which `dantooine_sky.py` makes).
+- The bed shows through the water, bent by the ripples. Deeper water is darker and bluer.
+- The ripples move downstream, which is south. That is the way the original's picture moves.
+- Foam appears only in thin water along the banks and around rocks.
+- `dantooine_props.py` makes the river's surface with smooth bends. Its texture coordinates are metres divided by 4, across the river and downstream. The shader needs them in that form.
+- Classic lighting keeps the game's own way of drawing water, but reflects the painted sky.
 
 ## Memory
 

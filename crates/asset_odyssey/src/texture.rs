@@ -80,6 +80,10 @@ pub struct TextureFacts {
     /// alpha (`material::Surface`'s `water`); the diffuse texture is not drawn.
     /// Equal to 1 (`== 1.0`), Phase 5 uses it to enhance opaque ocean water.
     pub water_alpha: Option<f32>,
+    /// `riverflow`, a key of kjk's own that remastered water sets: how fast
+    /// the river flows, in metres each second. Its mesh's V runs downstream,
+    /// and one tile of its UVs is 4 metres wide.
+    pub river_flow: Option<f32>,
     /// The numbers a texture pack sets in a companion map's TXI to tune how
     /// kjk draws the texture it belongs to, as keyword and value (the game
     /// crate's `material_maps::Tuning`). Empty for every other texture.
@@ -161,6 +165,9 @@ impl TextureFacts {
             water_alpha: txi
                 .number("wateralpha")
                 .filter(|alpha| alpha.is_finite() && *alpha > 0.0 && *alpha <= 1.0),
+            river_flow: txi
+                .number("riverflow")
+                .filter(|flow| flow.is_finite() && *flow > 0.0),
             tuning: Vec::new(),
         }
     }

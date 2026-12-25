@@ -2428,6 +2428,15 @@ impl OdysseyMaterial {
         }
     }
 
+    /// Water that `water` made flows as a river (`TextureFacts::river_flow`,
+    /// `odyssey_water.wesl`'s `river`). It has no effect on anything else.
+    pub fn river(mut self, flow: Option<f32>) -> OdysseyMaterial {
+        if let Some(flow) = flow.filter(|_| self.is_water()) {
+            self.params.glow.w = flow;
+        }
+        self
+    }
+
     /// Whether the material is water (`water`). Under modern water, such a
     /// surface reads the frame behind it to refract it (`heat_haze`).
     pub(crate) fn is_water(&self) -> bool {
