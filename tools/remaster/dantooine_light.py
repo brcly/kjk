@@ -59,7 +59,8 @@ def painted_sky(meshes, art, eye):
 
 
 def renamed(name):
-    return 'dl_' + name.split('_', 1)[1]
+    area, rest = name.split('_', 1)
+    return ('dl_' if area == 'm14aa' else f'dl{area[1:3]}_') + rest
 
 
 def bake(baker, parts, sky, sun, old, out):

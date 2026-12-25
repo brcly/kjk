@@ -14,6 +14,7 @@ DOOR, BASE, DARK, STEEL, BLACK = 'dr_door', 'dr_doorbase', 'ds_dark', 'ds_steel'
 TUBE, BACK, SPOT = 'dr_lamp', 'dr_lampback', 'dr_spot'
 GLOW = {TUBE: (1.6, 1.6, 1.6), BACK: (.45, .45, .45), SPOT: (2.5, 2.5, 2.5)}
 LAMP, TRIM = 'lza_lit01', 'lda_trim01'
+LAMPS = (LAMP, 'lda_lite01')
 DOORS = (('man14aa_door01', (98.25, 173.25, 0)), ('man14aa_door02', (108.59, 183.508, 1.5)),
          ('man14aa_door03', (108.525, 93.975, 1.5)), ('man14aa_door02', (98.25, 104.25, 0)))
 TRIANGLES = dict(mesh07=16, mesh02=16, mesh03=18, object01=84, box02=54, box03=54, box04=66, box07=60, box05=60,
@@ -156,12 +157,12 @@ def door():
     return {node: dict(triangles=TRIANGLES[node], surfaces=kit.surfaces(GLOW)) for node, kit in made.items()}
 
 
-def furniture(place):
+def furniture(place, doors=DOORS):
     """The entries for a room file. `place` is the room's own offset."""
     parts = door()
     print('dor_lda03', sum(len(s['indices']) // 3 for part in parts.values() for s in part['surfaces']), 'triangles', flush=True)
-    names = sorted({name for name, _ in DOORS})
-    return [dict(template=name, anchors=[(np.array(at) - place).round(4).tolist() for other, at in DOORS if other == name],
+    names = sorted({name for name, _ in doors})
+    return [dict(template=name, anchors=[(np.array(at) - place).round(4).tolist() for other, at in doors if other == name],
                  rig=dict(model='dor_lda03', parts=parts)) for name in names]
 
 
@@ -273,7 +274,7 @@ def fittings(room, meshes, walls, place):
     for number, mesh in enumerate(meshes):
         faces, uv = mesh['faces'], mesh['uv']
         cuts[mesh['node']] = len(faces)
-        if mesh['texture'] == LAMP:
+        if mesh['texture'] in LAMPS:
             for index, piece in enumerate(pieces(mesh)):
                 kit = lamp(200 + number * 20 + index, mesh['points'], uv, piece)
                 add(kit, nearest_light(walls, mesh['points'][piece].mean((0, 1))))

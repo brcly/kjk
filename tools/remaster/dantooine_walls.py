@@ -18,10 +18,30 @@ PARTS = {
     'lda_unwal05': Part('dr_wing', .022), 'lza_wall04': Part('dr_panel', .015), 'lda_flr01': Part('dr_pave', 0),
     'lda_flr02': Part('dr_tile', 0), 'lda_grate01': Part('dr_slats', 0), 'lda_stone02': Part('dr_slab', .02),
     'lda_ivy01': Part('dr_ivy', 0),
+    # These are only inside the Enclave.
+    'lda_flr11': Part('dr_pebbles', 0), 'lda_flr12': Part('dr_flags', 0), 'lda_unwal07': Part('dr_cast', .022),
+    'lda_trim02': Part('dr_frieze', .012), 'lda_trim03': Part('dr_frame', .006), 'lda_trim04': Part('dr_rib', .010),
+    'lda_wall03': Part('dr_board', 0),
 }
+# Two textures that differ only in name.
+SAME = {'lda_flr11': 'lda_flr01', 'lda_flr12': 'lda_flr02'}
+# How deep the painted steps of the blue frames are, from the top of the
+# picture to its foot. Heights count from the foot.
+FRAME = ((0, 0), (.13, 0), (.14, -.008), (.152, 0), (.29, 0), (.30, .014), (.33, .014), (.342, 0), (.35, .010), (.36, 0),
+         (.37, .010), (.38, 0), (.55, 0), (.56, .026), (.585, .026), (.596, 0), (.615, 0), (.622, .022), (.642, .022),
+         (.652, 0), (.705, 0), (.715, -.010), (.725, 0), (.76, 0), (.767, .022), (.785, .022), (.793, 0), (.825, 0),
+         (.833, .026), (.862, .026), (.872, 0), (.918, 0), (.925, .012), (.935, 0), (1, 0))
+RIB = ((0, 0), (.215, 0), (.235, .020), (.70, .020), (.79, 0), (1, 0))
+MOULDING = ((0, 0), (.015, 0), (.028, .012), (.045, .010), (.105, -.012), (.118, .010), (.133, .010), (.146, -.012),
+            (.215, -.012), (.235, 0), (1, 0))
+# The raised trapezoids of the frieze: their middles, half their width at the
+# foot, how much their sides lean, and their lower and upper edges.
+BLOCKS = dict(middles=(.14, .39, .635, .89), half=.100, lean=.0973, low=.285, high=.470, slope=.010)
 # Texture tiles wider than this many metres get the towers' own concrete.
 FAR = 9
-# The four towers have flat sides that meet at blunt angles.
+# Louvres with a texture tile below this many metres line the eaves.
+SMALL = 2
+# The towers have flat sides that meet at blunt angles.
 TOWERS = ('box04', 'box30', 'box31', 'box38')
 # The doors stand close behind these two walls.
 THIN = ('line05', 'line26')
@@ -141,9 +161,13 @@ def half(shapes, side):
 WIDEST = 8
 
 
-def slice_at(shapes, axis, value, only=None):
-    """Cut the shapes that cross `value` on one of the texture axes."""
+def slice_at(shapes, axis, value, only=None, lean=0.):
+    """Cut the shapes that cross `value` on one of the texture axes. The line
+    leans by `lean` for each unit of height above the foot of `only`."""
     side = shapes[..., axis] - value
+    if lean:
+        middle = (shapes[..., 4].min(1) + shapes[..., 4].max(1)) / 2
+        side = side + lean * (shapes[..., 4] - np.floor(middle)[:, None] - only[0])
     side = np.where(np.abs(side) < 1e-6, 0, side)
     crossing = (side.max(1) > 0) & (side.min(1) < 0)
     if only is not None:
@@ -182,6 +206,7 @@ def cuts_of(places, half, lip):
 def relief(kind, wide, tall, far, niche):
     """The texture lines to cut along, and the depth in metres. `wide` and
     `tall` are the size of one texture tile. `niche` is how deep niches go."""
+    kind = SAME.get(kind, kind)
     if kind == 'lda_trim01':
         ribs, joints = (.747, .706, .665, .624, .583, .542, .506), (0, .25, .5, .75)
         rib, rib_lip, gap, lip = .013 / tall, .012 / tall, .005 / wide, .008 / wide
@@ -223,8 +248,36 @@ def relief(kind, wide, tall, far, niche):
     if kind == 'lda_grate01':
         # A louvre leans back from its lower lip, and the gap above it is dark.
         stops, deep = (0, .03, .60, .66, .97, 1), (.06, -.05, .00, .11, .11, .06)
+        if tall < SMALL:
+            # These stand out from the original's flat surface, which stays
+            # behind them so that no light falls through the eaves.
+            deep = (-.004, -.036, -.018, -.004, -.004, -.004)
         return ([], None), ([(k + s) / 6 for k in range(6) for s in stops[:-1]], None), \
             lambda u, v: np.interp((v * 6) % 1, stops, deep)
+    if kind == 'lda_wall03':
+        gaps, half, lip = [k / 6 for k in range(6)], .020, .010
+        return (cuts_of(gaps, half, lip), None), ([], None), lambda u, v: groove(u, gaps, half, lip) * .05
+    if kind in ('lda_trim03', 'lda_trim04'):
+        stops, deep = zip(*(FRAME if kind == 'lda_trim03' else RIB))
+        return ([], None), ([1 - y for y in stops[1:]], None), lambda u, v: np.interp(1 - v % 1, stops, deep)
+    if kind == 'lda_trim02':
+        stops, deep = zip(*MOULDING)
+        ends, step = [side for left in (.015, .515) for side in (left, left + .008, left + .462, left + .470)], .008
+        slots = [y + e for y in (.667, .543) for e in (0, step, .045 - step, .045)]
+        edge = BLOCKS['slope']
+        heights = [1 - y for y in stops[1:-1]] + slots + [BLOCKS['low'], BLOCKS['low'] + edge, BLOCKS['high'] - edge, BLOCKS['high']]
+
+        def depth(u, v):
+            # A corner on the edge between two tiles belongs to the foot of
+            # the upper one, where nothing is carved.
+            u, v = u % 1, v % 1
+            across = sum(np.clip(np.minimum(u - left, left + .470 - u) / .008, 0, 1) for left in (.015, .515))
+            up = sum(np.clip(np.minimum(v - low, low + .045 - v) / step, 0, 1) for low in (.667, .543))
+            half = BLOCKS['half'] - BLOCKS['lean'] * (v - BLOCKS['low'])
+            side = np.max([half - np.abs(u - middle) for middle in BLOCKS['middles']], 0)
+            raised = np.clip(np.min([side, v - BLOCKS['low'], BLOCKS['high'] - v], 0) / edge, 0, 1)
+            return np.interp(1 - v, stops, deep) + across * up * .022 - raised * .024
+        return (ends, (.54, .72)), (heights, None), depth
     return None
 
 
@@ -246,6 +299,23 @@ def sunk(soup, depths):
     np.maximum.at(deepest, name, np.abs(depths.ravel()))
     move *= np.minimum(1, 1.6 * deepest[:, None] / np.maximum(far, 1e-9))
     return soup + move[name].reshape(soup.shape)
+
+
+def skirts(flat, moved, marks):
+    """Thin strips from the old open edges to the moved ones, seen from both
+    sides. Without them, light falls through where a groove meets the floor."""
+    name = weld(flat)
+    ends = np.stack([name, np.roll(name, -1, 1)], -1).reshape(-1, 2)
+    _, edge, count = np.unique(np.sort(ends, -1), axis=0, return_inverse=True, return_counts=True)
+    rows = np.concatenate([flat, moved, marks], -1)
+    a, b = rows.reshape(-1, 10), np.roll(rows, -1, 1).reshape(-1, 10)
+    far = np.maximum(np.linalg.norm(a[:, :3] - a[:, 3:6], axis=1), np.linalg.norm(b[:, :3] - b[:, 3:6], axis=1))
+    open_ = (count[edge.reshape(-1)] == 1) & (far > 5e-4)
+    a, b = a[open_], b[open_]
+    old, new = [0, 1, 2, 6, 7, 8, 9], [3, 4, 5, 6, 7, 8, 9]
+    p, q, r, s = a[:, old], b[:, old], b[:, new], a[:, new]
+    made = np.concatenate([np.stack(t, 1) for t in ((p, q, r), (p, r, s), (r, q, p), (s, r, p))])
+    return made[..., :3], made[..., 3:]
 
 
 def joined(soup, corners, limit):
@@ -287,14 +357,14 @@ def original(mesh):
 def remodel(meshes, blender=Path(__file__).with_name('blender_dantooine_bevel.py')):
     """`meshes` are the original's, in the area's own coordinates. Each gains
     `made`, its finished surface, and `plain`, the same without relief, which
-    the light is baked on."""
+    the light is baked on. A `bare` mesh keeps its edges and gets no relief."""
     meshes = [mesh for mesh in meshes if not original(mesh)]
     soup = np.concatenate([mesh['points'][mesh['faces']] for mesh in meshes])
     corners = np.concatenate([np.concatenate([mesh['uv'], mesh['uv2']], 1)[mesh['faces']] for mesh in meshes])
     owner = np.repeat(np.arange(len(meshes)), [len(mesh['faces']) for mesh in meshes])
     solid = np.linalg.norm(crosses(soup), axis=1) > 1e-7
     soup, corners, owner = soup[solid], corners[solid], owner[solid]
-    towers = [index for index, mesh in enumerate(meshes) if mesh['node'] in TOWERS]
+    towers = [index for index, mesh in enumerate(meshes) if mesh.get('stiff', mesh['node'] in TOWERS)]
     soup, corners, owner = rounded(soup, corners, owner, np.isin(owner, towers))
     work, tiles = {}, {}
     for index, mesh in enumerate(meshes):
@@ -304,7 +374,7 @@ def remodel(meshes, blender=Path(__file__).with_name('blender_dantooine_bevel.py
         part = PARTS[mesh['texture']]
         far = mesh['texture'] == 'lda_wall02' and max(tiles[index]) > FAR
         mesh['skin'] = 'dr_concrete2' if far else part.skin
-        if part.bevel:
+        if part.bevel and not mesh.get('bare'):
             name = weld(soup[mine])
             _, first = np.unique(name, return_index=True)
             work[f'm{index}'] = dict(points=soup[mine].reshape(-1, 3)[first], faces=name, corners=corners[mine],
@@ -324,15 +394,26 @@ def remodel(meshes, blender=Path(__file__).with_name('blender_dantooine_bevel.py
             shape, marks = soup[owner == index], corners[owner == index]
         plan = relief(mesh['texture'], *tiles[index], mesh['skin'] == 'dr_concrete2',
                       .012 if mesh['node'] in THIN else .075)
-        if plan:
+        if plan and not mesh.get('bare'):
             across, up, depth = plan
             fields = np.concatenate([shape, marks], -1)[:, [0, 1, 2] + [2] * (WIDEST - 3)]
             for axis, (places, only) in ((4, up), (3, across)):
                 for value in lines(fields[..., axis].min(), fields[..., axis].max(), places):
                     fields = slice_at(fields, axis, value, only)
+            if mesh['texture'] == 'lda_trim02':
+                band = BLOCKS['low'], BLOCKS['high']
+                for side in (-1, 1):
+                    places = [m + side * (BLOCKS['half'] - inset) for m in BLOCKS['middles'] for inset in (0, BLOCKS['slope'])]
+                    for value in lines(fields[..., 3].min() - .1, fields[..., 3].max() + .1, places):
+                        fields = slice_at(fields, 3, value, band, side * BLOCKS['lean'])
             fields = fans(fields)
             shape, marks = fields[..., :3], fields[..., 3:]
+            flat = shape
             shape = sunk(shape, depth(marks[..., 0], marks[..., 1]))
+            edges = skirts(flat, shape, marks)
+            if mesh['texture'] == 'lda_grate01' and tiles[index][1] < SMALL:
+                shape, marks = np.concatenate([shape, flat]), np.concatenate([marks, marks])
+            shape, marks = np.concatenate([shape, edges[0]]), np.concatenate([marks, edges[1]])
         solid = np.linalg.norm(crosses(shape), axis=1) > 1e-8
         mesh['made'] = joined(shape[solid], marks[solid], np.cos(np.radians(33)))
     return meshes

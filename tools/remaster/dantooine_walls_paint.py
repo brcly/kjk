@@ -160,32 +160,33 @@ def panel(folder, art, rng):
     write(folder, 'dr_panel', colour, height - .4 * seams, rough - .15, 3.3, .008)
 
 
-def pave(folder, art, rng):
-    """Slabs of washed pebbles, four by four, each in a narrow stone frame."""
+def pave(folder, art, rng, name='dr_pave', spread=1.):
+    """Slabs of washed pebbles, four by four, each in a narrow stone frame.
+    `spread` is how much the stones differ from each other."""
     u, v = grid()
     warp = (.16 * noise(rng, SHAPE, 60, 1.7), .16 * noise(rng, SHAPE, 60, 1.7))
-    a, b, name = cells(rng, SHAPE, 92, warp)
+    a, b, stone = cells(rng, SHAPE, 92, warp)
     edge = b - a
     dome = np.sqrt(np.clip(smooth(.02, .50, edge), 0, 1))
     grain = noise(rng, SHAPE, 200, .8)
-    bright = rng.uniform(.62, 1.32, name.max() + 1).astype('f4')[name]
-    hue = rng.uniform(-1, 1, name.max() + 1).astype('f4')[name][..., None]
+    bright = rng.uniform(.97 - .35 * spread, .97 + .35 * spread, stone.max() + 1).astype('f4')[stone]
+    hue = spread * rng.uniform(-1, 1, stone.max() + 1).astype('f4')[stone][..., None]
     stones = (np.array([1, .97, .90], 'f4') + hue * np.array([.10, .01, -.09], 'f4')) \
         * (bright * (.30 + .75 * dome) * (1 + .05 * grain))[..., None]
     slab = (np.floor(u * 4) * 4 + np.floor(v * 4)).astype(int)
-    stones = stones * rng.uniform(.88, 1.10, 16).astype('f4')[slab][..., None]
+    stones = stones * rng.uniform(.99 - .11 * spread, .99 + .11 * spread, 16).astype('f4')[slab][..., None]
     frame = np.maximum(line(u * 4, (0,), .024), line(v * 4, (0,), .024))
     joint = np.maximum(line(u * 4, (0,), .010), line(v * 4, (0,), .010))
     border = np.array([.92, .86, .77], 'f4') * (1 + .10 * grain)[..., None]
     colour = stones * (1 - frame[..., None]) + border * frame[..., None]
     height = (.25 + .55 * dome) * (1 - frame) + .72 * frame
     worn = noise(rng, SHAPE, 5, 1.8)
-    colour = dirt(colour, .8 * joint + .20 * smooth(.2, 1.8, worn))
+    colour = dirt(colour, .8 * joint + .20 * spread ** 2 * smooth(.2, 1.8, worn))
     colour *= tone(art, 'lda_flr01') / colour.reshape(-1, 3).mean(0) * 1.12
-    write(folder, 'dr_pave', colour, height - .5 * joint, .96 - .06 * dome * (1 - frame), 3.8, .016)
+    write(folder, name, colour, height - .5 * joint, .96 - .06 * dome * (1 - frame), 3.8, .016)
 
 
-def tile(folder, art, rng):
+def tile(folder, art, rng, name='dr_tile'):
     """Cut stone slabs, four by four, each with a sunk field."""
     u, v = grid()
     colour, height, rough = weathered(rng, tone(art, 'lda_flr02'), .07, 1.9)
@@ -196,7 +197,7 @@ def tile(folder, art, rng):
     step = 1 - smooth(.008, .022, np.abs(out - .365))
     worn = smooth(.1, 1.7, noise(rng, SHAPE, 6, 1.7))
     colour = dirt(colour, .75 * joint + .30 * step + .12 * worn)
-    write(folder, 'dr_tile', colour, height - .4 * joint, rough - .10, 3.7, .008)
+    write(folder, name, colour, height - .4 * joint, rough - .10, 3.7, .008)
 
 
 def slats(folder, art, rng):

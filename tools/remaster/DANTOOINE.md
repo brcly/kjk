@@ -155,6 +155,57 @@ The engine's own water mirrors a fixed picture and covers shallow water with foa
 - `dantooine_props.py` makes the river's surface with smooth bends. Its texture coordinates are metres divided by 4, across the river and downstream. The shader needs them in that form.
 - Classic lighting keeps the game's own way of drawing water, but reflects the painted sky.
 
+## Inside the Enclave
+
+The area `danm13` is the inside of the Enclave. A line in the game calls the Academy "a place of mental and spiritual healing" (9632). `dantooine_enclave.py` has rebuilt the landing courtyard, the round garden and the Ebon Hawk so far. The rooms indoors still have their old look.
+
+These things must stay recognizable:
+
+- the layout, and the sloped concrete walls with ivy on the roof edge
+- the tapered towers on the skyline
+- the red slatted doors and wall panels
+- the pale square paving with pebbled borders
+- the old trees in red stone planters with blue-white lamps
+- the low sun and the two moons
+
+The courtyard and the garden use the same builders as the grassland for walls, trees, stones, grass, lamps, doors, sky and light. These points are different:
+
+- `dantooine_enclave_paint.py` paints seven materials that only this area has. They are `dr_cast`, `dr_frieze`, `dr_frame`, `dr_rib`, `dr_board`, `dr_pebbles` and `dr_flags`.
+- The slots and raised blocks of the seats, the steps of the metal frames and the gaps between the wooden slats are real shapes.
+- The painted sun stands in slightly different directions from the courtyard and the garden. The real sun uses the way between them.
+- The high walls hide much of the sky. The light bake makes the sky 1.6 times as bright here, so that the shade does not turn black.
+- Plain walls that the player never sees stand behind the walls on the sun's side. They stop sunlight from shining on the edges of the louvres.
+- The ramps and basins (`LEDGES`) keep their exact original shape, because their thin ledges tear when they are rounded.
+
+```
+kjk export-room --game k1 danm13 --out inside/rooms
+kjk show k1 m13aa.git --module danm13 > inside/git.txt
+python3 tools/remaster/dantooine_enclave_paint.py inside/art paint
+python3 tools/remaster/ebon_hawk_paint.py paint
+python3 tools/remaster/dantooine_enclave.py inside/rooms paint inside/art inside/git.txt skylight reduce inside/pack
+python3 tools/remaster/join_packs.py stage inside/pack both
+```
+
+`inside/art` holds the original's textures of this area and every `m13aa_01a_lm*` and `m13aa_02a_lm*` light texture. It also holds `lda_flr01`, the five sky textures and `lda_leaf02`. Run the other painters first, because this area shares their materials. `KJK_ROOM_ART=both` loads both areas.
+
+### The Ebon Hawk
+
+`ebon_hawk.py` builds the ship from the original's own mesh. The outline, the place, the open ramp, the landing legs and the collision stay the same. The cockpit window keeps the original's shape.
+
+- Every flat face is cut into hull plates with gaps. The plates of the round hull lie like the slices of a cake, with seams along the same circles. Sharp edges of the hull are rounded.
+- The original's texture decides where the ship is red, ochre and white. The builder cuts the plates along the same borders.
+- `ebon_hawk_paint.py` paints two sets of maps for each colour. The plain set has fine panel lines, slots and rivets. The set that ends in `_rim` runs along the border of a plate, with dirt in the seam and bare metal on the rounded edges.
+- `dress` spreads raised panels, vents, hatches, pipes and small boxes over every flat face without overlaps. The belly gets half as many.
+- `machinery` builds pipes, valves, ribs and boxes where the original only paints them. A larger `scale` gives fewer parts, which saves triangles in places that a player on the ground cannot see.
+- The KOTOR Remake's Ebon Hawk is the model for the engine housings with rings, the glass dome on the turret, the rounded nose and mandibles, the fittings on top of the nose, the silver plates at its corners, the rows of six lamps, the rails and collars on the round hull, and the angular gun muzzles.
+- The original has no surfaces where a player on the ground cannot see them. These places are open from above. `caps` finds every open edge loop and closes it with hull plates or machinery. `tops` covers the nose and the mandibles by hand. Only the ramp's doorway and the cockpit window have no cover.
+- One dark core lies 4 centimetres under the whole hull and shows from both sides. It has no gaps, so a slit between two parts never shows the sky behind the ship. The core leaves out the floor over the ramp, so that a player below can look up into the shaft.
+- The dark parts of the original's slots and of the ramp's shaft are bare metal plates. `trim` puts metal rails along the edges of the mandibles' slots. `backed` gives thin parts a back side.
+- `cockpit` replaces the dark box behind the window with the cockpit from the game's own ship interior, room `m12aa_01p` of the area `ebo_m12aa`. The windows of the two match, so `inside` places every part behind the right pane. The interior is about twice as large as the hull allows, so it is made smaller. The seats keep their proportions. The room file names the interior's textures and does not contain them, so the window shows the same cockpit that the player walks through, also with a texture mod. `daylight` paints its light map. Export the room with `kjk export-room --game k1 ebo_m12aa m12aa_01p` into the folder of the exported rooms.
+- `frames` adds seals around the panes and brackets on the red struts.
+- The light bake and the grass still use the original hull. Its outline is close enough for both.
+- The other areas have their own models of the ship. This builder has only been used for `danm13`.
+
 ## Memory
 
 - `dantooine_land.py` merges triangles where the surface moves by less than 3 millimetres. The limit is 6 millimetres for bark and standing stones and 10 millimetres for cliffs.
