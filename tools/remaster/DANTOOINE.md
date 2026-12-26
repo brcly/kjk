@@ -281,7 +281,9 @@ The area `danm14ac` lies next to the Matale Grounds. The player meets Juhani in 
 - The mood lasts only while Juhani lives and stands in the Grove. After that it fades within 8 seconds, and the usual light comes back.
 - `dantooine_grove.py` builds the ruins and holds the mood's colours. `dantooine_grove_paint.py` paints the stone. Each block keeps its place and gets worn, chipped edges.
 - The painted bushes are now clumps of tall grass.
-- The waterfall is still the original's.
+- The waterfall has its own shader (`fall` in `odyssey_water.wesl`). The setting `fallflow` in a water texture's TXI file turns it on, and gives the speed of the water at the lip in metres each second. The water speeds up as it falls, and it turns white.
+- The original's waterfall is two flat sheets. The new one has three sheets, one in front of the other, that follow the rock wall. A fourth sheet draws the foam on the pool. The mist is still the original's.
+- A river is drawn before everything else that is see-through. The foam and the mist would vanish behind it otherwise.
 
 A room file brings the mood in its `mood` field (`room_art::Mood`), beside its `sun`. A module can have one. `game_render::mood` draws it after the haze of the sun and before anti-aliasing. It darkens the light on surfaces, recolours the sky and adds a drifting haze that glows towards the sun. Lightsabers and bolts keep their colours. It runs only under Enhanced lighting with Volumetrics on. F10 and `KJK_ROOM_ART_LIVE` switch it together with the rooms. `KJK_MOOD=off` turns it off.
 

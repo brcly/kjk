@@ -61,3 +61,93 @@ def reeds(rng, mesh, kinds):
         out.append(dict(foot=[*foot[:2], low[2] + .25], normal=[0., 0, 1], size=round(float(rng.uniform(1.1, 1.75) * (1.15 - .45 * far)), 2),
                         kind=int(rng.choice(kinds)), lightmap_uv=[0, 0]))
     return out
+
+
+FALLS = 'lda_waterfall'
+WALL = 'fall01'     # The rock wall behind the waterfall.
+FOOT = 58.53        # The height of the pool under the waterfall, just above the river.
+POOL = (351, 443)   # The middle of that pool.
+
+
+def wall(points, faces, x, z):
+    """How far south the rock wall reaches at each place, and its top."""
+    a, b, c = np.moveaxis(points[faces], 1, 0)
+    area = (b[:, 0] - a[:, 0]) * (c[:, 2] - a[:, 2]) - (c[:, 0] - a[:, 0]) * (b[:, 2] - a[:, 2])
+    a, b, c, area = (part[np.abs(area) > 1e-9] for part in (a, b, c, area))
+    x, z = x[..., None], z[..., None]
+    s = ((x - a[:, 0]) * (c[:, 2] - a[:, 2]) - (c[:, 0] - a[:, 0]) * (z - a[:, 2])) / area
+    t = ((b[:, 0] - a[:, 0]) * (z - a[:, 2]) - (x - a[:, 0]) * (b[:, 2] - a[:, 2])) / area
+    y = a[:, 1] + s * (b[:, 1] - a[:, 1]) + t * (c[:, 1] - a[:, 1])
+    return np.where((s >= 0) & (t >= 0) & (s + t <= 1), y, np.inf).min(-1)
+
+
+def falls(meshes, rock, place):
+    """The waterfall. The original has two flat sheets. The new one falls in
+    the same place, along the rock wall (`rock`) behind it. It stacks three
+    sheets in front of each other, with foam on the pool. The shader (`fall`
+    in `odyssey_water.wesl`) moves the water. U holds the number of the sheet
+    and the metres across, and V holds the metres that the water has fallen.
+    Both are divided by 4."""
+    old = np.concatenate([mesh['points'] for mesh in meshes]) + place
+    left, right = old[:, 0].min() + .3, old[:, 0].max() - .3
+    wide, tall = 61, 57
+    s = np.linspace(0, 1, wide)
+    x = left + s * (right - left)
+    heights = np.linspace(68.6, FOOT - .3, 80)
+    front = wall(rock, np.arange(len(rock)).reshape(-1, 3), *np.meshgrid(x, heights, indexing='ij'))
+    # The top of the rock slopes back for metres. The water falls from its
+    # front edge.
+    solid = np.isfinite(front) & (front < front[:, 15:40].min(1, keepdims=True) + 1.3)
+    lip = np.array([heights[row.argmax()] for row in solid])
+    lip = np.lib.stride_tricks.sliding_window_view(np.pad(lip, 3, 'edge'), 7).min(1) - .12
+    lip = np.convolve(np.pad(lip, 3, 'edge'), np.ones(7) / 7, 'valid')
+    # Water cannot fall back towards the rock, so it keeps its farthest reach.
+    reach = np.minimum.accumulate(np.where(solid, front, np.inf), 1)
+    reach = np.where(np.isfinite(reach), reach, front.min(1, keepdims=True, where=solid, initial=460))
+    for _ in range(6):
+        padded = np.pad(reach, 1, 'edge')
+        reach = np.minimum(reach, (padded[:-2, 1:-1] + padded[2:, 1:-1] + padded[1:-1, :-2] + padded[1:-1, 2:]) / 4)
+    out = []
+
+    def sheet(number, points, across, along, shares):
+        wide, tall = points.shape[:2]
+        corner = (np.arange(tall - 1) + np.arange(wide - 1)[:, None] * tall).ravel()
+        faces = np.concatenate([np.stack([corner, corner + tall, corner + 1], -1),
+                                np.stack([corner + 1, corner + tall, corner + tall + 1], -1)])
+        flat = points.reshape(-1, 3)
+        normals = vertex_normals(flat, faces, np.arange(len(flat)))
+        # The sheets look south or up, towards the player.
+        if (normals @ [0, -1, 1]).mean() < 0:
+            faces, normals = faces[:, ::-1], -normals
+        out.append(dict(texture='dr_fall', lightmap='dr_fall_lm', positions=flat - place, normals=normals,
+                        uv=np.stack([number * 16 + across / 4, along / 4], -1).reshape(-1, 2),
+                        uv2=shares.reshape(-1, 2), indices=faces.ravel()))
+
+    for number, ahead in enumerate((.10, .26, .50)):
+        path = np.zeros((wide, tall, 3))
+        for i in range(wide):
+            # The first rows run level from the river above to the lip.
+            z = np.concatenate([np.full(8, lip[i]), np.linspace(lip[i], FOOT - .25, tall - 8)])
+            y = np.interp(-z, -heights, reach[i])
+            d = np.clip((lip[i] - z) / (lip[i] - FOOT), 0, 1)
+            bulge = np.sin(x[i] * 1.31 + number * 2.1) * .14 + np.sin(x[i] * 2.87 + number + z * .23) * .08
+            z = z + .10 * np.clip(1 - d / .15, 0, 1)
+            # The rim of the carved rock bulges forward.
+            y = y - .32 * np.clip(1.6 - d / .10, 0, 1)
+            y = y - ahead * np.clip(d * 6 + .7, 0, 1) - (bulge + .1) * np.clip(d * 4, 0, 1) - .35 * d ** 2
+            y[:8] += np.linspace(.3, .0, 8)
+            path[i] = np.column_stack([np.full(tall, x[i]), y, z])
+        # Round the lip off.
+        for _ in range(1):
+            path[:, 1:-1, 1:] = (path[:, :-2, 1:] + 2 * path[:, 1:-1, 1:] + path[:, 2:, 1:]) / 4
+        step = np.linalg.norm(np.diff(path, axis=1), axis=2)
+        run = np.concatenate([np.zeros((wide, 1)), np.cumsum(step, 1)], 1)
+        fallen = np.maximum(run - run[:, 7:8], 0) + np.minimum(run - run[:, 7:8], 0) * 1.5 + .75
+        share = np.clip((lip[:, None] - path[..., 2]) / (lip - FOOT)[:, None], 0, 1)
+        sheet(number, path, np.repeat((x - left)[:, None], tall, 1), fallen, np.stack([np.repeat(s[:, None], tall, 1), share], -1))
+    # The foam spreads from the foot of the fall over the pool.
+    s, d = np.meshgrid(np.linspace(0, 1, 61), np.linspace(0, 1, 17), indexing='ij')
+    x = left - .5 + s * (right - left + 1)
+    y = np.interp(x[:, 0], np.linspace(left, right, wide), reach[:, -1])[:, None] - .2 - d * 8.
+    sheet(3, np.stack([x, y, np.full_like(x, FOOT)], -1), x - x.min(), d * 8., np.stack([s, d], -1))
+    return out

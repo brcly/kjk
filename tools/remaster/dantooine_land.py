@@ -341,6 +341,19 @@ def open_place(room, lawns, relit, maps):
     return best[1:]
 
 
+def fall_light(river, relit, place, maps):
+    """The waterfall has no light texture. It takes the light of the river
+    at its foot, as one flat picture."""
+    light = np.asarray(Image.open(maps / f"{relit[river['lightmap']]}.tga").convert('RGB'), 'f4')
+    points = river['points'] + place
+    uv = river['uv2'][np.linalg.norm(points[:, :2] - dantooine_grove.POOL, axis=1) < 6]
+    tall, wide, _ = light.shape
+    shown = light[np.clip(((1 - uv[:, 1]) * tall).astype(int), 0, tall - 1), np.clip((uv[:, 0] * wide).astype(int), 0, wide - 1)]
+    flat = np.rint(np.percentile(shown, 75, 0)).astype('u1')
+    print('light at the waterfall', flat.tolist(), flush=True)
+    Image.fromarray(np.broadcast_to(flat, (16, 16, 3)).copy()).save(maps / 'dr_fall_lm.tga')
+
+
 def build(module, rooms, paint, leaf, art, baker, reducer, props, out):
     area = AREAS[module]
     picture = np.asarray(Image.open(leaf).convert('RGBA')).astype('f4')
@@ -403,6 +416,7 @@ def build(module, rooms, paint, leaf, art, baker, reducer, props, out):
     # The bed of the river, with loose stones along the water.
     stream = {room: mesh for room in loaded for mesh in read(rooms / f'{room}.glb', (WATER,))}
     shore, bed = {}, None
+    falls = {room: found for room in loaded if (found := read(rooms / f'{room}.glb', (dantooine_grove.FALLS,)))} if area.grove else {}
     if area.estate:
         level = None
         for room, mesh in stream.items():
@@ -493,6 +507,12 @@ def build(module, rooms, paint, leaf, art, baker, reducer, props, out):
             cuts[mesh['node']] = mesh['count']
             surfaces.append(dict(texture='dr_water', lightmap=relit[mesh['lightmap']], positions=mesh['points'],
                                  normals=mesh['normals'], uv=mesh['uv'], uv2=mesh['uv2'], indices=mesh['faces'].ravel()))
+        if room in falls:
+            cuts.update({mesh['node']: len(mesh['faces']) for mesh in falls[room]})
+            rock = [(mesh['points'] + places[home])[mesh['faces'].ravel()] for home in loaded
+                    for mesh in read(rooms / f'{home}.glb', (STONE,)) if mesh['node'] == dantooine_grove.WALL]
+            surfaces += dantooine_grove.falls(falls[room], np.concatenate(rock), places[room])
+            fall_light(stream[room], relit, places[room], maps)
         extra, gone = fitted[room]
         cuts.update(gone)
         surfaces += [s | dict(lightmap=relit[s['lightmap']]) if s.get('lightmap') else s for s in extra]
@@ -579,7 +599,7 @@ def build(module, rooms, paint, leaf, art, baker, reducer, props, out):
             section['furniture'] = (dantooine_speeders.furniture(places[room]) + dantooine_fittings.furniture(places[room])
                                     + dantooine_props.furniture(props, places[room]))
         for surface in surfaces:
-            if surface['texture'] != 'dr_water':
+            if surface['texture'] not in ('dr_water', 'dr_fall'):
                 reduce(surface, reducer)
         triangles = sum(len(s['indices']) // 3 for s in surfaces)
         fitted_ = [s for prop in section.get('furniture', ()) for part in prop['rig']['parts'].values() for s in part['surfaces']]

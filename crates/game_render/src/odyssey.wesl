@@ -78,7 +78,7 @@ import kjk::odyssey_brdf::{ggx_spec, pbr_specular_scale};
     parallax_uv, parallax_wall, parallax_wall_colour, parallax_wall_level
 };
 import kjk::odyssey_contact_shadow::{screen_contact_shadow};
-import kjk::odyssey_water::{water_shine};
+import kjk::odyssey_water::{fall, water_shine};
 @if(WATER_SURFACE) import kjk::odyssey_water::{
     sample_cellular_foam, sample_water_sdf, shore_coast_warp_m, water_caustics, water_modern,
     water_modern_core
@@ -2083,7 +2083,9 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
             let lit_base = select(base.rgb, lighting * base.rgb, opaque_water && (params.flags & HAS_LIGHTMAP) != 0u);
 @if(MODERN_WATER) {
             var w_res: WaterShade;
-            if water && params.glow.w > 0.0 {
+            if water && params.glow.w < 0.0 {
+                w_res = fall(in, decode_22(lightmap_texel.rgb), true, linear_output);
+            } else if water && params.glow.w > 0.0 {
                 w_res = river(in, dp1, dp2, decode_22(lightmap_texel.rgb), linear_output);
             } else {
                 w_res = water_modern(in, uv, dp1, dp2, duv1, duv2, linear_output, lit_base, opaque_water);
@@ -2095,9 +2097,15 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
             water_alpha = w_res.alpha;
             water_foam = w_res.foam;
         } else {
-            let shine = water_shine(in, uv);
-            colour = shine.rgb;
-            water_alpha = shine.a;
+            if params.glow.w < 0.0 {
+                let white = fall(in, decode_22(lightmap_texel.rgb), false, false);
+                colour = white.rgb;
+                water_alpha = white.alpha;
+            } else {
+                let shine = water_shine(in, uv);
+                colour = shine.rgb;
+                water_alpha = shine.a;
+            }
         }
     }
 } @else {

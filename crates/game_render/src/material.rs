@@ -2437,6 +2437,15 @@ impl OdysseyMaterial {
         self
     }
 
+    /// Water that `water` made falls (`TextureFacts::fall_flow`,
+    /// `odyssey_water.wesl`'s `fall`). A speed below 0 tells the shader so.
+    pub fn fall(mut self, flow: Option<f32>) -> OdysseyMaterial {
+        if let Some(flow) = flow.filter(|_| self.is_water()) {
+            self.params.glow.w = -flow;
+        }
+        self
+    }
+
     /// Whether the material is water (`water`). Under modern water, such a
     /// surface reads the frame behind it to refract it (`heat_haze`).
     pub(crate) fn is_water(&self) -> bool {
@@ -3609,6 +3618,11 @@ pub const OBJECTS_RANK: f32 = 2.0;
 /// a room, whose ranks run from 0 to 1.
 pub const GRASS_AFTER_MESHES: f32 = OPAQUE_FIRST + RANK_STEP;
 
+/// A river (`OdysseyMaterial::river`) comes before everything else blended.
+/// It is long, so its middle says little about what lies in front of it. The
+/// foam and the mist of a waterfall lie on top of it.
+pub const RIVERS_FIRST: f32 = -5.0e4;
+
 /// `depth_bias` of an emitter's particles: nearer than anything in view,
 /// so they are drawn after the meshes, as KOTOR draws its emitters after
 /// its models; the depth the meshes wrote still hides those behind them.
@@ -4275,6 +4289,7 @@ impl Material for OdysseyMaterial {
     fn depth_bias(&self) -> f32 {
         match self.surface {
             Surface::OpaqueAlpha => OPAQUE_FIRST + self.rank * RANK_STEP,
+            _ if self.is_water() && self.params.glow.w > 0.0 => RIVERS_FIRST,
             _ => self
                 .emitted
                 .map_or(0.0, |rank| EMITTERS_LAST + rank as f32 * EMITTER_STEP),

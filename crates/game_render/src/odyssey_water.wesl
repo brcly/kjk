@@ -639,6 +639,119 @@ fn water_modern_core(
     return WaterShade(out_lin, final_alpha, foam, foam_lit);
 }
 
+// How fast falling water gains speed, in metres each second squared. It is
+// below the true 9.8, because spray and rock hold the water back.
+const FALL_PULL: f32 = 6.5;
+
+// Smooth noise from 0 to 1, with one value for each whole number.
+fn fall_noise(p: vec2<f32>) -> f32 {
+    let cell = floor(p);
+    let f = p - cell;
+    let w = f * f * (3.0 - 2.0 * f);
+    let k = vec4<u32>(bitcast<vec2<u32>>(vec2<i32>(cell)), bitcast<vec2<u32>>(vec2<i32>(cell) + vec2<i32>(1)));
+    let v = vec4<f32>(fall_hash(k.xy), fall_hash(k.zy), fall_hash(k.xw), fall_hash(k.zw));
+    return mix(mix(v.x, v.y, w.x), mix(v.z, v.w, w.x), w.y);
+}
+
+fn fall_hash(cell: vec2<u32>) -> f32 {
+    var h = (cell.x * 0x9E3779B1u) ^ (cell.y * 0x85EBCA77u);
+    h = (h ^ (h >> 15u)) * 0xC2B2AE3Du;
+    h ^= h >> 13u;
+    return f32(h & 0xFFFFu) / 65535.0;
+}
+
+// Falling water (`TextureFacts::fall_flow`). The mesh is a stack of sheets,
+// and each sheet's U starts at 16 times its number.
+//   0  the body of the water, which is clear at the lip and turns white
+//   1  strands of white water in front of it
+//   2  loose spray in front of the strands
+//   3  the foam on the pool, whose V runs away from the foot of the fall
+fn fall(in: VertexOutput, light: vec3<f32>, sunny: bool, linear_output: bool) -> WaterShade {
+    let sheet = u32(clamp(floor(in.uv.x / 16.0 + 0.001), 0.0, 3.0));
+    let across = fract(in.uv.x / 16.0 + 0.001) * 64.0 + f32(sheet) * 7.3;
+    let fallen = max(in.uv.y * 4.0, 0.0);
+    let start = -params.glow.w;
+    // How long this water has been on its way. The pattern moves with that
+    // time, so it speeds up and stretches as it falls.
+    let speed = sqrt(start * start + 2.0 * FALL_PULL * fallen);
+    var way = (speed - start) / FALL_PULL;
+    if sheet == 3u {
+        // The foam slows down as it spreads.
+        way = fallen * (0.55 + fallen * 0.05);
+    }
+    let run = way - globals.time * select(1.0, 0.72, sheet == 1u) * select(1.0, 0.55, sheet == 3u);
+    let cam_dist = length(view.world_position - in.world_position.xyz);
+    let lod = clamp(log2(max(cam_dist / 9.0, 1.0)), 0.0, 5.0);
+    var thick = 0.0;
+    var relief = 0.0;
+    var fine = 0.0;
+    if sheet == 3u {
+        let web = textureSampleLevel(water_foam_texture, water_spectrum_sampler, vec2<f32>(across / 1.7, run * 1.2), lod).rgb;
+        let at = vec2<f32>(across, run * 1.8);
+        let lump = fall_noise(at * 1.1) * 0.5 + fall_noise(at * 2.7 + 3.0) * 0.3 + fall_noise(at * 7.0) * 0.2;
+        thick = lump * 0.75 + web.r * 0.25;
+        relief = (fall_noise((at + vec2<f32>(0.0, 0.12)) * 2.7 + 3.0) - fall_noise(at * 2.7 + 3.0)) * 0.6;
+    } else {
+        // The strands sway a little.
+        let x = across + (fall_noise(vec2<f32>(across * 0.7, run * 0.9)) - 0.5) * 0.35;
+        // Strands thinner than a pixel become an even grey.
+        let width = cam_dist * 0.0011;
+        let keep = vec2<f32>(1.0) - smoothstep(vec2<f32>(0.10, 0.04), vec2<f32>(0.30, 0.12), vec2<f32>(width));
+        let broad = fall_noise(vec2<f32>(x / 1.9, run * 1.3));
+        let strand = fall_noise(vec2<f32>(x / 0.42 + 11.0, run * 5.0));
+        let beside = fall_noise(vec2<f32>((x + 0.10) / 0.42 + 11.0, run * 5.0));
+        let thread = mix(0.5, fall_noise(vec2<f32>(x / 0.15 + 5.0, run * 8.0)), keep.x);
+        fine = mix(0.5, fall_noise(vec2<f32>(x / 0.055, run * 14.0)), keep.y);
+        thick = broad * 0.34 + strand * 0.30 + thread * 0.22 + fine * 0.14;
+        relief = clamp((strand - beside) * 0.7 + (thread - 0.5) * 0.35, -0.35, 0.35);
+    }
+
+    // The sheet's own edges are ragged, and it ends softly at rock.
+    let side = min(in.uv_b.x, 1.0 - in.uv_b.x);
+    var edge = smoothstep(0.0, 0.10, side - (1.0 - thick) * 0.09);
+@if(DEPTH_PREPASS) {
+    let last = vec2<i32>(textureDimensions(depth_prepass_texture)) - vec2<i32>(1);
+    let behind = textureLoad(depth_prepass_texture, clamp(vec2<i32>(in.position.xy), vec2<i32>(0), last), 0i);
+    edge *= smoothstep(0.0, 0.22, view_distance(behind) - view_distance(in.position.z));
+}
+    let down = in.uv_b.y;
+    // White water is full of air, and it gains air as it falls.
+    let air = smoothstep(0.0, 0.34, down);
+    var white = 0.0;
+    var alpha = 0.0;
+    if sheet == 0u {
+        white = clamp(air * 0.42 + smoothstep(0.34, 0.60, thick) * (0.35 + air * 0.45), 0.0, 1.0);
+        alpha = mix(0.55, 0.98, clamp(white * 1.25 + smoothstep(0.30, 0.55, thick) * 0.35, 0.0, 1.0)) * smoothstep(0.30, 0.80, fallen);
+    } else if sheet == 1u {
+        white = 1.0;
+        alpha = smoothstep(0.43, 0.66, thick) * smoothstep(0.0, 0.16, down) * 0.92;
+    } else if sheet == 2u {
+        white = 1.0;
+        alpha = smoothstep(0.50, 0.74, fine * 0.35 + thick * 0.65) * smoothstep(0.15, 0.70, down) * 0.60;
+    } else {
+        white = 1.0;
+        let left = 1.0 - smoothstep(0.05, 1.0, down);
+        alpha = smoothstep(0.78 - left * 0.75, 0.98 - left * 0.70, thick) * smoothstep(0.0, 0.25, left) * 0.92;
+    }
+
+    var shine = light;
+    if sunny && probe_list.sun_way.w > 0.5 {
+        let n = safe_normalize(in.world_normal, vec3<f32>(0.0, 1.0, 0.0));
+        // White water spreads the light, so its shaded side is bright too.
+        let turned = select(abs(dot(n, probe_list.sun_way.xyz)), 0.75, sheet == 3u);
+        let facing = clamp(turned * 0.7 + 0.3 + relief, 0.0, 1.0);
+        // The gaps between the strands lie in shade.
+        shine += probe_list.sun_colour.rgb * facing * (0.25 + 0.75 * smoothstep(0.32, 0.66, thick)) * 0.25;
+    }
+    let deep = vec3<f32>(0.085, 0.150, 0.150);
+    let foam = vec3<f32>(0.80, 0.82, 0.81) * (0.62 + 0.38 * smoothstep(0.30, 0.68, thick) + relief * 0.5);
+    var rgb = mix(deep, foam, white) * shine;
+    if !linear_output {
+        rgb = encode_22(clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0)));
+    }
+    return WaterShade(rgb, clamp(alpha * edge, 0.0, 1.0), white, rgb);
+}
+
 @if(MODERN_WATER) {
 // How much of the bed's light a metre of the river's water lets through, as
 // the exponent for red, green and blue, and the colour of its own haze.

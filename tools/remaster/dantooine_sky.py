@@ -321,6 +321,8 @@ def mirror(meshes, art, out, side=256):
     (out / 'dr_watersky.txi').write_text('cube 1\n')
     Image.new('RGB', (64, 64), (60, 80, 80)).save(out / 'dr_water.tga')
     (out / 'dr_water.txi').write_text('wateralpha 0.75\nbumpyshinytexture dr_watersky\nbumpmaptexture lda_water03b\nriverflow 0.9\n')
+    Image.new('RGB', (64, 64), (190, 200, 200)).save(out / 'dr_fall.tga')
+    (out / 'dr_fall.txi').write_text('wateralpha 0.75\nbumpyshinytexture dr_watersky\nbumpmaptexture lda_water03b\nfallflow 1.4\n')
 
 
 def main():

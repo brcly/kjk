@@ -84,6 +84,11 @@ pub struct TextureFacts {
     /// the river flows, in metres each second. Its mesh's V runs downstream,
     /// and one tile of its UVs is 4 metres wide.
     pub river_flow: Option<f32>,
+    /// `fallflow`, a key of kjk's own that a remastered waterfall sets: how
+    /// fast the water goes over the lip, in metres each second. Its mesh's V
+    /// is the metres that the water has fallen, divided by 4. Its second UVs
+    /// run from 0 to 1 over the sheet, across and down.
+    pub fall_flow: Option<f32>,
     /// The numbers a texture pack sets in a companion map's TXI to tune how
     /// kjk draws the texture it belongs to, as keyword and value (the game
     /// crate's `material_maps::Tuning`). Empty for every other texture.
@@ -167,6 +172,9 @@ impl TextureFacts {
                 .filter(|alpha| alpha.is_finite() && *alpha > 0.0 && *alpha <= 1.0),
             river_flow: txi
                 .number("riverflow")
+                .filter(|flow| flow.is_finite() && *flow > 0.0),
+            fall_flow: txi
+                .number("fallflow")
                 .filter(|flow| flow.is_finite() && *flow > 0.0),
             tuning: Vec::new(),
         }
