@@ -270,3 +270,25 @@ python3 tools/remaster/join_packs.py stage pack joined
 ```
 
 Here `art` holds the original textures and light textures of `danm14ab`.
+
+## The Grove
+
+The area `danm14ac` lies next to the Matale Grounds. The player meets Juhani in the ruins there. `dantooine_land.py --area danm14ac` builds it with the same cliffs, stones, trees, grass, sky and speeder.
+
+- Juhani says "this is my grove. This is the place of my dark power." The Council calls the Grove tainted. The original shows none of this. Its light in the Grove is the same as in the rest of the area.
+- The KOTOR Remake trailer shows a grove with a red sky, black trees and red haze. The remaster takes its mood from that picture.
+- The mood is whole within 34 metres of a point 10 metres from Juhani, and it is gone past 74 metres. The rest of the area keeps the usual light of Dantooine.
+- The mood lasts only while Juhani lives and stands in the Grove. After that it fades within 8 seconds, and the usual light comes back.
+- `dantooine_grove.py` builds the ruins and holds the mood's colours. `dantooine_grove_paint.py` paints the stone. Each block keeps its place and gets worn, chipped edges.
+- The painted bushes are now clumps of tall grass.
+- The waterfall is still the original's.
+
+A room file brings the mood in its `mood` field (`room_art::Mood`), beside its `sun`. A module can have one. `game_render::mood` draws it after the haze of the sun and before anti-aliasing. It darkens the light on surfaces, recolours the sky and adds a drifting haze that glows towards the sun. Lightsabers and bolts keep their colours. It runs only under Enhanced lighting with Volumetrics on. F10 and `KJK_ROOM_ART_LIVE` switch it together with the rooms. `KJK_MOOD=off` turns it off.
+
+```
+kjk export-room --game k1 danm14ac --out rooms
+python3 tools/remaster/dantooine_estate_paint.py art paint
+python3 tools/remaster/dantooine_grove_paint.py paint
+python3 tools/remaster/dantooine_land.py rooms paint leaf/lda_leaf02.png art skylight reduce props pack --area danm14ac
+python3 tools/remaster/join_packs.py stage pack joined
+```

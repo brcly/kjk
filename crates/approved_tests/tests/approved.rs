@@ -11249,7 +11249,7 @@ fn program_image(bytes: &[u8]) -> Result<(original_find::Image<'_>, bool), Strin
     }
 }
 
-const PREPASS_READERS: [(&str, &str); 21] = [
+const PREPASS_READERS: [(&str, &str); 22] = [
     (
         "detail_normals.rs",
         "The main pass's shading normal target exists only in a view that already has the normal prepass, so it declares nothing. `detail_normals::main_pass` reads the normal prepass texture only when `KJK_PASS_TIMES` times the main opaque pass, to start the pass's timer after the prepass. The target takes its size from the view's main texture.",
@@ -11313,6 +11313,10 @@ const PREPASS_READERS: [(&str, &str); 21] = [
     (
         "volumetrics.rs",
         "Volumetrics reads full depth. `volumetrics::mark` declares `volumetrics` (`PrepassNeeds`) for it.",
+    ),
+    (
+        "mood.rs",
+        "The mood of a place reads full depth. It runs only on a camera with volumetrics, for which `volumetrics::mark` declares `volumetrics` (`PrepassNeeds`).",
     ),
     (
         "fog_grid.rs",

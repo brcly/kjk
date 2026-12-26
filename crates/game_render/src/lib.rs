@@ -47,6 +47,7 @@ mod made_view;
 pub mod material;
 mod menu_offers;
 pub mod mesh_shapes;
+pub mod mood;
 pub mod motion_proxy;
 mod near_cut;
 pub mod own_fx;

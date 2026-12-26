@@ -173,7 +173,10 @@ impl Plugin for ScenePlugin {
                 kjk_game::prepasses::PrepassesPlugin,
                 crate::legacy_blend::LegacyBlendPlugin,
                 crate::ssr::SsrPlugin,
-                crate::volumetrics::VolumetricsPlugin,
+                (
+                    crate::volumetrics::VolumetricsPlugin,
+                    crate::mood::MoodPlugin,
+                ),
                 kjk_game::exposure::ExposurePlugin,
                 crate::rt_gi::RtGiPlugin,
                 crate::rt_direct::RtDirectPlugin,

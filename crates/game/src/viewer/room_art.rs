@@ -148,6 +148,8 @@ struct Section {
     #[serde(default)]
     sun: Option<RoomSun>,
     #[serde(default)]
+    mood: Option<Mood>,
+    #[serde(default)]
     bounce: Vec<Bounce>,
     #[serde(default)]
     furniture: Vec<Furniture>,
@@ -358,6 +360,56 @@ impl RoomSun {
     }
 }
 
+/// A place whose light and air change as the camera comes near, such as the
+/// red haze of Juhani's grove. The sky, the sunlight and the haze all change
+/// together (`game_render::mood`). Only the drawn view changes.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Mood {
+    /// The middle of the place on the ground, in module coordinates.
+    pub at: [f32; 3],
+    /// The mood is whole within `inner` metres of the middle and gone past
+    /// `outer` metres.
+    pub inner: f32,
+    pub outer: f32,
+    /// How far above the ground the haze thins to a third, in metres.
+    pub height: f32,
+    /// How dense the haze is in the place, per metre.
+    pub density: f32,
+    /// How dense the haze of the land outside is while the camera is in the
+    /// place, per metre.
+    pub distance: f32,
+    /// The linear colour of the haze away from the sun, and towards it.
+    pub haze: [f32; 3],
+    pub glow: [f32; 3],
+    /// What the light on every surface is multiplied by.
+    pub shade: [f32; 3],
+    /// The linear colours that the sky's dark, middle and bright parts take.
+    pub sky: [[f32; 3]; 3],
+    /// The tag of a creature. The mood lasts only while that creature lives
+    /// and stands in the area.
+    #[serde(default)]
+    pub creature: Option<String>,
+}
+
+impl Mood {
+    fn valid(&self) -> bool {
+        self.at.iter().all(|v| v.abs() < 10_000.0)
+            && self.inner >= 0.0
+            && self.inner < self.outer
+            && self.outer <= 500.0
+            && (0.5..=200.0).contains(&self.height)
+            && [self.density, self.distance]
+                .iter()
+                .all(|v| (0.0..=1.0).contains(v))
+            && [self.haze, self.glow, self.shade]
+                .iter()
+                .chain(&self.sky)
+                .flatten()
+                .all(|v| (0.0..=16.0).contains(v))
+    }
+}
+
 /// The middle of three paired ports along Y, in module coordinates.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -491,6 +543,8 @@ impl Rig {
 #[derive(Default)]
 pub struct Assets {
     pub sun: Option<RoomSun>,
+    /// In game space.
+    pub mood: Option<Mood>,
     pub(crate) bounce: Vec<Bounce>,
     /// The added grass by the number of its room's model, in game space.
     pub plants: Vec<(usize, Plants)>,
@@ -629,6 +683,7 @@ pub(super) fn prepare(
             !(1.0..=30.0).contains(&w.pitch) || !w.center.iter().all(|v| v.abs() < 10_000.0)
         })
         || section.sun.as_ref().is_some_and(|sun| !sun.valid())
+        || section.mood.as_ref().is_some_and(|mood| !mood.valid())
         || section.traffic.as_ref().is_some_and(|t| !t.valid())
         || !(0..3).all(|i| section.low[i] < section.high[i])
     {
@@ -728,6 +783,13 @@ pub(super) fn apply(
         return Err("only one sun is supported per module".into());
     }
     assets.sun = assets.sun.or(section.sun);
+    if assets.mood.is_some() && section.mood.is_some() {
+        return Err("only one mood is supported per module".into());
+    }
+    if let Some(mut mood) = section.mood {
+        mood.at = std::array::from_fn(|i| mood.at[i] + origin[i]);
+        assets.mood = Some(mood);
+    }
     // Commit only after every cut and replacement has been validated.
     for mut b in section.bounce {
         b.at = std::array::from_fn(|i| b.at[i] + origin[i]);

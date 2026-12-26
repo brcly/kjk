@@ -21,6 +21,7 @@ from PIL import Image
 
 import dantooine_estate
 import dantooine_fittings
+import dantooine_grove
 import dantooine_halls
 import dantooine_light
 import dantooine_props
@@ -60,6 +61,7 @@ class Area(NamedTuple):
     speeder: tuple = None   # The place of the blue speeder with white stripes.
     swoop: tuple = None     # The place of the red swoop bike.
     estate: bool = True
+    grove: bool = False     # Whether it has the ruins and the red haze.
 
 
 AREAS = dict(
@@ -67,12 +69,13 @@ AREAS = dict(
     danm14ab=Area('m14ab_02e', 'm14ab_02a', (322., 100., 8.5),
                   doors=dict(man14ab_door01=((332.77, 98.61, 6.87),), man14ab_door02=((349.80, 115.59, 6.87),)),
                   speeder=(193.32626, 156.12286, 8.072594), swoop=(199.4873, 157.956, 7.703146)),
+    danm14ac=Area('m14ac_10g', 'm14ac_10e', (400., 400., 63.), speeder=(348.84, 359.57, 60.73), grove=True),
 )
 FLOWERS, RUSSET, GOLD, SHORT, HANGING = range(5)
 
 
 def read(path, wanted=None):
-    return meshwork.read(path, wanted or (*SKINS, *FINISHES, LEAF))
+    return meshwork.read(path, wanted or (*SKINS, *FINISHES, LEAF, *dantooine_grove.RUINS))
 
 
 def sample(picture, u, v):
@@ -220,7 +223,7 @@ def light(area, sun, dome, rooms, loaded, stream, walls, places, branches, paint
                           lightmap=mesh['lightmap'], albedo=albedo, cover=cover, lamp=lamp))
     for room, meshes in loaded.items():
         for mesh in meshes:
-            new = (SKINS | FINISHES).get(mesh['texture'])
+            new = (SKINS | FINISHES | dantooine_grove.RUINS).get(mesh['texture'])
             colour = dantooine_light.mean(paint / f'{new}.tga') if new else np.array([.06, .06, .015])
             normals = mesh.get('normals')
             if normals is None:
@@ -374,6 +377,10 @@ def build(module, rooms, paint, leaf, art, baker, reducer, props, out):
             used, local = np.unique(faces[mine], return_inverse=True)
             mesh.update(count=len(mesh['faces']), points=points[used] - places[room], normals=normals[used],
                         uv=fields[used, :2], uv2=fields[used, 2:4], faces=local.reshape(-1, 3))
+    for room, meshes in loaded.items():
+        for mesh in meshes:
+            if mesh['texture'] in dantooine_grove.RUINS:
+                mesh.update(dantooine_grove.ruin(mesh, places[room]))
     edge = np.concatenate([mesh['points'] + places[room] for room, meshes in loaded.items() for mesh in meshes
                            if mesh['texture'] == CLIFF])
     low, high = edge.min(0)[:2] - 25, edge.max(0)[:2] + 25
@@ -386,6 +393,13 @@ def build(module, rooms, paint, leaf, art, baker, reducer, props, out):
                 for (home, lightmap), clumps in settle(rng, grow(rng, mesh), lawns, places[room]).items():
                     local = [c | dict(foot=(np.array(c['foot']) - places[home]).round(3).tolist()) for c in clumps]
                     round_stones.setdefault(home, {}).setdefault((lightmap, False), []).extend(local)
+    reeds = {room: read(rooms / f'{room}.glb', (dantooine_grove.REEDS,)) for room in loaded}
+    for room, bushes in reeds.items():
+        for mesh in bushes:
+            clumps = dantooine_grove.reeds(rng, mesh, (GOLD, RUSSET))
+            for (home, lightmap), clumps in settle(rng, clumps, lawns, places[room]).items():
+                local = [c | dict(foot=(np.array(c['foot']) - places[home]).round(3).tolist()) for c in clumps]
+                round_stones.setdefault(home, {}).setdefault((lightmap, False), []).extend(local)
     # The bed of the river, with loose stones along the water.
     stream = {room: mesh for room in loaded for mesh in read(rooms / f'{room}.glb', (WATER,))}
     shore, bed = {}, None
@@ -446,13 +460,16 @@ def build(module, rooms, paint, leaf, art, baker, reducer, props, out):
                 mesh['points'] = mesh['points'] + places[room]
             more, gone = dantooine_estate.fittings(room, parts, own, places[room])
             fitted[room] = dantooine_fittings.merged(fitted[room][0] + more), fitted[room][1] | gone
+    stones = [(mesh['points'] + places[room])[mesh['faces']] for room, meshes in loaded.items() for mesh in meshes
+              if mesh['texture'] in dantooine_grove.RUINS]
+    tops = np.concatenate([tops, *stones])
     relit = light(area, sun, dome, rooms, loaded, stream, walls, places, branches, paint, art, baker, maps)
     for room, meshes in loaded.items():
         surfaces, cuts, plants = [], {}, round_stones.get(room, {})
         # Each crown stays by itself, because leaves are drawn from farther away.
         crowns = []
         cards = [mesh for mesh in meshes if mesh['texture'] == LEAF]
-        for card in cards:
+        for card in cards + reeds[room]:
             cuts[card['node']] = len(card['faces'])
         for trunk, tree in made[room]:
             if tree['mesh']:
@@ -497,12 +514,12 @@ def build(module, rooms, paint, leaf, art, baker, reducer, props, out):
                                  uv2=np.concatenate([m['uv2'] for m in made_]),
                                  indices=np.concatenate([m['faces'] + s for m, s in zip(made_, starts)]).ravel()))
         for mesh in meshes:
-            if mesh['texture'] in SKINS:
+            if mesh['texture'] in SKINS | dantooine_grove.RUINS:
                 if mesh['node'] in cuts:
                     raise ValueError(f"Two meshes on {room}/{mesh['node']}")
                 cuts[mesh['node']] = mesh['count']
                 uv = mesh['uv'] * ([.5, 1] if mesh['texture'] == CLIFF else [1, 1])
-                surfaces.append(dict(texture=SKINS[mesh['texture']], lightmap=relit[mesh['lightmap']],
+                surfaces.append(dict(texture=(SKINS | dantooine_grove.RUINS)[mesh['texture']], lightmap=relit[mesh['lightmap']],
                                      positions=mesh['points'], normals=mesh['normals'], uv=uv,
                                      uv2=mesh['uv2'], indices=mesh['faces'].ravel()))
                 if mesh['texture'] != CLIFF:
@@ -550,6 +567,8 @@ def build(module, rooms, paint, leaf, art, baker, reducer, props, out):
                        surfaces=surfaces, plants=plants)
         if room == area.lead:
             section['sun'] = sun
+            if area.grove:
+                section['mood'] = dantooine_grove.mood(places[room])
         if room == area.lead and area.estate:
             section['furniture'] = dantooine_estate.furniture(area.doors, places[room])
             if area.speeder:

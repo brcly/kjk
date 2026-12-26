@@ -23,6 +23,7 @@ KJK_WEATHER_ROLL_S=30 kjk …           # rolls the weather of an area whose loo
 KJK_CAMERA_CSV=cam.csv kjk …          # writes the scene camera every frame to cam.csv, to find snaps and jitters. Columns `t,dt,x,y,z,fx,fy,fz,fov`: the game's seconds, the frame's length in seconds, the camera's place (y up), its forward direction, and `fov`, the vertical field of view in degrees. Under a `roll` each row is one filmed frame, in order. A path that cannot be created is warned about in the log
 KJK_FOG_GRID=off kjk …                # no fog grid in any area: the volumetrics pass draws the lamps, so a benchmark measures what the grid costs; the perf server can change it while kjk runs (`game_render::fog_grid`)
 KJK_FOG_BEAMS=off kjk …               # the fog grid's beams get no shadow maps or rays, so a benchmark measures what they cost; the perf server can change it while kjk runs (`game_render::fog_beams`)
+KJK_MOOD=off kjk …                    # no mood in any place, such as the red haze of Juhani's grove, so a benchmark measures what it costs (`game_render::mood`)
 KJK_SKY_HAZE=off kjk …                # no sky haze in any area, so a benchmark measures what it costs; the perf server can change it while kjk runs (`game_render::sky_haze`)
 KJK_FOG_GRID_DEBUG=1 kjk …            # the fog grid's light in the air drawn four times as bright in place of the frame
 KJK_FOG_BEAMS_DUMP=folder kjk …       # each beam's shadow map written to the folder as a grey picture when the area loads

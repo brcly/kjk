@@ -127,6 +127,7 @@ pub const SHADOW_RAYS: SystemShader = system_shader!(checked_by_build_script
 );
 pub const VOLUMETRICS: SystemShader =
     system_shader!(checked_by_build_script "volumetrics.wesl", clamped = ["vol.lights["]);
+pub const MOOD: SystemShader = system_shader!(checked_by_build_script "mood.wesl");
 pub const SKY_HAZE: SystemShader = system_shader!(checked_by_build_script "sky_haze.wesl");
 pub const FOG_GRID: SystemShader = system_shader!(checked_by_build_script
     "fog_grid.wesl",
@@ -160,7 +161,7 @@ pub const RAIN_SPLASHES: SystemShader = system_shader!(checked_by_build_script
 );
 
 /// The hub's shaders but the main shader's modules.
-const OWN: [SystemShader; 29] = [
+const OWN: [SystemShader; 30] = [
     ODYSSEY,
     ODYSSEY_PREPASS,
     LIGHTING,
@@ -182,6 +183,7 @@ const OWN: [SystemShader; 29] = [
     RT_GI,
     SHADOW_RAYS,
     VOLUMETRICS,
+    MOOD,
     SKY_HAZE,
     FOG_GRID,
     AIR_LIGHT,

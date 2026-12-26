@@ -17,7 +17,7 @@ pub struct Preview {
 }
 
 impl Preview {
-    pub(crate) fn remastered(&self) -> bool {
+    pub fn remastered(&self) -> bool {
         self.shown == Layer::Remastered
     }
 }
