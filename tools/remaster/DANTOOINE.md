@@ -259,7 +259,8 @@ The area `danm14ab` lies next to `danm14aa`, and two paths join them. `dantooine
 - The blocks of stone along the river have broken edges.
 - The far hills have no light texture. Their added grass takes the light of an open place on the nearest lawn.
 - The blue speeder in the camp has the same shape as the red one in `danm14aa`.
-- Three things are still the original's. These are the swoop bike in the camp and the two braces between the chimneys, which the game's own animation turns.
+- `dantooine_swoop.py` builds the red swoop bike in the camp (`plc_swpbike1`). It keeps the original's outline, size and paint colours. The plates, the seat, the engine and the controls are real shapes. The original has 1,744 triangles, and the new model has about 65,000. One side plate on each pod has broken away, where the original paints rust.
+- The two braces between the chimneys are still the original's, because the game's own animation turns them.
 
 ```
 kjk export-room --game k1 danm14ab --out rooms

@@ -26,6 +26,7 @@ import dantooine_light
 import dantooine_props
 import dantooine_sky
 import dantooine_speeders
+import dantooine_swoop
 import dantooine_trees
 import dantooine_walls
 import meshwork
@@ -57,6 +58,7 @@ class Area(NamedTuple):
     way: tuple = None       # The way to the sun. Without it, the painted sun gives the way.
     doors: dict = {}        # The estates' doors and their places.
     speeder: tuple = None   # The place of the blue speeder with white stripes.
+    swoop: tuple = None     # The place of the red swoop bike.
     estate: bool = True
 
 
@@ -64,7 +66,7 @@ AREAS = dict(
     danm14aa=Area('m14aa_01h', 'm14aa_01b', (163.2, 139.3, 3.8), (-.0207, -.9903, .1374), estate=False),
     danm14ab=Area('m14ab_02e', 'm14ab_02a', (322., 100., 8.5),
                   doors=dict(man14ab_door01=((332.77, 98.61, 6.87),), man14ab_door02=((349.80, 115.59, 6.87),)),
-                  speeder=(193.32626, 156.12286, 8.072594)),
+                  speeder=(193.32626, 156.12286, 8.072594), swoop=(199.4873, 157.956, 7.703146)),
 )
 FLOWERS, RUSSET, GOLD, SHORT, HANGING = range(5)
 
@@ -552,6 +554,8 @@ def build(module, rooms, paint, leaf, art, baker, reducer, props, out):
             section['furniture'] = dantooine_estate.furniture(area.doors, places[room])
             if area.speeder:
                 section['furniture'].append(dantooine_speeders.azure_speeder(area.speeder, places[room]))
+            if area.swoop:
+                section['furniture'].append(dantooine_swoop.furniture(area.swoop, places[room]))
         elif room == area.lead:
             section['furniture'] = (dantooine_speeders.furniture(places[room]) + dantooine_fittings.furniture(places[room])
                                     + dantooine_props.furniture(props, places[room]))

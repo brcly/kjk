@@ -1,15 +1,19 @@
-"""Paint the materials of the estates on Dantooine: their concrete, the
-enamel of the chimneys and the light of the long windows. The average colour
-of the original's concrete sets its tone. The rest is drawn from scratch.
+"""Paint the materials of the estates on Dantooine and of the swoop bike.
+
+The estates have concrete, enamel on the chimneys and light in the long
+windows. The average colour of the original's concrete sets its tone. The
+rest is drawn from scratch.
 """
 import argparse
+import shutil
+import tempfile
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
 from dantooine_paint import noise, smooth
-from dantooine_speeders_paint import metalwork, painted
+from dantooine_speeders_paint import hide, metalwork, painted
 from dantooine_walls_paint import concrete
 
 
@@ -50,6 +54,18 @@ def screen(folder, rng):
     Image.fromarray(np.rint(np.clip(pixels, 0, 255)).astype('u1')).save(folder / 'dr_screen.tga')
 
 
+def sable(folder, rng):
+    """The speeders' seat leather, dyed black for the swoop bike."""
+    with tempfile.TemporaryDirectory() as made:
+        hide(Path(made), rng)
+        for end in ('_n', '_rm'):
+            shutil.copyfile(Path(made) / f'ds_hide{end}.tga', folder / f'ds_sable{end}.tga')
+        colour = np.asarray(Image.open(Path(made) / 'ds_hide.tga').convert('RGB'), 'f4')
+    grey = colour.mean(-1, keepdims=True)
+    colour = grey / grey.mean() * np.array([44, 42, 40], 'f4')
+    Image.fromarray(np.rint(np.clip(colour, 0, 255)).astype('u1')).save(folder / 'ds_sable.tga')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('art', type=Path, help='the original textures as PNG files')
@@ -66,6 +82,9 @@ def main():
     Image.fromarray(np.full((64, 64, 3), (255, 248, 236), 'u1')).save(args.out / 'dr_bulb.tga')
     window(args.out, rng)
     screen(args.out, rng)
+    # The swoop bike.
+    painted(args.out, rng, 'ds_bone', (170, 143, 116), chips=2.2, rust=2.7, fade=.10, bleach=(188, 170, 148))
+    sable(args.out, rng)
 
 
 if __name__ == '__main__':
