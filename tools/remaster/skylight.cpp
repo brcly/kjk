@@ -102,9 +102,9 @@ template <class T> bool take(std::vector<T>& out, size_t count) {
 }
 
 int main() {
-    uint32_t head[7];
-    if (std::fread(head, 4, 7, stdin) != 7 || head[0] != 0x31594b53) return 1;
-    uint32_t nv = head[1], nt = head[2], nm = head[3], rays = head[6];
+    uint32_t head[8];
+    if (std::fread(head, 4, 8, stdin) != 8 || head[0] != 0x32594b53) return 1;
+    uint32_t nv = head[1], nt = head[2], nm = head[3], rays = head[6], bounces = head[7];
     sky_width = head[4]; sky_height = head[5];
     std::vector<Map> maps;
     if (std::fread(&sun, sizeof(Sun), 1, stdin) != 1 || !take(sky, 3ull * sky_width * sky_height)
@@ -165,7 +165,7 @@ int main() {
             random.next();
             V total{0, 0, 0}, from = at[i] + normal[i] * .02f;
             for (uint32_t r = 0; r < rays; ++r) {
-                V light = arrives(from, around(normal[i], random), 1, random);
+                V light = arrives(from, around(normal[i], random), int(bounces), random);
                 total = total + V{std::min(light.x, 6.f), std::min(light.y, 6.f), std::min(light.z, 6.f)};
             }
             total = total * (1.f / rays);
@@ -174,6 +174,28 @@ int main() {
             total = total + V{own.glow.x / std::max(own.albedo.x, .01f), own.glow.y / std::max(own.albedo.y, .01f),
                               own.glow.z / std::max(own.albedo.z, .01f)};
             out[4*i] = total.x; out[4*i+1] = total.y; out[4*i+2] = total.z; out[4*i+3] = 1;
+        }
+        // Rooms indoors get little light from few directions, which is noisy.
+        // Average it over texels that lie close together on one flat surface.
+        for (int step = 1; bounces > 1 && step <= 2; ++step) {
+            auto raw = out;
+            #pragma omp parallel for
+            for (int j = 0; j < h; ++j) for (int i = 0; i < w; ++i) {
+                size_t own = size_t(j)*w + i;
+                if (miss[own] > 1e8f) continue;
+                float sum = 0, light[3] = {0, 0, 0};
+                for (int y = std::max(0, j-4); y <= std::min(h-1, j+4); ++y)
+                    for (int x = std::max(0, i-4); x <= std::min(w-1, i+4); ++x) {
+                        size_t other = size_t(y)*w + x;
+                        if (miss[other] > 1e8f || dot(normal[own], normal[other]) < .97f) continue;
+                        V gap = at[other] + at[own] * -1;
+                        if (std::abs(dot(gap, normal[own])) > .05f || dot(gap, gap) > .36f) continue;
+                        float weight = std::exp(-dot(gap, gap) / .08f);
+                        for (int k = 0; k < 3; ++k) light[k] += raw[4*other + k] * weight;
+                        sum += weight;
+                    }
+                if (sum > 0) for (int k = 0; k < 3; ++k) out[4*own + k] = light[k] / sum;
+            }
         }
         std::fwrite(out.data(), 4, out.size(), stdout);
     }

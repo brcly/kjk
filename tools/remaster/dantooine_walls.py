@@ -21,7 +21,7 @@ PARTS = {
     # These are only inside the Enclave.
     'lda_flr11': Part('dr_pebbles', 0), 'lda_flr12': Part('dr_flags', 0), 'lda_unwal07': Part('dr_cast', .022),
     'lda_trim02': Part('dr_frieze', .012), 'lda_trim03': Part('dr_frame', .006), 'lda_trim04': Part('dr_rib', .010),
-    'lda_wall03': Part('dr_board', 0),
+    'lda_wall03': Part('dr_board', 0), 'lda_wall04': Part('dr_beam', .012),
 }
 # Two textures that differ only in name.
 SAME = {'lda_flr11': 'lda_flr01', 'lda_flr12': 'lda_flr02'}

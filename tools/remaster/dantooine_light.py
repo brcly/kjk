@@ -5,6 +5,8 @@ remaster has a real sun, so these textures hold only the light of the painted
 sky and the sunlight that bounces off the ground and the walls. They keep the
 original's layout at four times its resolution or more.
 """
+import hashlib
+import os
 import struct
 import subprocess
 from pathlib import Path
@@ -13,7 +15,8 @@ import numpy as np
 from PIL import Image
 
 LAMP, LEAF = 'lza_lit01', 'lda_leaf02'
-RAYS = 256
+# Fewer rays give a quick, noisy preview.
+RAYS = int(os.environ.get('KJK_BAKE_RAYS', 256))
 # How much brighter the sky's light is than its painted colour.
 SKY = 3.6
 YAWS, HEIGHTS = 128, 48
@@ -63,10 +66,12 @@ def renamed(name):
     return ('dl_' if area == 'm14aa' else f'dl{area[1:3]}_') + rest
 
 
-def bake(baker, parts, sky, sun, old, out):
+def bake(baker, parts, sky, sun, old, out, bounces=1, lamps=1., lift={}):
     """`parts` hold points, normals, uv2, faces, lightmap, albedo, cover and
     whether they are lamps, all in the area's own coordinates. Writes one
-    texture for each lightmap and gives the new names."""
+    texture for each lightmap and gives the new names. Rooms indoors need more
+    `bounces` than open ground, and stronger `lamps`.
+    `lift` brightens the shade of a room and leaves its bright spots alone."""
     names = sorted({p['lightmap'] for p in parts if p['lightmap']})
     originals = {name: Image.open(old / f'{name}.png').convert('RGB') for name in names}
     sizes = {name: tuple(side * (4 if max(image.size) >= 128 else 8) for side in image.size)
@@ -83,23 +88,35 @@ def bake(baker, parts, sky, sun, old, out):
         skin['albedo'], skin['cover'] = part['albedo'], part['cover']
         skin['map'] = names.index(part['lightmap']) if part['lightmap'] else -1
         if part['lamp']:
-            skin['glow'] = np.array(part['albedo']) * [.55, .95, 1.0]
+            skin['glow'] = np.array(part['albedo']) * [.55, .95, 1.0] * lamps
+        if 'glow' in part:
+            skin['glow'] = part['glow']
         skins.append(skin)
         start += count
     points, faces, skins = np.concatenate(points), np.concatenate(faces), np.concatenate(skins)
     data = b''.join([
-        struct.pack('<7I', 0x31594b53, len(points), len(faces), len(names), sky.shape[1], sky.shape[0], RAYS),
+        struct.pack('<8I', 0x32594b53, len(points), len(faces), len(names), sky.shape[1], sky.shape[0], RAYS, bounces),
         np.array([*(np.array(sun['way']) / np.linalg.norm(sun['way'])), *sun['rgb']], '<f4').tobytes(),
         sky.astype('<f4').tobytes(), np.array([sizes[n] for n in names], '<u4').tobytes(),
         points.astype('<f4').tobytes(), np.concatenate(normals).astype('<f4').tobytes(),
         np.concatenate(uvs).astype('<f4').tobytes(), faces.astype('<u4').tobytes(), skins.tobytes()])
-    result = np.frombuffer(subprocess.run([str(baker)], input=data, stdout=subprocess.PIPE, check=True).stdout, '<f4')
+    # KJK_BAKE_CACHE names a folder for raw results, so that a new `lift`
+    # does not need a new bake.
+    cache = os.environ.get('KJK_BAKE_CACHE')
+    kept = Path(cache) / hashlib.sha256(Path(baker).read_bytes() + data).hexdigest() if cache else None
+    if kept and kept.exists():
+        result = np.fromfile(kept, '<f4')
+    else:
+        result = np.frombuffer(subprocess.run([str(baker)], input=data, stdout=subprocess.PIPE, check=True).stdout, '<f4')
+        if kept:
+            result.tofile(kept)
     at = 0
     for name in names:
         wide, tall = sizes[name]
         light = result[at:at + wide * tall * 4].reshape(tall, wide, 4)
         at += wide * tall * 4
-        stored = np.clip(light[..., :3], 0, 1) ** (1 / 2.2)
+        colour, more = np.clip(light[..., :3], 0, None), lift.get(name.rsplit('_', 1)[0], 1)
+        stored = np.clip(colour * more / (1 + (more - 1) * colour), 0, 1) ** (1 / 2.2)
         used = light[..., 3] > 0
         print(name, (wide, tall), 'filled', used.mean().round(2), 'median', np.median(stored[used], 0).round(2), flush=True)
         # Texels that nothing uses stay grey, for the smaller mip levels.

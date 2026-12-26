@@ -157,7 +157,7 @@ The engine's own water mirrors a fixed picture and covers shallow water with foa
 
 ## Inside the Enclave
 
-The area `danm13` is the inside of the Enclave. A line in the game calls the Academy "a place of mental and spiritual healing" (9632). `dantooine_enclave.py` has rebuilt the landing courtyard, the round garden and the Ebon Hawk so far. The rooms indoors still have their old look.
+The area `danm13` is the inside of the Enclave. A line in the game calls the Academy "a place of mental and spiritual healing" (9632). `dantooine_enclave.py` has rebuilt the landing courtyard, the round garden, the Ebon Hawk, the Council chamber and the training room so far. The corridors, the bedrooms and the workshop still have their old look.
 
 These things must stay recognizable:
 
@@ -183,10 +183,32 @@ kjk show k1 m13aa.git --module danm13 > inside/git.txt
 python3 tools/remaster/dantooine_enclave_paint.py inside/art paint
 python3 tools/remaster/ebon_hawk_paint.py paint
 python3 tools/remaster/dantooine_enclave.py inside/rooms paint inside/art inside/git.txt skylight reduce inside/pack
-python3 tools/remaster/join_packs.py stage inside/pack both
+python3 tools/remaster/dantooine_enclave.py inside/rooms paint inside/art inside/git.txt skylight reduce inside/halls --halls
+python3 tools/remaster/join_packs.py stage inside/pack inside/halls both
 ```
 
-`inside/art` holds the original's textures of this area and every `m13aa_01a_lm*` and `m13aa_02a_lm*` light texture. It also holds `lda_flr01`, the five sky textures and `lda_leaf02`. Run the other painters first, because this area shares their materials. `KJK_ROOM_ART=both` loads both areas.
+`inside/art` holds the original's textures of this area and every `m13aa_*_lm*` light texture. It also holds `lda_flr01`, the five sky textures and `lda_leaf02`. Run the other painters first, because this area shares their materials. `KJK_ROOM_ART=both` loads both areas.
+
+### The Council chamber and the training room
+
+The two rooms are `m13aa_04a` and `m13aa_03a`. The option `--halls` builds them without the courtyard and the garden. `dantooine_halls.py` makes their furniture and their extra light.
+
+- The 37 seats keep the original's bent shape, bright rims and the light on their backs. Each one stands where the original's stands and faces the same way.
+- The nine benches, the five lit shelves and the four panels of the red mat are real shapes. The mat has padded edges.
+- `dantooine_enclave_paint.py` paints four more materials for these rooms. They are `dr_beam`, `dr_mat`, `dr_seat` and `dr_seatrim`.
+- `relight` gives every new part the light of the original part that it replaces.
+- The outer walls and the ceiling of the Council chamber (`PANELS`) stay flat, because rounding them opens gaps to the sky. `backing` puts a second wall 5 centimetres behind every wall, which closes the thin gaps at the joints.
+
+The original lights these rooms far more than the sky above them could. The bake makes up for it in four ways:
+
+- `daylight` puts a soft light under each skylight. The game never shows it.
+- Light bounces six times indoors, and the lamps are four times as strong.
+- `shell` puts dark sheets around the rooms, so that the sky does not shine in behind the boards.
+- `LIFT` brightens the shade and leaves the bright spots alone.
+
+The baker also smooths the light over neighbouring texels of one flat surface. It does this only indoors.
+
+Two environment variables make it faster to try new settings. `KJK_BAKE_RAYS=48` gives a quick and noisy bake. `KJK_BAKE_CACHE` names a folder that keeps the raw results, so that a new `LIFT` does not need a new bake.
 
 ### The Ebon Hawk
 
@@ -201,7 +223,7 @@ python3 tools/remaster/join_packs.py stage inside/pack both
 - The original has no surfaces where a player on the ground cannot see them. These places are open from above. `caps` finds every open edge loop and closes it with hull plates or machinery. `tops` covers the nose and the mandibles by hand. Only the ramp's doorway and the cockpit window have no cover.
 - One dark core lies 4 centimetres under the whole hull and shows from both sides. It has no gaps, so a slit between two parts never shows the sky behind the ship. The core leaves out the floor over the ramp, so that a player below can look up into the shaft.
 - The dark parts of the original's slots and of the ramp's shaft are bare metal plates. `trim` puts metal rails along the edges of the mandibles' slots. `backed` gives thin parts a back side.
-- `cockpit` replaces the dark box behind the window with the cockpit from the game's own ship interior, room `m12aa_01p` of the area `ebo_m12aa`. The windows of the two match, so `inside` places every part behind the right pane. The interior is about twice as large as the hull allows, so it is made smaller. The seats keep their proportions. The room file names the interior's textures and does not contain them, so the window shows the same cockpit that the player walks through, also with a texture mod. `daylight` paints its light map. Export the room with `kjk export-room --game k1 ebo_m12aa m12aa_01p` into the folder of the exported rooms.
+- `cockpit` replaces the dark box behind the window with the cockpit from the game's own ship interior, room `m12aa_01p` of the area `ebo_m12aa`. The windows of the two match, so `inside` places every part behind the right pane. The interior is about twice as large as the hull allows, so it is made smaller. The seats keep their proportions. The room file names the interior's textures and does not contain them, so the window shows the same cockpit that the player walks through, also with a texture mod. `daylight` paints its light map. Export the room with `kjk export-room --game k1 ebo_m12aa m12aa_01p` into the folder of the exported rooms. The light bake only reads rooms whose names start with `m13aa_`, because the cockpit's own coordinates lie inside the Council chamber.
 - `frames` adds seals around the panes and brackets on the red struts.
 - The light bake and the grass still use the original hull. Its outline is close enough for both.
 - The other areas have their own models of the ship. This builder has only been used for `danm13`.

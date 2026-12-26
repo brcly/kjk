@@ -191,7 +191,8 @@ def lamp(seed, points, uv, faces):
     x, tall = unit(along), np.linalg.norm(up)
     long = np.linalg.norm(along)
     y = unit(up - x * (up @ x))
-    turn = np.stack([x, y, out], 1)
+    square = np.cross(x, y)
+    turn = np.stack([x, y, square if square @ out > 0 else -square], 1)
     middle = start + along * (low[0] + high[0]) / 2 + up * (low[1] + high[1]) / 2
     wide, high_ = (high - low) * (long, tall) / 2
     kit = Kit(seed)
@@ -221,9 +222,12 @@ def lamp(seed, points, uv, faces):
 def pipes(seed, points, uv, faces):
     """The pocket in a doorway, with pipes from the floor to the ceiling."""
     start, along, up, out, low, high = frame_of(points, uv, faces)
-    z, x = unit(along), unit(up)
+    z = unit(along)
     if z[2] < 0:
         z = -z
+    x = unit(up - z * (up @ z))
+    square = np.cross(x, z)
+    out = square if square @ out > 0 else -square
     middle = start + along * (low[0] + high[0]) / 2 + up * (low[1] + high[1]) / 2
     tall, wide = np.linalg.norm(along) * (high[0] - low[0]) / 2, np.linalg.norm(up) * (high[1] - low[1]) / 2
     kit = Kit(seed)

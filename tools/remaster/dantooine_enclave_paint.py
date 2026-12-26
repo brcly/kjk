@@ -109,7 +109,42 @@ def board(folder, art, rng):
     write(folder, 'dr_board', colour, .6 + .10 * fibre - .2 * knots, .62 + .05 * long, 1.1, .004)
 
 
-PAINTS = (cast, frieze, frame, rib, board, pebbles, flags)
+def beam(folder, art, rng):
+    """The red stained timber of the beams, panels and the skylight's ring."""
+    fibre, long = noise(rng, SHAPE, 110, 1.1, (.05, 1.8)), noise(rng, SHAPE, 14, 1.5, (.15, 1.8))
+    broad = noise(rng, SHAPE, 6, 1.7)
+    colour = tone(art, 'lda_wall04') * np.array([1.14, 1.0, .92], 'f4') * (1 + .030 * fibre + .035 * long + .03 * broad)[..., None]
+    worn = smooth(1.7, 2.5, noise(rng, SHAPE, 40, 1.5, (.3, 1.4)) + .4 * broad)
+    colour = dirt(colour, .30 * worn + .12 * runs(rng))
+    write(folder, 'dr_beam', colour, .6 + .08 * fibre - .12 * worn, .50 + .05 * long + .16 * worn, 2.4, .003)
+
+
+def mat(folder, art, rng):
+    """The woven red cloth of the training mat, scuffed by feet."""
+    u, v = grid()
+    count, turn = 128, 2 * np.pi
+    warp, weft = np.cos(turn * u * count), np.cos(turn * v * count)
+    over = (np.floor(u * count + .5) + np.floor(v * count + .5)) % 2 > .5
+    weave = np.where(over, .5 + .5 * warp, .5 + .5 * weft)
+    broad, slub = noise(rng, SHAPE, 6, 1.7), noise(rng, SHAPE, 60, 1.2, (.2, 1.6))
+    scuff = smooth(.9, 2.3, noise(rng, SHAPE, 16, 1.5, (.6, 1.6)) + .5 * broad)
+    colour = tone(art, 'lda_wall04') * np.array([1.20, .94, .82], 'f4') * (.80 + .24 * weave + .030 * slub + .015 * broad)[..., None]
+    colour = colour * (1 - .05 * scuff[..., None]) + np.array([150, 112, 92], 'f4') * .05 * scuff[..., None]
+    write(folder, 'dr_mat', colour, .35 + .5 * weave + .06 * slub, .86 - .10 * scuff, 1.6, .0022)
+
+
+def seat(folder, art, rng):
+    """The blue-grey shell of the Council's seats: satin metal, a little worn."""
+    brushed, broad = noise(rng, SHAPE, 150, .8, (.08, 1.6)), noise(rng, SHAPE, 5, 1.7)
+    base = tone(art, 'lda_trim03') * np.array([1.06, 1.02, .98], 'f4')
+    marks = smooth(1.8, 2.4, noise(rng, SHAPE, 34, 1.3) + .3 * broad)
+    colour = dirt(base * (1 + .022 * brushed + .05 * broad)[..., None], .22 * marks + .10 * smooth(.3, 1.8, broad))
+    rim = dirt(base * np.array([1.42, 1.50, 1.56], 'f4') * (1 + .03 * brushed + .04 * broad)[..., None], .30 * marks)
+    write(folder, 'dr_seatrim', rim, .6 + .03 * brushed - .10 * marks, .28 + .04 * brushed + .22 * marks, 1.0, .0012)
+    write(folder, 'dr_seat', colour, .6 + .03 * brushed - .10 * marks, .34 + .04 * brushed + .06 * broad + .20 * marks, 1.0, .0012)
+
+
+PAINTS = (cast, frieze, frame, rib, board, pebbles, flags, beam, mat, seat)
 
 
 def main():
