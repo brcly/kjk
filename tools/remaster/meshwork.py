@@ -22,14 +22,14 @@ def read(path, wanted):
     meshes = []
     for mesh in scene['meshes']:
         facts = mesh.get('extras', {})
-        if facts.get('texture') not in wanted:
+        if 'node' not in facts or facts.get('texture') not in wanted:
             continue
         part = mesh['primitives'][0]
         fields = part['attributes']
         points = column(fields['POSITION']).astype('f8')
         light = column(fields['TEXCOORD_1']) if 'TEXCOORD_1' in fields else np.zeros((len(points), 2))
         meshes.append(dict(node=facts['node'], texture=facts['texture'], lightmap=facts.get('lightmap'),
-                           points=points, uv=column(fields['TEXCOORD_0']).astype('f8'),
+                           points=points, uv=column(fields['TEXCOORD_0']).astype('f8') if 'TEXCOORD_0' in fields else np.zeros((len(points), 2)),
                            uv2=light.astype('f8'), faces=column(part['indices']).reshape(-1, 3).astype('i8')))
     return meshes
 

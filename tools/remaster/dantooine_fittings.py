@@ -170,10 +170,14 @@ def pieces(mesh):
     """The triangles of a mesh in groups that share corners."""
     name = np.unique(mesh['points'].round(2), axis=0, return_inverse=True)[1].ravel()[mesh['faces']]
     group = np.arange(len(name))
-    for _ in range(len(name)):
-        for i in range(len(name)):
-            touching = np.isin(name, name[i]).any(1)
-            group[touching] = group[touching].min()
+    while True:
+        # Each corner takes the lowest number of its triangles, and back.
+        least = np.full(name.max() + 1, len(name))
+        np.minimum.at(least, name.ravel(), np.repeat(group, 3))
+        lower = least[name].min(1)
+        if (lower == group).all():
+            break
+        group = lower
     return [mesh['faces'][group == g] for g in np.unique(group)]
 
 
@@ -219,7 +223,7 @@ def lamp(seed, points, uv, faces):
     return moved(kit, turn, middle)
 
 
-def pipes(seed, points, uv, faces):
+def pipes(seed, points, uv, faces, sides=20):
     """The pocket in a doorway, with pipes from the floor to the ceiling."""
     start, along, up, out, low, high = frame_of(points, uv, faces)
     z = unit(along)
@@ -234,10 +238,10 @@ def pipes(seed, points, uv, faces):
     back = np.array([[(-wide, 0, -tall), (wide, 0, -tall)], [(-wide, 0, tall), (wide, 0, tall)]])
     kit.grid(BLACK, back, np.tile([0., 1, 0], (2, 2, 1)))
     for share, radius, skin in ((-.74, .030, STEEL), (-.38, .044, STEEL), (.02, .024, DARK), (.24, .018, 'ds_rust'), (.60, .050, STEEL)):
-        kit.turned(skin, [(-tall, radius), (tall, radius)], (share * wide, radius + .004, 0), (0, 0, 1), 20)
+        kit.turned(skin, [(-tall, radius), (tall, radius)], (share * wide, radius + .004, 0), (0, 0, 1), sides)
         for level in (-.55, .25, .72):
             kit.turned(DARK, [(-.03, radius), (-.03, radius + .007), (.03, radius + .007), (.03, radius)],
-                       (share * wide, radius + .004, level * tall), (0, 0, 1), 20)
+                       (share * wide, radius + .004, level * tall), (0, 0, 1), sides)
     for level in (-.86, -.30, .02, .48, .90):
         kit.block(DARK, (-wide, .002, level * tall - .02), (wide, .030, level * tall + .02), .006)
     turn = np.stack([x, out, z], 1)

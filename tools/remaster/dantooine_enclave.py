@@ -3,7 +3,8 @@
 The area is `danm13`. Its walls, trees, stones, lamps, doors and sky use the
 same builders as the grassland outside (`dantooine_land.py`). The outline and
 the collision stay the original's. `--halls` builds the Council chamber
-and the training room instead. The rooms that a run does not build still stop
+and the training room instead. `--corridors` builds the corridors, bedrooms
+and workshop. The rooms that a run does not build still stop
 light in its bake.
 """
 import argparse
@@ -15,6 +16,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import dantooine_corridors as corridors
 import dantooine_fittings as fittings
 import dantooine_halls as halls
 import dantooine_land as land
@@ -137,12 +139,14 @@ def light(made, rooms, loaded, walls, places, branches, paint, art, baker, out):
     for room, lightmap, mesh in branches:
         add(room, dict(points=mesh['positions'], uv2=mesh['uv2'], faces=mesh['indices'].reshape(-1, 3), lightmap=None),
             dantooine_light.mean(paint / 'dr_bark.tga'), mesh['normals'])
+    parts += [part for room in made if room in corridors.ROOMS for tool in [(room, rooms / f'{room}.glb', places[room])]
+              for part in (*corridors.daylight(*tool), corridors.shell(*tool))]
     parts += [part for room in made if room in halls.HALLS for part in (*halls.daylight(room), halls.shell(room))]
     dome = meshwork.read(rooms / f'{SKY}.glb', dantooine_sky.NAMES)
     for mesh in dome:
         mesh['points'] = mesh['points'] + places[SKY]
     return dantooine_light.bake(baker, parts, dantooine_light.painted_sky(dome, art, EYE) * (BRIGHT if COURT in made else INDOORS * np.array([1.12, 1., .80])), SUN, art, out,
-                                *((1, 1.) if COURT in made else (5, 4., halls.LIFT)))
+                                *((1, 1.) if COURT in made else (5, corridors.LAMPLIGHT if corridors.WORKSHOP in made else 4., halls.LIFT | corridors.LIFT)))
 
 
 def screens(room, place):
@@ -206,10 +210,19 @@ def build(made, rooms, paint, art, git, baker, reducer, out):
     walls = {room: [] for room in made}
     every = [(room, mesh) for room in made for mesh in meshwork.read(rooms / f'{room}.glb', tuple(dantooine_walls.PARTS))
              if mesh['node'] not in halls.NODES.get(room, ())]
+    for room in made:
+        if room in corridors.ROOMS:
+            path = rooms / f'{room}.glb'
+            whole, part = corridors.gone(room, path), corridors.shelves(path, places[room])[1]
+            every = [(r, mesh if r != room else corridors.without(mesh, part) | dict(count=len(mesh['faces'])))
+                     for r, mesh in every if r != room or mesh['node'] not in whole and not mesh['node'].startswith('clamp')]
+    every = [(room, mesh) for room, mesh in every if len(mesh['faces'])]
     for room, mesh in every:
-        mesh.update(room=room, points=mesh['points'] + places[room], count=len(mesh['faces']),
-                    stiff=mesh['texture'] in FLAT or mesh['node'] in TOWERS + LEDGES + halls.PANELS,
-                    bare=room in OPEN and mesh['texture'] == 'lda_wall02' and mesh['node'] not in TOWERS)
+        if room in corridors.CORRIDORS:
+            mesh['texture'] = 'lda_unwal07' if mesh['node'] in corridors.STRETCHED else mesh['texture']
+        mesh.update(room=room, points=mesh['points'] + places[room], count=mesh.get('count', len(mesh['faces'])),
+                    stiff=mesh['texture'] in FLAT or mesh['node'] in TOWERS + LEDGES + halls.PANELS or room in corridors.CORRIDORS,
+                    bare=mesh['node'] == corridors.HOSES or room in OPEN and mesh['texture'] == 'lda_wall02' and mesh['node'] not in TOWERS)
     for mesh in dantooine_walls.remodel([mesh for _, mesh in every]):
         walls[mesh['room']].append(mesh)
     hull = [mesh['points'][mesh['faces']] + places[COURT] for mesh in meshwork.read(rooms / f'{COURT}.glb', ('lda_ehawk01',))] if COURT in made else []
@@ -240,7 +253,9 @@ def build(made, rooms, paint, art, git, baker, reducer, out):
                 surfaces.append(dict(texture='dr_bark', lightmap=relit[trunk['lightmap']], **tree['mesh']))
                 plants.append(dict(lightmap=relit[trunk['lightmap']], fill=False, clumps=tree['clumps']))
         for mesh in walls[room]:
-            if room in halls.HALLS and mesh['skin'] == 'dr_cast':
+            if room in corridors.ROOMS and mesh['skin'] == halls.FRAME:
+                mesh['skin'] = corridors.FRAME
+            if room not in OPEN and mesh['skin'] == 'dr_cast':
                 mesh['made'] = halls.metres(room, mesh['node'], mesh['made'])
                 mesh['skin'] = 'dr_cast' if mesh['node'] in halls.SMOOTH else halls.CAST
             cuts[mesh['node']] = mesh['count']
@@ -248,25 +263,34 @@ def build(made, rooms, paint, art, git, baker, reducer, out):
             if mesh['skin'] == 'dr_ivy':
                 plants.append(dict(lightmap=relit[mesh['lightmap']], fill=False,
                                    clumps=land.creeper(rng, mesh['made'], places[room])))
+        loose = []
         for (skin, lightmap), parts in joined.items():
             starts = np.cumsum([0] + [len(m['points']) for m in parts])
             columns = {new: np.concatenate([m[old] for m in parts]) for new, old in
                        (('positions', 'points'), ('normals', 'normals'), ('uv', 'uv'), ('uv2', 'uv2'))}
             columns['positions'] = columns['positions'] - places[room]
-            surfaces.append(dict(texture=skin, lightmap=relit[lightmap], **columns,
-                                 indices=np.concatenate([m['faces'] + s for m, s in zip(parts, starts)]).ravel()))
+            surface = dict(texture=skin, **columns, indices=np.concatenate([m['faces'] + s for m, s in zip(parts, starts)]).ravel())
+            (surfaces if lightmap else loose).append(surface | (dict(lightmap=relit[lightmap]) if lightmap else {}))
         lamps = meshwork.read(rooms / f'{room}.glb', (LAMP,))
         solid = [mesh for mesh in meshwork.read(rooms / f'{room}.glb', tuple(dantooine_walls.PARTS)) if mesh['lightmap']]
+        for surface in loose:
+            # The original gives these parts no light texture of their own.
+            surface.pop('uv2')
+            surfaces += [s | dict(lightmap=relit[s['lightmap']]) for s in halls.relight(surface, solid)]
         for mesh in lamps + solid:
             mesh['points'] = mesh['points'] + places[room]
         extra, gone = (fittings.fittings(room, lamps, solid, places[room]) if room in OPEN
-                       else halls.furnish(room, rooms / f'{room}.glb', places[room]))
+                       else (corridors if room in corridors.ROOMS else halls).furnish(room, rooms / f'{room}.glb', places[room]))
         cuts.update(gone)
         surfaces += [s | dict(lightmap=relit[s['lightmap']]) if s.get('lightmap') else s for s in extra]
         if room in OPEN:
             surfaces.append(screens(room, places[room]))
         else:
-            surfaces += halls.backing(room, rooms / f'{room}.glb', relit)
+            path, kept = rooms / f'{room}.glb', lambda mesh: mesh
+            if room in corridors.ROOMS:
+                whole, part = corridors.gone(room, path), corridors.shelves(path, places[room])[1]
+                kept = lambda mesh: mesh | dict(faces=mesh['faces'][:0]) if mesh['node'] in whole else corridors.without(mesh, part)
+            surfaces += halls.backing(room, path, relit, kept)
         if room == COURT:
             extra, gone = ship(rooms, art, places[room], relit)
             surfaces += extra
@@ -282,6 +306,8 @@ def build(made, rooms, paint, art, git, baker, reducer, out):
             section.update(sun=SUN, furniture=fittings.furniture(places[room], doors(git)))
         for surface in surfaces:
             land.reduce(surface, reducer)
+            if np.abs(np.linalg.norm(surface['normals'], axis=1) - 1).max() > .01:
+                raise ValueError(f"{room}: {surface['texture']} has normals that are not of length 1")
         triangles = sum(len(s['indices']) // 3 for s in surfaces)
         index['rooms'][room] = packed.encode(section, target / f'{room}.kjroom', True)
         print(room, len(surfaces), 'surfaces', triangles, 'triangles',
@@ -306,11 +332,12 @@ def main():
     for name in ('rooms', 'paint', 'art', 'git', 'baker', 'reducer', 'out'):
         parser.add_argument(name, type=Path)
     parser.add_argument('--halls', action='store_true', help='build the Council chamber and the training room')
+    parser.add_argument('--corridors', action='store_true', help='build the corridors, bedrooms and workshop')
     args = parser.parse_args()
     if args.out.exists():
         shutil.rmtree(args.out)
     args.out.mkdir(parents=True)
-    build(halls.HALLS if args.halls else OPEN, args.rooms, args.paint, args.art, args.git, args.baker, args.reducer.resolve(), args.out)
+    build(corridors.ROOMS if args.corridors else halls.HALLS if args.halls else OPEN, args.rooms, args.paint, args.art, args.git, args.baker, args.reducer.resolve(), args.out)
 
 
 if __name__ == '__main__':

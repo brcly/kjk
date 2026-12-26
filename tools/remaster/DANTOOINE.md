@@ -157,7 +157,7 @@ The engine's own water mirrors a fixed picture and covers shallow water with foa
 
 ## Inside the Enclave
 
-The area `danm13` is the inside of the Enclave. A line in the game calls the Academy "a place of mental and spiritual healing" (9632). `dantooine_enclave.py` has rebuilt the landing courtyard, the round garden, the Ebon Hawk, the Council chamber and the training room so far. The corridors, the bedrooms and the workshop still have their old look.
+The area `danm13` is the inside of the Enclave. A line in the game calls the Academy "a place of mental and spiritual healing" (9632). `dantooine_enclave.py` has rebuilt the landing courtyard, the round garden, the Ebon Hawk, the Council chamber, the training room, the corridors, the three bedrooms and the workshop.
 
 These things must stay recognizable:
 
@@ -184,7 +184,8 @@ python3 tools/remaster/dantooine_enclave_paint.py inside/art paint
 python3 tools/remaster/ebon_hawk_paint.py paint
 python3 tools/remaster/dantooine_enclave.py inside/rooms paint inside/art inside/git.txt skylight reduce inside/pack
 python3 tools/remaster/dantooine_enclave.py inside/rooms paint inside/art inside/git.txt skylight reduce inside/halls --halls
-python3 tools/remaster/join_packs.py stage inside/pack inside/halls both
+python3 tools/remaster/dantooine_enclave.py inside/rooms paint inside/art inside/git.txt skylight reduce inside/corridors --corridors
+python3 tools/remaster/join_packs.py stage inside/pack inside/halls inside/corridors both
 ```
 
 `inside/art` holds the original's textures of this area and every `m13aa_*_lm*` light texture. It also holds `lda_flr01`, the five sky textures and `lda_leaf02`. Run the other painters first, because this area shares their materials. `KJK_ROOM_ART=both` loads both areas.
@@ -209,6 +210,18 @@ The original lights these rooms far more than the sky above them could. The bake
 - `LIFT` brightens the shade and leaves the bright spots alone.
 
 The baker also smooths the light over neighbouring texels of one flat surface. It does this only indoors.
+
+### The corridors, bedrooms and workshop
+
+The option `--corridors` builds 11 corridor rooms, 3 bedrooms and the workshop (`m13aa_06a`). `dantooine_corridors.py` makes their skylights, lamps, pipes, seats, beds and light.
+
+- The original paints windows and pipes on one texture (`lda_window01`). `windows` finds every flat part that uses it. Windows become ribbed glass in a steel frame, and pipes become real pipes.
+- The corridors have more daylight than the original's. The ceilings above the louvres at three corners (`CEILINGS`) are now glass. The original has plain concrete there.
+- `daylight` puts sheets of light under the skylights for the bake. `LAMPLIGHT` gives the lamps on the walls their warm colour.
+- `shell` shows dark sheets around every room. The original has such a box but does not show it, so the sky was visible through gaps between the wall panels.
+- `shelves` finds the lamps on trays. `without` removes the original tray, and it drops the points that no face uses. The game refuses a room that has points without a direction.
+- The workshop's grabbers (`clamp1` and `clamp2`) stay the original's.
+- `dantooine_enclave_paint.py` paints five more materials for these rooms. They are `dr_daylight`, `dr_haze`, `dr_sheet`, `dr_blanket` and `dr_rail`.
 
 Two environment variables make it faster to try new settings. `KJK_BAKE_RAYS=48` gives a quick and noisy bake. `KJK_BAKE_CACHE` names a folder that keeps the raw results, so that a new `LIFT` does not need a new bake.
 

@@ -183,7 +183,42 @@ def shaft(folder, art, rng):
     (folder / 'dr_shaft.txi').write_text('blending additive\n')
 
 
-PAINTS = (cast, frieze, frame, rib, board, pebbles, flags, beam, mat, seat, shutter, shaft)
+def glass(folder, art, rng):
+    """Ribbed glass: bright daylight for the skylights, and the dim green
+    windows beside the doorways."""
+    at = (np.arange(512, dtype='f4') + .5) / 512
+    across, up = np.broadcast_to(at[None], (512, 512)), np.broadcast_to(1 - at[:, None], (512, 512))
+    ribs = .5 + .5 * np.cos(across * 2 * np.pi * 40)
+    edge = np.minimum(np.minimum(across, 1 - across), np.minimum(up, 1 - up))
+    cloud = noise(rng, (512, 512), 5, 1.6)
+    light = (.84 + .10 * ribs + .012 * cloud) * (.62 + .38 * smooth(0, .22, edge))
+    for name, colour in (('dr_daylight', (246, 244, 226)), ('dr_haze', (150, 196, 184))):
+        picture = np.array(colour, 'f4') * light[..., None]
+        Image.fromarray(np.rint(np.clip(picture, 0, 255)).astype('u1')).save(folder / f'{name}.tga')
+
+
+def rail(folder, art, rng):
+    """The same metal in the corridors: smooth, darker and barely worn, for
+    the large frames that the player walks past."""
+    u, v = grid()
+    brushed, broad = noise(rng, SHAPE, 150, .8, (1.6, .06)), noise(rng, SHAPE, 4, 1.8)
+    base = tone(art, 'lda_trim03') * np.array([.90, .92, .94], 'f4')
+    marks = smooth(2.5, 3.0, noise(rng, SHAPE, 40, 1.3) + .3 * broad)
+    colour = dirt(base * (1 + .018 * brushed + .035 * broad)[..., None], .55 * under(walls.FRAME, v) + .10 * runs(rng) + .25 * marks)
+    write(folder, 'dr_rail', colour, .6 + .012 * brushed - .05 * marks, .40 + .03 * brushed + .05 * broad + .15 * marks, 2.6, .004)
+
+
+def linen(folder, art, rng):
+    """Woven cloth for the beds: a pale sheet and a grey-brown blanket."""
+    u, v = grid()
+    for name, base, threads, strong in (('dr_sheet', (188, 183, 172), 150, .35), ('dr_blanket', (92, 87, 80), 70, 1.)):
+        weave = np.sin(2 * np.pi * threads * u) * np.sin(2 * np.pi * threads * v)
+        slub, broad = noise(rng, SHAPE, 90, 1., (.1, 1.8)), noise(rng, SHAPE, 6, 1.7)
+        colour = np.array(base, 'f4') * (1 + strong * .07 * weave + .025 * slub + .04 * broad)[..., None]
+        write(folder, name, np.clip(colour, 0, 255), .5 + strong * .10 * weave + .03 * slub, .88 + .02 * broad, 1.0, .003)
+
+
+PAINTS = (cast, frieze, frame, rib, board, pebbles, flags, beam, mat, seat, shutter, shaft, glass, linen, rail)
 
 
 def main():

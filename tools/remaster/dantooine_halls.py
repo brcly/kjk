@@ -111,16 +111,16 @@ def bench(seed, long, wide, tall):
     return kit
 
 
-def shelf(seed, long):
+def shelf(seed, long, deep=.195):
     """A lit tray on a tapered bracket. The wall is at x = 0, the tray's
     middle at y = 0 and its top at z = 0."""
     kit = Kit(seed)
-    y, deep = long / 2, .195
+    y = long / 2
     kit.block(FRAME, (0, -y, -.030), (deep, y, -.012), .005)
     for low, high in (((0, -y, -.030), (.020, y, .012)), ((deep - .020, -y, -.030), (deep, y, .012)),
                       ((.020, -y, -.030), (deep - .020, -y + .020, .012)), ((.020, y - .020, -.030), (deep - .020, y, .012))):
         kit.block(FRAME, low, high, .005)
-    for x in (.066, .129):
+    for x in (deep * .34, deep * .66):
         kit.pipe(fittings.TUBE, [(x, -y + .035, .0), (x, y - .035, .0)], .018, 14)
         for end in (-1, 1):
             kit.turned(STEEL, [(0, .021), (.024, .021), (.027, .017)], (x, end * (y - .021), 0), (0, -end, 0), 14)
@@ -156,6 +156,22 @@ def mats(meshes):
             grid = np.stack([*np.meshgrid(x, y, indexing='ij'), z], -1)
             kit.grid(MAT, grid, kit.facing(grid, (0, 0, 1)), grid[..., :2] / 1.6)
     return kit
+
+
+def seats(mesh):
+    """A new seat for each of the original's, and where its light comes from."""
+    for number, points in enumerate(clusters(mesh, .33)):
+        z = points[:, 2] - points[:, 2].min()
+        # The back leans away from the middle of the foot.
+        back, foot = (np.unique(points[band].round(3), axis=0)[:, :2].mean(0) for band in (z > .8, z < .1))
+        way = unit(back - foot)
+        # The shell's front edge is .285 before its centre.
+        reach = points[:, :2] @ way
+        side = np.array([-way[1], way[0]])
+        over = points[:, :2] @ side
+        centre = way * (reach.min() + .285) + side * (over.min() + over.max()) / 2
+        near = np.linalg.norm(mesh['points'][mesh['faces']].mean(1)[:, :2] - centre, axis=1) < .6
+        yield (shifted(seat(500 + number, z.max()), way, (*centre, points[:, 2].min())), [mesh | dict(faces=mesh['faces'][near])])
 
 
 def shifted(kit, forward, place):
@@ -324,11 +340,12 @@ def shell(room):
                 lamp=False, faces=np.concatenate([f + start for (_, f), start in zip(made, starts)]), albedo=np.full(3, .1))
 
 
-def backing(room, path, relit):
+def backing(room, path, relit, kept=lambda mesh: mesh):
     """The original's walls, 5 centimetres further out. They close the thin
     gaps that open at the joints when edges are rounded."""
-    meshes = [mesh for mesh in meshwork.read(path, tuple(dantooine_walls.PARTS))
-              if mesh['lightmap'] and mesh['node'] not in NODES[room]]
+    meshes = [kept(mesh) for mesh in meshwork.read(path, tuple(dantooine_walls.PARTS))
+              if mesh['lightmap'] and mesh['node'] not in NODES.get(room, ())]
+    meshes = [mesh for mesh in meshes if len(mesh['faces'])]
     starts = np.cumsum([0] + [len(mesh['points']) for mesh in meshes])
     points = np.concatenate([mesh['points'] for mesh in meshes])
     normals = meshwork.vertex_normals(points, np.concatenate([mesh['faces'] + start for mesh, start in zip(meshes, starts)]), meshwork.weld(points))
@@ -353,21 +370,9 @@ def furnish(room, path, place):
             surface = surface | {key: np.asarray(surface[key]) for key in ('positions', 'normals', 'uv', 'indices')}
             surfaces.extend([surface] if 'glow' in surface else relight(surface, sources))
     if room == COUNCIL:
-        seats = clusters(old[SEATS], .33)
-        print(room, len(seats), 'seats', flush=True)
-        for number, points in enumerate(seats):
-            z = points[:, 2] - points[:, 2].min()
-            # The back leans away from the middle of the foot.
-            back, foot = (np.unique(points[band].round(3), axis=0)[:, :2].mean(0) for band in (z > .8, z < .1))
-            way = unit(back - foot)
-            # The shell's front edge is .285 before its centre.
-            reach = (points[:, :2] @ way)
-            side = np.array([-way[1], way[0]])
-            over = points[:, :2] @ side
-            centre = way * (reach.min() + .285) + side * (over.min() + over.max()) / 2
-            near = np.linalg.norm(old[SEATS]['points'][old[SEATS]['faces']].mean(1)[:, :2] - centre, axis=1) < .6
-            add(shifted(seat(500 + number, z.max()), way, (*centre, points[:, 2].min())), [old[SEATS] | dict(faces=old[SEATS]['faces'][near])])
-        lit, middles = old[STRIPS], np.array([p[:, :2].mean(0) for p in seats])
+        for kit, sources in seats(old[SEATS]):
+            add(kit, sources)
+        lit, middles = old[STRIPS], np.array([p[:, :2].mean(0) for p in clusters(old[SEATS], .33)])
         solid = [found[n] for n in found if n not in NODES[room] and found[n]['lightmap']]
         number = 0
         for piece in fittings.pieces(lit):
