@@ -1,4 +1,5 @@
-"""Remodel the cliffs, the standing stones and the Enclave on Dantooine.
+"""Remodel the open areas of Dantooine: the cliffs, the standing stones, the
+trees, the river, the Enclave and the estates.
 
 The input is `kjk export-room` and the maps of `dantooine_paint.py`. Every
 new surface starts as the original's own mesh. It is divided finely, rounded
@@ -12,12 +13,15 @@ import struct
 import subprocess
 import tempfile
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
 from PIL import Image
 
+import dantooine_estate
 import dantooine_fittings
+import dantooine_halls
 import dantooine_light
 import dantooine_props
 import dantooine_sky
@@ -29,10 +33,11 @@ import optimize
 import packed
 from meshwork import average, divide, face_normals, lattice, smooth, unit, vertex_normals, weld
 
-MODULE = 'danm14aa'
 CLIFF, STONE, TURF, BED = 'lda_rock04', 'lda_rock06', 'lda_grass07', 'lda_riverbed01'
 TRUNK, SAPLING, LEAF = 'lda_bark04', 'lda_bark02', 'lda_leaf02'
 SKINS = {CLIFF: 'dr_cliff', STONE: 'dr_stone', TRUNK: 'dr_bark', SAPLING: 'dr_bark2'}
+QUAY = 100       # The triangles of one block along the estates' river.
+PLANTER = 156    # The triangles of a planter's rim.
 # How far `reduce` may move each surface. All others may move by 3 mm.
 SLACK = dict(dr_cliff=.010, dr_bark=.006, dr_bark2=.006, dr_stone=.006)
 WATER = 'lda_water03'
@@ -40,11 +45,27 @@ FINISHES = {TURF: 'dr_ground', BED: 'dr_gravel'}
 MARKS = {'lda_blast2': 'dr_blast'}
 PAVING = 1.5    # The height of the paving that the marks lie on.
 EDGE = {CLIFF: .46, STONE: .26, TRUNK: .24, SAPLING: .16}
-SUN = dict(way=[-.0207, -.9903, .1374], rgb=[2.9, 1.95, 1.15], air=1.6, reach=200)
+SUN = dict(rgb=[2.9, 1.95, 1.15], air=1.6, reach=200)
 WALLS = ('lda_trim01', 'lda_wall01', 'lda_wall02', 'lda_unwal05', 'lza_wall04', 'lza_lit01', 'lda_flr01', 'lda_flr02',
-         'lda_blast2', 'lda_stone02', 'lda_grate01', 'lda_ivy01')
-# Where the player enters the area.
-EYE = np.array([163.2, 139.3, 3.8])
+         'lda_blast2', 'lda_stone02', 'lda_grate01', 'lda_ivy01', 'lts_unwal07', 'lts_unwal02', 'lda_window01')
+
+
+class Area(NamedTuple):
+    sky: str        # The room that holds the painted sky.
+    lead: str       # The room whose file brings the sun, the doors and the props.
+    eye: tuple      # A place in the middle of the area, from which the sky is measured.
+    way: tuple = None       # The way to the sun. Without it, the painted sun gives the way.
+    doors: dict = {}        # The estates' doors and their places.
+    speeder: tuple = None   # The place of the blue speeder with white stripes.
+    estate: bool = True
+
+
+AREAS = dict(
+    danm14aa=Area('m14aa_01h', 'm14aa_01b', (163.2, 139.3, 3.8), (-.0207, -.9903, .1374), estate=False),
+    danm14ab=Area('m14ab_02e', 'm14ab_02a', (322., 100., 8.5),
+                  doors=dict(man14ab_door01=((332.77, 98.61, 6.87),), man14ab_door02=((349.80, 115.59, 6.87),)),
+                  speeder=(193.32626, 156.12286, 8.072594)),
+)
 FLOWERS, RUSSET, GOLD, SHORT, HANGING = range(5)
 
 
@@ -187,7 +208,7 @@ def creeper(rng, mesh, place):
             for f, w, s, l in zip(foot[kept], way[kept], rng.uniform(.16, .34, kept.sum()), uv2[kept])]
 
 
-def light(rooms, loaded, stream, walls, places, branches, paint, art, baker, out):
+def light(area, sun, dome, rooms, loaded, stream, walls, places, branches, paint, art, baker, out):
     """Bake the whole area with its new shapes. The parts that keep the
     original's shape also get new light."""
     parts = []
@@ -212,7 +233,7 @@ def light(rooms, loaded, stream, walls, places, branches, paint, art, baker, out
             add(room, plain | dict(points=plain['points'] - places[room], lightmap=mesh['lightmap']),
                 dantooine_light.mean(paint / f"{mesh['skin']}.tga"), plain['normals'],
                 .7 if mesh['skin'] == 'dr_ivy' else 1)
-        for mesh in read(rooms / f'{room}.glb', WALLS):
+        for mesh in read(rooms / f'{room}.glb', (*WALLS, dantooine_fittings.LAMPS[1])):
             if mesh['node'] in done:
                 continue
             # Walls have hard edges, so every corner keeps its own face's normal.
@@ -222,27 +243,38 @@ def light(rooms, loaded, stream, walls, places, branches, paint, art, baker, out
                         faces=np.arange(faces.size).reshape(-1, 3))
             # A mark lies on the paving and must not shade it.
             add(room, mesh, dantooine_light.mean(art / f"{mesh['texture']}.png"), flat, 0 if mesh['texture'] in MARKS else 1,
-                lamp=mesh['texture'] == dantooine_light.LAMP)
+                lamp=mesh['texture'] in (*dantooine_fittings.LAMPS, dantooine_estate.WINDOW))
     for room, lightmap, mesh in branches:
         add(room, dict(points=mesh['positions'], uv2=mesh['uv2'], faces=mesh['indices'].reshape(-1, 3), lightmap=None),
             dantooine_light.mean(paint / 'dr_bark.tga'), mesh['normals'])
-    sky = next(rooms.glob('*_01h.glb'))
-    dome = read(sky, [f'lda_sky000{i}' for i in range(1, 6)])
-    for mesh in dome:
-        mesh['points'] = mesh['points'] + places[sky.stem]
-    return dantooine_light.bake(baker, parts, dantooine_light.painted_sky(dome, art, EYE), SUN, art, out)
+    return dantooine_light.bake(baker, parts, dantooine_light.painted_sky(dome, art, np.array(area.eye)), sun, art, out)
 
 
-def shrink(paint, out):
-    """Copy the maps. Roughness needs half the size of the colours."""
+def way_to_sun(dome, eye):
+    """The way from `eye` to the sun in the painted sky."""
+    name, u, v = dantooine_sky.SUN
+    mesh = next(mesh for mesh in dome if mesh['texture'] == name)
+    for face in mesh['faces']:
+        uv = mesh['uv'][face]
+        s, t = np.linalg.solve(np.stack([uv[1] - uv[0], uv[2] - uv[0]], 1), np.array([u, v]) - uv[0])
+        if s >= 0 and t >= 0 and s + t <= 1:
+            a, b, c = mesh['points'][face]
+            return unit(a + s * (b - a) + t * (c - a) - eye)
+    raise ValueError('The sky has no sun')
+
+
+def shrink(paint, out, used):
+    """Copy the maps of the used textures. Roughness needs half the size of
+    the colours."""
     out.mkdir()
-    for path in paint.glob('*.tga'):
+    needed = lambda path: path.stem in used or path.stem.rsplit('_', 1)[0] in used and path.stem.endswith(('_n', '_rm'))
+    for path in filter(needed, paint.glob('*.tga')):
         with Image.open(path) as image:
             if path.stem.startswith('dr_') and path.stem.endswith('_rm'):
                 image.reduce(2).save(out / path.name)
             else:
                 shutil.copyfile(path, out / path.name)
-    for path in paint.glob('*.txi'):
+    for path in filter(needed, paint.glob('*.txi')):
         shutil.copyfile(path, out / path.name)
 
 
@@ -287,7 +319,25 @@ def reduce(surface, reducer):
     surface.update(zip(columns, np.split(vertices[used], widths, 1)), indices=local.ravel())
 
 
-def build(rooms, paint, leaf, art, baker, reducer, props, out):
+def open_place(room, lawns, relit, maps):
+    """A place in a room's light textures where a lawn lies under the open
+    sky. The far hills have no light texture of their own."""
+    best = None
+    for home, mesh, _, _ in lawns:
+        if not mesh['lightmap']:
+            continue
+        light = np.asarray(Image.open(maps / f"{relit[mesh['lightmap']]}.tga").convert('RGB'), 'f4').mean(-1)
+        uv = mesh['uv2'][mesh['faces']].mean(1)
+        tall, wide = light.shape
+        shown = light[np.clip(((1 - uv[:, 1]) * tall).astype(int), 0, tall - 1), np.clip((uv[:, 0] * wide).astype(int), 0, wide - 1)]
+        pick = np.argsort(shown)[int(len(shown) * .8)]
+        if best is None or (home == room, shown[pick]) > best[0]:
+            best = (home == room, shown[pick]), mesh['lightmap'], uv[pick].round(5).tolist()
+    return best[1:]
+
+
+def build(module, rooms, paint, leaf, art, baker, reducer, props, out):
+    area = AREAS[module]
     picture = np.asarray(Image.open(leaf).convert('RGBA')).astype('f4')
     side = len(picture)
     # Leaves are the opaque texels away from the painted stem.
@@ -298,9 +348,16 @@ def build(rooms, paint, leaf, art, baker, reducer, props, out):
     rng = np.random.default_rng(14)
     loaded = {path.stem: read(path) for path in sorted(rooms.glob('*.glb'))}
     places = {room: np.array(json.loads((rooms / f'{room}.json').read_text())['room_offset'], 'f8') for room in loaded}
+    dome = read(rooms / f'{area.sky}.glb', dantooine_sky.NAMES)
+    for mesh in dome:
+        mesh['points'] = mesh['points'] + places[area.sky]
+    sun = SUN | dict(way=list(area.way) if area.way else way_to_sun(dome, np.array(area.eye)).round(4).tolist())
+    print('sun', sun['way'], flush=True)
     # Join each kind over all rooms, so that seams between rooms stay closed.
     for kind in SKINS:
         parts = [(room, mesh) for room, meshes in loaded.items() for mesh in meshes if mesh['texture'] == kind]
+        if not parts:
+            continue
         points = np.concatenate([mesh['points'] + places[room] for room, mesh in parts])
         owner = np.concatenate([np.full(len(mesh['points']), i) for i, (_, mesh) in enumerate(parts)])
         start = np.cumsum([0] + [len(mesh['points']) for _, mesh in parts])
@@ -328,16 +385,25 @@ def build(rooms, paint, leaf, art, baker, reducer, props, out):
                     local = [c | dict(foot=(np.array(c['foot']) - places[home]).round(3).tolist()) for c in clumps]
                     round_stones.setdefault(home, {}).setdefault((lightmap, False), []).extend(local)
     # The bed of the river, with loose stones along the water.
-    bed = next(mesh for mesh in loaded[dantooine_props.RIVER] if mesh['node'] == dantooine_props.CHANNEL)
-    rocks = np.concatenate([mesh['points'] + places[room] for room, meshes in loaded.items() for mesh in meshes
-                            if mesh['texture'] == STONE])
-    pebbles = dantooine_props.river(bed, rocks, places[dantooine_props.RIVER])
     stream = {room: mesh for room in loaded for mesh in read(rooms / f'{room}.glb', (WATER,))}
-    for mesh in stream.values():
-        dantooine_props.water(mesh)
-    target = out / 'rooms' / MODULE
+    shore, bed = {}, None
+    if area.estate:
+        level = None
+        for room, mesh in stream.items():
+            level = dantooine_props.pond(mesh, places[room])
+        for room, mesh, _, _ in lawns:
+            shore.setdefault(room, []).extend(dantooine_props.shore(mesh, places[room], level))
+    else:
+        bed = next(mesh for mesh in loaded[dantooine_props.RIVER] if mesh['node'] == dantooine_props.CHANNEL)
+        rocks = np.concatenate([mesh['points'] + places[room] for room, meshes in loaded.items() for mesh in meshes
+                                if mesh['texture'] == STONE])
+        pebbles = dantooine_props.river(bed, rocks, places[dantooine_props.RIVER])
+        for mesh in stream.values():
+            dantooine_props.water(mesh)
+    target = out / 'rooms' / module
     target.mkdir(parents=True)
     index = dict(rooms={}, textures={}, finishes={})
+    used = {'dr_watersky', *FINISHES.values()}
     made, branches = {}, []
     maps = out / 'light'
     maps.mkdir()
@@ -350,20 +416,35 @@ def build(rooms, paint, leaf, art, baker, reducer, props, out):
     every = [(room, mesh) for room in loaded for mesh in read(rooms / f'{room}.glb', tuple(dantooine_walls.PARTS))]
     for room, mesh in every:
         mesh.update(room=room, points=mesh['points'] + places[room], count=len(mesh['faces']))
+        if area.estate:
+            # Nobody sees the undersides of the planters, which show another
+            # part of their picture.
+            under = unit(face_normals(mesh['points'], mesh['faces']))[:, 2] < -.8
+            if len(mesh['faces']) == PLANTER and dantooine_walls.original(mesh):
+                mesh['faces'] = mesh['faces'][~under]
+            mesh['stiff'] = False
+    if area.estate:
+        every = [(room, mesh) for room, mesh in every if not dantooine_estate.ours(mesh)]
     for mesh in dantooine_walls.remodel([mesh for _, mesh in every]):
         walls[mesh['room']].append(mesh)
-    fitted, tops = {}, dantooine_fittings.covers([mesh for made_ in walls.values() for mesh in made_])
+    fitted, tops = {}, dantooine_fittings.covers([mesh for made_ in walls.values() for mesh in made_], not area.estate)
     for room in loaded:
         done = {mesh['node'] for mesh in walls[room]}
-        left = [mesh for mesh in read(rooms / f'{room}.glb', (dantooine_fittings.LAMP, dantooine_fittings.TRIM))
-                if mesh['node'] not in done]
+        left = [mesh for mesh in read(rooms / f'{room}.glb', (*dantooine_fittings.LAMPS, dantooine_fittings.TRIM))
+                if mesh['node'] not in done and not (area.estate and (dantooine_estate.ours(mesh) or mesh['node'].startswith(dantooine_estate.TURNS)))]
         for mesh in left:
             mesh['points'] = mesh['points'] + places[room]
         own = [mesh for mesh in read(rooms / f'{room}.glb', tuple(dantooine_walls.PARTS)) if mesh['lightmap']]
         for mesh in own:
             mesh['points'] = mesh['points'] + places[room]
-        fitted[room] = dantooine_fittings.fittings(room, left, own, places[room])
-    relit = light(rooms, loaded, stream, walls, places, branches, paint, art, baker, maps)
+        fitted[room] = dantooine_fittings.fittings(room, left, own, places[room], 'dr_house' if area.estate else 'dr_concrete')
+        if area.estate:
+            parts = read(rooms / f'{room}.glb', (dantooine_fittings.TRIM, dantooine_estate.WINDOW, dantooine_estate.BULB))
+            for mesh in parts:
+                mesh['points'] = mesh['points'] + places[room]
+            more, gone = dantooine_estate.fittings(room, parts, own, places[room])
+            fitted[room] = dantooine_fittings.merged(fitted[room][0] + more), fitted[room][1] | gone
+    relit = light(area, sun, dome, rooms, loaded, stream, walls, places, branches, paint, art, baker, maps)
     for room, meshes in loaded.items():
         surfaces, cuts, plants = [], {}, round_stones.get(room, {})
         # Each crown stays by itself, because leaves are drawn from farther away.
@@ -381,7 +462,9 @@ def build(rooms, paint, leaf, art, baker, reducer, props, out):
             cuts[mesh['node']] = len(mesh['faces'])
             surfaces.append(dict(texture=MARKS[mesh['texture']], lightmap=relit[mesh['lightmap']],
                                  **outlined(mesh, paint / f"{MARKS[mesh['texture']]}.tga", PAVING + .006 - places[room][2])))
-        if room == dantooine_props.RIVER:
+        for sheet in shore.get(room, []):
+            surfaces.append(sheet | dict(texture=FINISHES[BED], lightmap=relit[sheet['lightmap']]))
+        if bed and room == dantooine_props.RIVER:
             cuts[bed['node']] = bed['count']
             surfaces.append(dict(texture=FINISHES[BED], lightmap=relit[bed['lightmap']], positions=bed['points'],
                                  normals=bed['normals'], uv=bed['uv'], uv2=bed['uv2'], indices=bed['faces'].ravel()))
@@ -424,6 +507,12 @@ def build(rooms, paint, leaf, art, baker, reducer, props, out):
                     continue
                 clumps = grow(rng, mesh)
                 plants.setdefault((mesh['lightmap'], False), []).extend(clumps)
+            elif area.estate and mesh['texture'] == BED and len(mesh['faces']) == QUAY:
+                # The blocks of stone along the river.
+                cuts[mesh['node']] = len(mesh['faces'])
+                corner, normals, uv = dantooine_props.loose(mesh['points'], mesh['faces'], 500 + len(surfaces), .22, .035)
+                block = dict(texture=dantooine_props.RUBBLE, positions=corner, normals=normals, uv=uv, indices=np.arange(len(corner)))
+                surfaces += [part | dict(lightmap=relit[part['lightmap']]) for part in dantooine_halls.relight(block, [mesh])]
             elif mesh['texture'] == TURF:
                 flat = face_normals(mesh['points'], mesh['faces'])
                 small = np.linalg.norm(flat, axis=1) < 4000
@@ -433,14 +522,20 @@ def build(rooms, paint, leaf, art, baker, reducer, props, out):
                 mesh['normals'] = vertex_normals(mesh['points'], mesh['faces'], weld(mesh['points']))
                 clumps = scatter(rng, mesh, np.where(near, 1.6, 0), lambda rng, uv, normal: (
                     standing(rng, len(uv)), np.where(normal[:, 2] > .3, rng.uniform(.55, .95, len(uv)), 0)))
-                plants.setdefault((mesh['lightmap'], True), []).extend(clumps)
+                lightmap = mesh['lightmap']
+                if area.estate and not lightmap:
+                    lightmap, place = open_place(room, lawns, relit, maps)
+                    for clump in clumps:
+                        clump['lightmap_uv'] = place
+                plants.setdefault((lightmap, True), []).extend(clumps)
         finish = {old: new for old, new in FINISHES.items() if any(m['texture'] == old for m in meshes)}
         finish |= {old: new for old, new in relit.items() if old.startswith(room + '_')}
-        if room.endswith('_01h'):
+        if room == area.sky:
             finish |= {name: name.replace('lda_sky000', 'dr_sky') for name in dantooine_sky.NAMES}
+        used |= set(finish.values())
         if finish:
             index['finishes'][room] = finish
-        plants = [dict(lightmap=relit[lightmap], fill=fill, clumps=clumps)
+        plants = [dict(lightmap=relit[lightmap] if lightmap else None, fill=fill, clumps=clumps)
                   for (lightmap, fill), clumps in plants.items() if clumps] + crowns
         for patch in plants:
             feet = np.array([clump['foot'] for clump in patch['clumps']]) + places[room]
@@ -449,16 +544,23 @@ def build(rooms, paint, leaf, art, baker, reducer, props, out):
         plants = [patch for patch in plants if patch['clumps']]
         if not surfaces and not plants:
             continue
-        section = dict(version=1, module=MODULE, room=room, low=[-9000] * 3, high=[9000] * 3, cuts=cuts,
+        section = dict(version=1, module=module, room=room, low=[-9000] * 3, high=[9000] * 3, cuts=cuts,
                        surfaces=surfaces, plants=plants)
-        if room == 'm14aa_01b':
-            section['sun'] = SUN
+        if room == area.lead:
+            section['sun'] = sun
+        if room == area.lead and area.estate:
+            section['furniture'] = dantooine_estate.furniture(area.doors, places[room])
+            if area.speeder:
+                section['furniture'].append(dantooine_speeders.azure_speeder(area.speeder, places[room]))
+        elif room == area.lead:
             section['furniture'] = (dantooine_speeders.furniture(places[room]) + dantooine_fittings.furniture(places[room])
                                     + dantooine_props.furniture(props, places[room]))
         for surface in surfaces:
             if surface['texture'] != 'dr_water':
                 reduce(surface, reducer)
         triangles = sum(len(s['indices']) // 3 for s in surfaces)
+        fitted_ = [s for prop in section.get('furniture', ()) for part in prop['rig']['parts'].values() for s in part['surfaces']]
+        used |= {s['texture'] for s in surfaces + fitted_}
         index['rooms'][room] = packed.encode(section, target / f'{room}.kjroom', True)
         print(room, len(surfaces), 'surfaces', triangles, 'triangles',
               sum(len(p['clumps']) for p in plants), 'clumps', flush=True)
@@ -466,7 +568,7 @@ def build(rooms, paint, leaf, art, baker, reducer, props, out):
     store.mkdir()
     with tempfile.TemporaryDirectory() as cooked:
         cooked = Path(cooked)
-        shrink(paint, thin := cooked / 'thin')
+        shrink(paint, thin := cooked / 'thin', used)
         optimize.textures(thin, cooked)
         shutil.rmtree(thin)
         for path in maps.iterdir():
@@ -474,18 +576,19 @@ def build(rooms, paint, leaf, art, baker, reducer, props, out):
         maps.rmdir()
         for path in sorted(cooked.iterdir()):
             index['textures'][path.name] = packed.store_blob(path, store)
-    (out / 'pack.json').write_text(json.dumps(dict(version=1, modules={MODULE: index}), indent=1) + '\n')
+    (out / 'pack.json').write_text(json.dumps(dict(version=1, modules={module: index}), indent=1) + '\n')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('rooms', 'paint', 'leaf', 'art', 'baker', 'reducer', 'props', 'out'):
         parser.add_argument(name, type=Path)
+    parser.add_argument('--area', choices=AREAS, default='danm14aa')
     args = parser.parse_args()
     if args.out.exists():
         shutil.rmtree(args.out)
     args.out.mkdir(parents=True)
-    build(args.rooms, args.paint, args.leaf, args.art, args.baker, args.reducer.resolve(), args.props, args.out)
+    build(args.area, args.rooms, args.paint, args.leaf, args.art, args.baker, args.reducer.resolve(), args.props, args.out)
 
 
 if __name__ == '__main__':

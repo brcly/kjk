@@ -264,7 +264,7 @@ def nearest_light(walls, at):
     return best[1:]
 
 
-def fittings(room, meshes, walls, place):
+def fittings(room, meshes, walls, place, plain='dr_concrete'):
     """The lamps and pipe pockets of one room, in the area's coordinates.
     Gives the room file's surfaces with the original's light names, and the
     cuts for the meshes that they replace."""
@@ -292,8 +292,8 @@ def fittings(room, meshes, walls, place):
         skin = 'dr_trim'
         if len(faces) < 8:
             # The end of the bridge shows a stretched picture of the whole
-            # trim. It gets the bridge's own concrete.
-            kept, shown, skin = faces, np.zeros(len(faces), bool), 'dr_concrete'
+            # trim. It gets the bridge's own concrete, `plain`.
+            kept, shown, skin = faces, np.zeros(len(faces), bool), plain
             uv = mesh['points'][:, [0, 2]] / 3
         spot = mesh['points'][kept].reshape(-1, 3)
         flat = unit(np.cross(spot[1::3] - spot[::3], spot[2::3] - spot[::3]))
@@ -320,10 +320,12 @@ def merged(surfaces):
     return out
 
 
-def covers(walls):
+def covers(walls, speeders=True):
     """Triangles that no grass may grow through, in the area's coordinates:
     the walls and floors of the Enclave and the two speeders."""
     out = [mesh['plain']['points'][mesh['plain']['faces']] for mesh in walls]
+    if not speeders:
+        return np.concatenate(out)
     for facts, build in zip(dantooine_speeders.PLACES, (dantooine_speeders.red_speeder, dantooine_speeders.blue_speeder)):
         turn = tilt(np.degrees(facts['bearing']), 2)
         for kit in build().values():

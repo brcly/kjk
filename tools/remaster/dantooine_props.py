@@ -15,6 +15,8 @@ BENCHES = ((109.7099, 78.6060, 1.5), (132.9950, 101.3341, 1.4955), (112.2140, 14
 STONES = ((238.1334, 102.1596, 2.1655), (238.8185, 102.0708, 2.0064), (241.4542, 96.4011, 1.7539),
           (241.5545, 95.8514, 1.7442), (239.2654, 102.6580, 2.0938), (260.4358, 107.6999, 1.0840),
           (261.1614, 107.0557, 1.0524), (259.5435, 112.1303, 1.1974), (260.1380, 112.4698, 1.2026))
+# Places inside a triangle, by the share of its corners.
+SPOTS = np.array([(i, j, 6 - i - j) for i in range(7) for j in range(7 - i)]) / 6
 # The mesh of the river's bed, its room and the height of the water.
 RIVER, CHANNEL, WATER = 'm14aa_01b', 'object11', .259
 
@@ -120,6 +122,79 @@ def water(mesh):
         faces = faces[:, ::-1]
     mesh.update(count=len(mesh['faces']), points=points, uv=uv, uv2=fields[:, 2:4], faces=faces,
                 normals=np.tile([0., 0, 1], (len(points), 1)))
+
+
+def pond(mesh, place):
+    """A river with bends, a pool and a waterfall. The original's texture
+    already runs along the water, at about 4 metres for each tile. Gives the
+    height of the water at a place, and nothing on dry land."""
+    points, fields, faces, fixed = divide(mesh['points'] + place, np.column_stack([mesh['uv'], mesh['uv2']]), mesh['faces'], 1.5)
+    # The original's surface is lumpy. Even it out, but not on the waterfall.
+    name = weld(points)
+    ends = np.unique(np.sort(name[np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])], 1), axis=0)
+    first = np.unique(name, return_index=True)[1]
+    z, still = points[first, 2].copy(), fixed[first] | (points[first, 2] < 5.2)
+    count = np.bincount(ends.ravel(), minlength=len(first))
+    for _ in range(120):
+        total = np.bincount(ends[:, 0], z[ends[:, 1]], len(first)) + np.bincount(ends[:, 1], z[ends[:, 0]], len(first))
+        z = np.where(still, z, total / count)
+    points[:, 2] = z[name]
+    if meshwork.face_normals(points, faces)[:, 2].sum() < 0:
+        faces = faces[:, ::-1]
+    mesh.update(count=len(mesh['faces']), points=points - place, uv=np.column_stack([fields[:, 0], fields[:, 1].max() - fields[:, 1]]),
+                uv2=fields[:, 2:4], faces=faces, normals=vertex_normals(points, faces, name))
+    corner, step = points[faces], .5
+    low = points[:, :2].min(0) - 1
+    heights = np.full(np.ceil((points[:, :2].max(0) + 1 - low) / step).astype(int) + 1, np.nan)
+    for a, b, c in corner:
+        x0, y0 = np.floor((np.minimum(np.minimum(a, b), c)[:2] - low) / step).astype(int)
+        x1, y1 = np.ceil((np.maximum(np.maximum(a, b), c)[:2] - low) / step).astype(int)
+        x, y = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1), indexing='ij')
+        d = np.stack([x, y], -1) * step + low - a[:2]
+        u, w = (b - a)[:2], (c - a)[:2]
+        area = u[0] * w[1] - u[1] * w[0]
+        if abs(area) < 1e-6:
+            continue
+        s, t = (d[..., 0] * w[1] - d[..., 1] * w[0]) / area, (u[0] * d[..., 1] - u[1] * d[..., 0]) / area
+        hit = (s >= -1e-6) & (t >= -1e-6) & (s + t <= 1 + 1e-6)
+        heights[x[hit], y[hit]] = (a[2] + s * (b - a)[2] + t * (c - a)[2])[hit]
+
+    def level(points):
+        at = np.rint((points[:, :2] - low) / step).astype(int)
+        inside = ((at >= 0) & (at < heights.shape)).all(1)
+        return np.where(inside, heights[tuple(np.clip(at, 0, np.array(heights.shape) - 1).T)], np.nan)
+    return level
+
+
+def shore(mesh, place, level):
+    """Gravel on the part of a lawn that lies under water. The sheet lies up
+    to 3 centimetres above the lawn, and its border dips below it."""
+    if level is None:
+        return []
+    points, faces = mesh['points'] + place, mesh['faces']
+    for longest in (4., 1.6, .6):
+        # Large triangles may have no corner in the water, so their inside counts.
+        corner = points[faces]
+        spots = np.einsum('kc,fcd->fkd', SPOTS, corner)
+        deep = level(spots.reshape(-1, 3)).reshape(len(faces), -1) - spots[..., 2]
+        near = (np.nan_to_num(deep, nan=-9) > -1.2 * longest).any(1)
+        faces = faces[near]
+        if not len(faces):
+            return []
+        used, local = np.unique(faces, return_inverse=True)
+        fields = np.column_stack([mesh['uv2'][used]]) if longest == 4. else fields[used]
+        points, fields, faces, _ = divide(points[used], fields, local.reshape(-1, 3), longest)
+    deep = np.nan_to_num(level(points) - points[:, 2], nan=-9)
+    deep = deep + .10 * lattice(points * [.8, .8, 0], 91) + .05 * lattice(points * [2.3, 2.3, 0], 93)
+    faces = faces[(deep[faces] > -.30).any(1)]
+    if not len(faces):
+        return []
+    used, local = np.unique(faces, return_inverse=True)
+    points, fields, deep, faces = points[used], fields[used], deep[used], local.reshape(-1, 3)
+    normals = vertex_normals(points, faces, weld(points))
+    points = points + normals * (.055 * smooth(-.28, -.05, deep) - .025)[:, None]
+    return [dict(lightmap=mesh['lightmap'], positions=points - place, normals=normals, uv=points[:, :2] / 3., uv2=fields,
+                 indices=faces.ravel())]
 
 
 def furniture(props, place):

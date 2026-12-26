@@ -106,10 +106,11 @@ def terra(folder, art, rng):
     write(folder, 'dr_terra', colour, height - .45 * seams - .5 * bolts, rough, 1.3, .009)
 
 
-def concrete(folder, art, rng, name='dr_concrete', metres=3., boards=1, tie=.013):
-    """Board-marked concrete, with the round marks of the formwork ties."""
+def concrete(folder, art, rng, name='dr_concrete', metres=3., boards=1, tie=.013, source='lda_wall02', joint=1):
+    """Board-marked concrete, with the round marks of the formwork ties.
+    `joint` is how dark the dirt beside the joints is."""
     u, v = grid()
-    base = tone(art, 'lda_wall02') * np.array([1.04, 1.0, .97], 'f4')
+    base = tone(art, source) * np.array([1.04, 1.0, .97], 'f4')
     colour, height, rough = weathered(rng, base, .05, 2.0 if boards == 1 else 2.6)
     planks = 12 * boards
     plank = np.floor(v * planks).astype(int) % planks
@@ -133,8 +134,8 @@ def concrete(folder, art, rng, name='dr_concrete', metres=3., boards=1, tie=.013
             tears = np.maximum(tears, (dv < 0) * (1 - fall) ** 1.5 * (1 - smooth(tie * .4, tie * 1.4, np.abs(du))))
     edge = line(u, (0,), .035)
     streaks = runs(rng)
-    colour = dirt(colour, .30 * streaks + .42 * tears + .80 * seat + .5 * lifts + .34 * edge * (1 + .5 * streaks)
-                  + .60 * line(u, (0,), .006))
+    colour = dirt(colour, .30 * streaks + .42 * tears + .80 * seat + .5 * lifts + .34 * joint * edge * (1 + .5 * streaks)
+                  + .60 * joint * line(u, (0,), .006))
     write(folder, name, colour, height - .7 * seat - .4 * lifts, rough, metres, .014)
 
 

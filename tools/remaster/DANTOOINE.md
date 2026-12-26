@@ -248,3 +248,24 @@ Two environment variables make it faster to try new settings. `KJK_BAKE_RAYS=48`
 - `dantooine_land.py` merges triangles where the surface moves by less than 3 millimetres. The limit is 6 millimetres for bark and standing stones and 10 millimetres for cliffs.
 - The roughness maps have half the width and height of the colour maps.
 - On Linux, the game gives the memory that a load freed back to the system when the loading screen lifts (`lifecycle_view.rs`).
+
+## The Matale Grounds
+
+The area `danm14ab` lies next to `danm14aa`, and two paths join them. `dantooine_land.py --area danm14ab` builds it with the same cliffs, stones, trees, grass and sky.
+
+- The sky mesh of this area is turned by 1.5 degrees. The builder finds the way to the sun from the painted sky. The drawn sun stands within 0.2 degrees of that place.
+- `dantooine_estate.py` builds the parts that only the estates have, and `dantooine_estate_paint.py` paints them. These are the two doors (`dor_lda01`), the chimneys, the long windows and the beacons.
+- The water keeps the original's course. Its surface is evened out above the waterfall. The bed below it was lawn, so a sheet of gravel lies on the lawn wherever it is under water.
+- The blocks of stone along the river have broken edges.
+- The far hills have no light texture. Their added grass takes the light of an open place on the nearest lawn.
+- The blue speeder in the camp has the same shape as the red one in `danm14aa`.
+- Three things are still the original's. These are the swoop bike in the camp and the two braces between the chimneys, which the game's own animation turns.
+
+```
+kjk export-room --game k1 danm14ab --out rooms
+python3 tools/remaster/dantooine_estate_paint.py art paint
+python3 tools/remaster/dantooine_land.py rooms paint leaf/lda_leaf02.png art skylight reduce props pack --area danm14ab
+python3 tools/remaster/join_packs.py stage pack joined
+```
+
+Here `art` holds the original textures and light textures of `danm14ab`.

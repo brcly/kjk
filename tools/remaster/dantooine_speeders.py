@@ -143,7 +143,8 @@ def pod(kit, x, z):
     kit.turned(HEAT, [(4.02, 0), (3.90, .05), (3.70, .085), (3.58, .09)][::-1], start, AFT, 24)
 
 
-def red_speeder():
+def red_speeder(stripes=()):
+    """`stripes` are painted along the hood, as shares of its half width."""
     half, whole = Kit(41), Kit(42)
     # The hood: one long red shell with a rounded nose.
     rows = np.array([(-3.56, .02, .800, .800), (-3.53, .13, .808, .803), (-3.45, .235, .826, .812), (-3.24, .37, .865, .83),
@@ -160,6 +161,10 @@ def red_speeder():
                          for y, w, c, s in zip(ys, wide, top, side)])
     whole.plate(RED, hood(-3.56, -1.86), UP, .003, .010, .045)
     whole.plate(RED, hood(-1.86, -1.14), UP, .005, .008, .03)
+    for t0, t1 in stripes:
+        for y0, y1 in ((-3.30, -1.872), (-1.848, -1.15)):
+            stripe = hood(y0, y1, t0, t1, 5, -.0015)
+            whole.grid('dr_white', stripe, whole.facing(stripe, np.array(UP)))
     under = hood(-3.50, -.55, -.97, .97, sink=.05)
     whole.grid(DARK, under, whole.facing(under, np.array(DOWN)))
     whole.grid(DARK, under, whole.facing(under, np.array(UP)))
@@ -550,6 +555,18 @@ def blue_speeder():
     other = lambda kit: setattr(copy := Kit(0), 'parts', flip(kit)) or copy
     return dict(sp02=whole.merge(half.mirrored()), frame03=frame, frame02=other(frame), glass03=glass, mesh02=lining,
                 glass04=other(glass), mesh41=other(lining))
+
+
+def azure_speeder(at, place):
+    """`plc_lndspdr3`: the red speeder's twin, with blue paint and three
+    white stripes. Gives its entry for a room file."""
+    made, parts = red_speeder(((-.40, -.17), (-.115, .115), (.17, .40))), {}
+    for node, old, count in (('cylinder0ggh02', 'cylinder01h01', 688), ('object01erterw02', 'object01erterw01', 12)):
+        surfaces = made[old].surfaces(GLOW)
+        for surface in surfaces:
+            surface['texture'] = surface['texture'].replace(RED, 'ds_azure').replace(TAN, 'ds_azure')
+        parts[node] = dict(triangles=count, surfaces=surfaces)
+    return dict(template='lndspdr004', anchors=[(np.array(at) - place).round(4).tolist()], rig=dict(model='plc_lndspdr3', parts=parts))
 
 
 def furniture(place):

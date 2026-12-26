@@ -18,6 +18,8 @@ PARTS = {
     'lda_unwal05': Part('dr_wing', .022), 'lza_wall04': Part('dr_panel', .015), 'lda_flr01': Part('dr_pave', 0),
     'lda_flr02': Part('dr_tile', 0), 'lda_grate01': Part('dr_slats', 0), 'lda_stone02': Part('dr_slab', .02),
     'lda_ivy01': Part('dr_ivy', 0),
+    # The estates' own concrete.
+    'lts_unwal07': Part('dr_house', .022), 'lts_unwal02': Part('dr_house', .022),
     # These are only inside the Enclave.
     'lda_flr11': Part('dr_pebbles', 0), 'lda_flr12': Part('dr_flags', 0), 'lda_unwal07': Part('dr_cast', .022),
     'lda_trim02': Part('dr_frieze', .012), 'lda_trim03': Part('dr_frame', .006), 'lda_trim04': Part('dr_rib', .010),
