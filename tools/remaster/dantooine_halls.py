@@ -23,7 +23,12 @@ NODES = {COUNCIL: (SEATS, STRIPS, PILLARS), TRAINING: (*BENCHES, SHELVES, TRAYS,
 # The Council chamber's outer walls and ceiling are flat panels that meet at
 # their edges. Rounding them would open gaps to the sky.
 PANELS = ('mesh07', 'mesh21', 'mesh14', 'mesh22', 'plane01', 'object37', 'object49', 'object13', 'object14', 'object5016', 'object5017', 'object5018')
+# The funnel under the skylight, and the plain round floor below it.
+FUNNEL, DISC = 'object42', 'object46'
+# These show no joints: the round floor and the sills behind the seats.
+SMOOTH = (DISC, 'mesh14', 'mesh22')
 SEAT, RIM, FRAME, RIB, MAT = 'dr_seat', 'dr_seatrim', 'dr_frame', 'dr_rib', 'dr_mat'
+CAST, SHAFT = 'dr_shutter', 'dr_shaft'
 STEEL, DARK, BLACK = fittings.STEEL, fittings.DARK, fittings.BLACK
 # The middle line of a seat, from the back of its foot to its crown: the
 # distance behind its centre, the height, and half the width.
@@ -181,12 +186,21 @@ def relight(surface, sources):
         return share / share.sum(-1, keepdims=True)
     faces = surface['indices'].reshape(-1, 3)
     middle, way = surface['positions'][faces].mean(1), unit(surface['normals'][faces].sum(1))
+    # The two halves of a square share their longest edge. They must take
+    # their light from the same place, or the border between two places is jagged.
+    ends = np.stack([surface['positions'][faces], np.roll(surface['positions'][faces], -1, 1)], 2).round(4)
+    longest = np.linalg.norm(ends[:, :, 0] - ends[:, :, 1], axis=2).argmax(1)
+    edge = ends[np.arange(len(faces)), longest].sum(1).round(3)
+    pair = np.unique(edge, axis=0, return_inverse=True)[1].ravel()
+    count = np.bincount(pair)[:, None]
+    middle, way = (np.stack([np.bincount(pair, x[:, k]) for k in range(3)], 1)[pair] / count[pair] for x in (middle, way))
+    way = unit(way)
     best = np.empty(len(faces), int)
     for i in range(0, len(faces), 256):
         some = slice(i, i + 256)
         share = shares(middle[some, None], np.arange(len(a))[None])
         gap = np.linalg.norm((share[..., None] * corner[None]).sum(2) - middle[some, None], axis=-1)
-        best[some] = (gap + .12 * (1 - way[some] @ flat.T)).argmin(1)
+        best[some] = (gap + .3 * (1 - way[some] @ flat.T)).argmin(1)
     # Each face keeps its own corners, because its neighbour may take its
     # light from another place in the texture.
     share = shares(surface['positions'][faces], np.repeat(best[:, None], 3, 1))
@@ -217,16 +231,65 @@ def clusters(mesh, gap):
 
 
 def daylight(room):
-    """A soft light under a room's skylight, for the light bake only. The
+    """Soft lights under a room's skylight, for the light bake only. The
     original lights these rooms far more than the sky above them could."""
+    turn = np.linspace(0, 2 * np.pi, 33)
+    ring = lambda radius, z: np.stack([101 + radius * np.cos(turn), 36.4 + radius * np.sin(turn), np.full(33, z)], 1)
+    flat = lambda x0, y0, x1, y1, z: np.array([[(x0, y0, z), (x1, y0, z)], [(x0, y1, z), (x1, y1, z)]])
+    warm = np.array([1, .92, .78])
     if room == COUNCIL:
-        turn = np.linspace(0, 2 * np.pi, 33)[:-1]
-        line, power = np.stack([101 + 2.7 * np.cos(turn), 36.4 + 2.7 * np.sin(turn), np.full(32, 8.6)], 1), 3.4
+        # A dark tube gathers the light into a pool on the floor.
+        lights = [(np.stack([ring(.01, 8.6), ring(2.6, 8.6)]), 9 * warm), (np.stack([ring(2.7, 8.6), ring(2.7, 6.3)]), 0 * warm),
+                  (np.stack([ring(2.9, 8.3), ring(4.4, 8.3)]), .9 * warm)]
     else:
-        line, power = np.array([(60.5, 44.7, 7.56), (76.6, 44.7, 7.56), (76.6, 48., 7.56), (60.5, 48., 7.56)]) - (0, 0, .3), .75
-    count = len(line)
-    return dict(points=line, normals=np.tile([0., 0, -1], (count, 1)), uv2=np.zeros((count, 2)), lightmap=None, cover=1, lamp=False,
-                faces=np.array([(0, i, i + 1) for i in range(1, count - 1)]), albedo=np.zeros(3), glow=power * np.array([1, .92, .78]))
+        lights = [(flat(60.5, 44.7, 76.6, 48, 7.26), .85 * warm)]
+        # These reach the red walls and the floor along them.
+        lights += [(flat(57.5, y, 79.5, y + .6, 7.45), 1.5 * warm) for y in (42.9, 49.2)]
+    parts = []
+    for sheet, glow in lights:
+        kit = Kit(1)
+        kit.grid(BLACK, sheet, np.tile([0., 0, 1], (*sheet.shape[:2], 1)))
+        points, normals, _, faces = kit.parts[BLACK][0]
+        parts.append(dict(points=points, normals=normals, uv2=np.zeros((len(points), 2)), lightmap=None, cover=1, lamp=False,
+                          faces=faces, albedo=np.zeros(3), glow=glow))
+    return parts
+
+
+def beam(place):
+    """The shaft of daylight under the Council chamber's skylight: upright
+    see-through sheets that share one axis, so that it is soft from any side.
+    It fades out above the heads of the people on the floor. Someone inside it
+    would look through every sheet at once and see only white."""
+    sheets, low, high = 14, 6.5, 9.6
+    kit = Kit(3)
+    for angle in np.arange(sheets) * np.pi / sheets:
+        way = np.array([np.cos(angle), np.sin(angle), 0])
+        grid = np.array([[(101, 36.4, z) + way * side * wide for side in (-1, 1)] for z, wide in ((low, 3.1), (high, 2.7))])
+        kit.grid(SHAFT, grid, np.tile([way[1], -way[0], 0], (2, 2, 1)), np.array([[(0, 0), (1, 0)], [(0, 1), (1, 1)]]))
+    made = fittings.merged(kit.surfaces({SHAFT: (1., 1., 1.)}))[0]
+    return made | dict(positions=np.asarray(made['positions']) - place)
+
+
+def metres(room, node, made):
+    """Texture places in metres for plain concrete. The original's are
+    stretched on tall walls. The round funnel is measured around its axis."""
+    faces = made['faces']
+    corner, normal = made['points'][faces], made['normals'][faces]
+    out = np.round(unit(normal.sum(1)), 1)
+    along = np.cross([0, 0, 1.], out)
+    level = np.linalg.norm(along, axis=1) < .35
+    along[level] = [1., 0, 0]
+    along = unit(along)
+    up = np.where(level[:, None], [0, 1., 0], unit(np.cross(out, along) + 1e-9))
+    uv = np.stack([(corner * along[:, None]).sum(2), (corner * up[:, None]).sum(2)], 2) / 3.4
+    if room == COUNCIL and node == FUNNEL:
+        away = corner[..., :2] - (101, 36.4)
+        angle = np.arctan2(away[..., 1], away[..., 0])
+        angle = angle[:, :1] + (angle - angle[:, :1] + np.pi) % (2 * np.pi) - np.pi
+        uv = np.stack([angle / (2 * np.pi) * 12, np.hypot(np.linalg.norm(away, axis=2), corner[..., 2]) / 3.4], 2)
+    index = faces.ravel()
+    return dict(points=made['points'][index], normals=made['normals'][index], uv=uv.reshape(-1, 2), uv2=made['uv2'][index],
+                faces=np.arange(len(index)).reshape(-1, 3))
 
 
 def shell(room):
@@ -341,4 +404,6 @@ def furnish(room, path, place):
         add(mats([old[MATS]]), [old[MATS]])
     for surface in surfaces:
         surface['positions'] = surface['positions'] - place
+    if room == COUNCIL:
+        surfaces.append(beam(place))
     return fittings.merged(surfaces), {node: len(mesh['faces']) for node, mesh in old.items()}

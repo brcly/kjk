@@ -144,7 +144,46 @@ def seat(folder, art, rng):
     write(folder, 'dr_seat', colour, .6 + .03 * brushed - .10 * marks, .34 + .04 * brushed + .06 * broad + .20 * marks, 1.0, .0012)
 
 
-PAINTS = (cast, frieze, frame, rib, board, pebbles, flags, beam, mat, seat)
+def shutter(folder, art, rng):
+    """Concrete cast in wooden forms: a panel of 3.4 metres with a joint
+    around it, the faint lines of its boards, bolt holes and their stains."""
+    u, v = grid()
+    base = tone(art, 'lda_unwal07') * np.array([1.05, 1.01, .97], 'f4')
+    colour, height, rough = weathered(rng, base, .05, 2.0)
+    board = np.floor(v * 12).astype(int) % 12
+    tones = rng.uniform(-1, 1, 12).astype('f4')[board]
+    grain = noise(rng, SHAPE, 90, 1.1, (1.8, .06))
+    seam = line(v * 12, (0,), .035)
+    joint = np.maximum(line(u, (0,), .0040), line(v, (0,), .0040))
+    near = np.maximum(line(u, (0,), .030), line(v, (0,), .030))
+    hole, ring, stain = (np.zeros(SHAPE, 'f4') for _ in range(3))
+    streak = noise(rng, SHAPE, 60, 1.2, (.05, 1.5))
+    for x in (.22, .78):
+        for y in (.25, .75):
+            away = np.hypot(u - x, v - y)
+            hole = np.maximum(hole, 1 - smooth(.0065, .0085, away))
+            ring = np.maximum(ring, smooth(.0085, .0105, away) * (1 - smooth(.013, .018, away)))
+            fall = np.clip((y - v) / .22, 0, 1)
+            stain = np.maximum(stain, (v < y) * (1 - fall) ** 1.5 * np.exp(-((u - x) / (.006 + .012 * fall)) ** 2) * (.7 + .3 * streak))
+    colour = colour * (1 + .030 * tones + .018 * grain + .05 * ring)[..., None]
+    colour = dirt(colour, .85 * joint + .13 * near + .12 * seam + .90 * hole + .34 * np.clip(stain, 0, 1) + .12 * runs(rng))
+    height = height + .03 * tones + .018 * grain - .10 * seam - .55 * joint - .6 * hole
+    write(folder, 'dr_shutter', colour, height, rough, 3.4, .012)
+
+
+def shaft(folder, art, rng):
+    """One sheet of the daylight shaft: soft at its sides and its foot."""
+    at = (np.arange(256, dtype='f4') + .5) / 256
+    across, up = np.broadcast_to(at[None], (256, 256)), np.broadcast_to(1 - at[:, None], (256, 256))
+    side = np.clip(1 - np.abs(across * 2 - 1), 0, 1)
+    light = smooth(0, .75, side) * (1 - smooth(.80, 1, up)) * smooth(0, .75, up)
+    streaks = 1 + .12 * noise(rng, (256, 256), 10, 1.4, (.05, 1.6))
+    colour = np.array([255, 238, 208], 'f4') * (light * streaks * .062)[..., None]
+    Image.fromarray(np.rint(np.clip(colour, 0, 255)).astype('u1')).save(folder / 'dr_shaft.tga')
+    (folder / 'dr_shaft.txi').write_text('blending additive\n')
+
+
+PAINTS = (cast, frieze, frame, rib, board, pebbles, flags, beam, mat, seat, shutter, shaft)
 
 
 def main():

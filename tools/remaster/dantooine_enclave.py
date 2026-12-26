@@ -137,7 +137,7 @@ def light(made, rooms, loaded, walls, places, branches, paint, art, baker, out):
     for room, lightmap, mesh in branches:
         add(room, dict(points=mesh['positions'], uv2=mesh['uv2'], faces=mesh['indices'].reshape(-1, 3), lightmap=None),
             dantooine_light.mean(paint / 'dr_bark.tga'), mesh['normals'])
-    parts += [part for room in made if room in halls.HALLS for part in (halls.daylight(room), halls.shell(room))]
+    parts += [part for room in made if room in halls.HALLS for part in (*halls.daylight(room), halls.shell(room))]
     dome = meshwork.read(rooms / f'{SKY}.glb', dantooine_sky.NAMES)
     for mesh in dome:
         mesh['points'] = mesh['points'] + places[SKY]
@@ -240,6 +240,9 @@ def build(made, rooms, paint, art, git, baker, reducer, out):
                 surfaces.append(dict(texture='dr_bark', lightmap=relit[trunk['lightmap']], **tree['mesh']))
                 plants.append(dict(lightmap=relit[trunk['lightmap']], fill=False, clumps=tree['clumps']))
         for mesh in walls[room]:
+            if room in halls.HALLS and mesh['skin'] == 'dr_cast':
+                mesh['made'] = halls.metres(room, mesh['node'], mesh['made'])
+                mesh['skin'] = 'dr_cast' if mesh['node'] in halls.SMOOTH else halls.CAST
             cuts[mesh['node']] = mesh['count']
             joined.setdefault((mesh['skin'], mesh['lightmap']), []).append(mesh['made'])
             if mesh['skin'] == 'dr_ivy':

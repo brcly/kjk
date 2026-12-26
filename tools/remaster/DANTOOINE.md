@@ -195,13 +195,15 @@ The two rooms are `m13aa_04a` and `m13aa_03a`. The option `--halls` builds them 
 
 - The 37 seats keep the original's bent shape, bright rims and the light on their backs. Each one stands where the original's stands and faces the same way.
 - The nine benches, the five lit shelves and the four panels of the red mat are real shapes. The mat has padded edges.
-- `dantooine_enclave_paint.py` paints four more materials for these rooms. They are `dr_beam`, `dr_mat`, `dr_seat` and `dr_seatrim`.
+- `dantooine_enclave_paint.py` paints six more materials for these rooms. They are `dr_beam`, `dr_mat`, `dr_seat`, `dr_seatrim`, `dr_shutter` and `dr_shaft`.
+- The plain concrete is `dr_shutter`, which shows the joints, boards and bolt holes of its wooden forms. `metres` maps it in metres, because the original's texture is stretched on the tall walls.
+- `beam` is the shaft of daylight under the Council chamber's skylight. It is 14 see-through sheets around one axis. It ends 2 metres above the floor, because a player inside it would see only white.
 - `relight` gives every new part the light of the original part that it replaces.
 - The outer walls and the ceiling of the Council chamber (`PANELS`) stay flat, because rounding them opens gaps to the sky. `backing` puts a second wall 5 centimetres behind every wall, which closes the thin gaps at the joints.
 
 The original lights these rooms far more than the sky above them could. The bake makes up for it in four ways:
 
-- `daylight` puts a soft light under each skylight. The game never shows it.
+- `daylight` puts soft lights under each skylight. A dark tube gathers the Council chamber's light into a pool on the floor. Two more lights reach the red walls of the training room. The game never shows any of them.
 - Light bounces six times indoors, and the lamps are four times as strong.
 - `shell` puts dark sheets around the rooms, so that the sky does not shine in behind the boards.
 - `LIFT` brightens the shade and leaves the bright spots alone.
