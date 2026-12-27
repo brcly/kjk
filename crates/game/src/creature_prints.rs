@@ -887,8 +887,10 @@ impl Plugin for CreaturePrintsPlugin {
         for (handle, image) in images(false) {
             let _ = (app.world_mut().resource_mut::<Assets<Image>>()).insert(&handle, image);
         }
+        // `kjk module` and the viewer run without the play's `GroundShakePlugin`.
         app.init_resource::<CreaturePrintsNow>()
             .init_resource::<PrintUploads>()
+            .init_resource::<crate::ground_shake::GroundShakes>()
             .add_systems(PostUpdate, update.before(crate::footprints::update));
     }
 }

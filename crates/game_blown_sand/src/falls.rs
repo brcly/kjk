@@ -398,7 +398,9 @@ impl Plugin for SandFallPlugin {
     fn build(&self, app: &mut App) {
         game_render::extract_gates::gate_material::<FallMaterial>(app);
         game_render::warmup::register_stand_ins(app, WARMUP_KIND, 0, stand_in);
+        // `kjk module` and the viewer run without the play's `GroundShakePlugin`.
         app.add_plugins(MaterialPlugin::<FallMaterial>::default())
+            .init_resource::<GroundShakes>()
             .add_systems(
                 Update,
                 (
