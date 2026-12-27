@@ -21,6 +21,7 @@ from PIL import Image
 
 import dantooine_estate
 import dantooine_fittings
+import dantooine_freighter
 import dantooine_grove
 import dantooine_halls
 import dantooine_light
@@ -59,7 +60,10 @@ class Area(NamedTuple):
     way: tuple = None       # The way to the sun. Without it, the painted sun gives the way.
     doors: dict = {}        # The estates' doors and their places.
     speeder: tuple = None   # The place of the blue speeder with white stripes.
-    swoop: tuple = None     # The place of the red swoop bike.
+    # The rooms without a floor that throw shadows. The engine takes every
+    # other room without a floor for a backdrop, which throws none.
+    solid: tuple = ()
+    swoop: tuple = None     # The model of the swoop bikes, and the place of each.
     estate: bool = True
     grove: bool = False     # Whether it has the ruins and the red haze.
 
@@ -68,8 +72,12 @@ AREAS = dict(
     danm14aa=Area('m14aa_01h', 'm14aa_01b', (163.2, 139.3, 3.8), (-.0207, -.9903, .1374), estate=False),
     danm14ab=Area('m14ab_02e', 'm14ab_02a', (322., 100., 8.5),
                   doors=dict(man14ab_door01=((332.77, 98.61, 6.87),), man14ab_door02=((349.80, 115.59, 6.87),)),
-                  speeder=(193.32626, 156.12286, 8.072594), swoop=(199.4873, 157.956, 7.703146)),
+                  speeder=(193.32626, 156.12286, 8.072594), swoop=('plc_swpbike1', (199.4873, 157.956, 7.703146))),
     danm14ac=Area('m14ac_10g', 'm14ac_10e', (400., 400., 63.), speeder=(348.84, 359.57, 60.73), grove=True),
+    danm14ad=Area('m14ad_05g', 'm14ad_05a', (420., 130., 58.),
+                  doors=dict(dan14ad_door01=((336.70, 138.71, 56.27),), dan14ad_door02=((353.69, 121.72, 56.27),),
+                             dan14ad_door002=((350.47, 121.72, 56.27), (336.70, 135.47, 56.27))),
+                  solid=('m14ad_05f',), swoop=('plc_swpbike2', (480.81, 110.65, 56.22), (470.60, 108.46, 56.17))),
 )
 FLOWERS, RUSSET, GOLD, SHORT, HANGING = range(5)
 
@@ -156,11 +164,12 @@ def settle(rng, clumps, lawns, place):
             a, b, c = corners[:, 0], corners[:, 1], corners[:, 2]
             u, w, d = b[:, :2] - a[:, :2], c[:, :2] - a[:, :2], at[:2] - a[:, :2]
             area = u[:, 0] * w[:, 1] - u[:, 1] * w[:, 0]
-            area = np.where(np.abs(area) < 1e-9, np.inf, area)
+            solid = np.abs(area) > 1e-6
+            area = np.where(solid, area, np.inf)
             s = (d[:, 0] * w[:, 1] - d[:, 1] * w[:, 0]) / area
             t = (u[:, 0] * d[:, 1] - u[:, 1] * d[:, 0]) / area
             z = a[:, 2] + s * (b - a)[:, 2] + t * (c - a)[:, 2]
-            off = np.where((s >= 0) & (t >= 0) & (s + t <= 1), np.abs(z - at[2]), np.inf)
+            off = np.where(solid & (s >= 0) & (t >= 0) & (s + t <= 1), np.abs(z - at[2]), np.inf)
             i = int(off.argmin())
             if off[i] < (best[0] if best else 1.2):
                 flat = unit(np.cross(b[i] - a[i], c[i] - a[i]))
@@ -238,7 +247,7 @@ def light(area, sun, dome, rooms, loaded, stream, walls, places, branches, paint
             add(room, plain | dict(points=plain['points'] - places[room], lightmap=mesh['lightmap']),
                 dantooine_light.mean(paint / f"{mesh['skin']}.tga"), plain['normals'],
                 .7 if mesh['skin'] == 'dr_ivy' else 1)
-        for mesh in read(rooms / f'{room}.glb', (*WALLS, dantooine_fittings.LAMPS[1])):
+        for mesh in read(rooms / f'{room}.glb', (*WALLS, dantooine_fittings.LAMPS[1], dantooine_freighter.SKIN)):
             if mesh['node'] in done:
                 continue
             # Walls have hard edges, so every corner keeps its own face's normal.
@@ -523,6 +532,11 @@ def build(module, rooms, paint, leaf, art, baker, reducer, props, out):
                     for mesh in read(rooms / f'{home}.glb', (STONE,)) if mesh['node'] == dantooine_grove.WALL]
             surfaces += dantooine_grove.falls(falls[room], np.concatenate(rock), places[room])
             fall_light(stream[room], relit, places[room], maps)
+        parked = [mesh for mesh in read(rooms / f'{room}.glb', (dantooine_freighter.SKIN,)) if mesh['node'] != dantooine_freighter.GLOW]
+        if parked:
+            cuts.update({mesh['node']: len(mesh['faces']) for mesh in parked})
+            for part in dantooine_freighter.build([mesh | dict(points=mesh['points'] + places[room]) for mesh in parked], art):
+                surfaces.append(part | dict(positions=part['positions'] - places[room], lightmap=relit.get(part['lightmap'], part['lightmap'])))
         extra, gone = fitted[room]
         cuts.update(gone)
         surfaces += [s | dict(lightmap=relit[s['lightmap']]) if s.get('lightmap') else s for s in extra]
@@ -593,8 +607,14 @@ def build(module, rooms, paint, leaf, art, baker, reducer, props, out):
         plants = [patch for patch in plants if patch['clumps']]
         if not surfaces and not plants:
             continue
+        # The game refuses a whole room for one plant with bad values.
+        for clump in (clump for patch in plants for clump in patch['clumps']):
+            if not (abs(np.linalg.norm(clump['normal']) - 1) < .02 and .05 <= clump['size'] <= 4 and np.isfinite(clump['lightmap_uv']).all()):
+                raise ValueError(f'A bad plant in {room}: {clump}')
         section = dict(version=1, module=module, room=room, low=[-9000] * 3, high=[9000] * 3, cuts=cuts,
                        surfaces=surfaces, plants=plants)
+        if room in area.solid:
+            section['solid'] = True
         if room == area.lead:
             section['sun'] = sun
             if area.grove:
@@ -604,7 +624,7 @@ def build(module, rooms, paint, leaf, art, baker, reducer, props, out):
             if area.speeder:
                 section['furniture'].append(dantooine_speeders.azure_speeder(area.speeder, places[room]))
             if area.swoop:
-                section['furniture'].append(dantooine_swoop.furniture(area.swoop, places[room]))
+                section['furniture'].append(dantooine_swoop.furniture(area.swoop[1:], places[room], area.swoop[0]))
         elif room == area.lead:
             section['furniture'] = (dantooine_speeders.furniture(places[room]) + dantooine_fittings.furniture(places[room])
                                     + dantooine_props.furniture(props, places[room]))

@@ -180,6 +180,7 @@ def main():
     edge(out, rng, 'ds_rust_edge', (120, 74, 42))
     edge(out, rng, 'ds_teal_edge', (44, 80, 84))
     edge(out, rng, 'ds_steel_edge', (150, 146, 142))
+    painted(out, np.random.default_rng(1750), 'ds_aqua', (92, 132, 140), chips=2.0, rust=2.1)
     hide(out, rng)
     heat(out, rng)
     screen(out, rng)

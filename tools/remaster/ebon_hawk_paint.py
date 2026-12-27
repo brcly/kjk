@@ -152,6 +152,8 @@ def main():
     for index, (name, base) in enumerate(COATS.items()):
         coat(args.out, np.random.default_rng(3100 + index), name, base, 2048 if name in ('eh_white', 'eh_rust') else 1024)
         print('painted', name, flush=True)
+    # The yellow of the freighter in the Sandral Grounds.
+    coat(args.out, np.random.default_rng(3150), 'fr_gold', (168, 116, 34), 1024)
     rng = np.random.default_rng(3200)
     metalwork(args.out, rng, 'eh_metal', (138, 136, 132), .44, .6, .30, .02, .5)
     metalwork(args.out, rng, 'eh_chrome', (196, 198, 202), .16, .95, .08, 0., .2)

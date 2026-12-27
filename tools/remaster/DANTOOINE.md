@@ -241,7 +241,7 @@ Two environment variables make it faster to try new settings. `KJK_BAKE_RAYS=48`
 - `cockpit` replaces the dark box behind the window with the cockpit from the game's own ship interior, room `m12aa_01p` of the area `ebo_m12aa`. The windows of the two match, so `inside` places every part behind the right pane. The interior is about twice as large as the hull allows, so it is made smaller. The seats keep their proportions. The room file names the interior's textures and does not contain them, so the window shows the same cockpit that the player walks through, also with a texture mod. `daylight` paints its light map. Export the room with `kjk export-room --game k1 ebo_m12aa m12aa_01p` into the folder of the exported rooms. The light bake only reads rooms whose names start with `m13aa_`, because the cockpit's own coordinates lie inside the Council chamber.
 - `frames` adds seals around the panes and brackets on the red struts.
 - The light bake and the grass still use the original hull. Its outline is close enough for both.
-- The other areas have their own models of the ship. This builder has only been used for `danm13`.
+- The other areas have their own models of the ship. This builder has only been used for `danm13`. The freighter in the Sandral Grounds uses its hull plates and fittings.
 
 ## Memory
 
@@ -296,3 +296,16 @@ python3 tools/remaster/dantooine_grove_paint.py paint
 python3 tools/remaster/dantooine_land.py rooms paint leaf/lda_leaf02.png art skylight reduce props pack --area danm14ac
 python3 tools/remaster/join_packs.py stage pack joined
 ```
+
+## The Sandral Grounds
+
+The area `danm14ad` holds the Sandral family's estate. `dantooine_land.py --area danm14ad` builds it with the same cliffs, stones, trees, grass, river and sky as the grassland. The estate gets the same walls, windows, chimneys and doors as the Matale estate.
+
+- `dantooine_freighter.py` builds the freighter on the estate's roof. It starts from the original's mesh, so the outline, the size and the place stay the same. The hull plates, the fittings and the machinery come from `ebon_hawk.py`.
+- The original's texture decides what each part of the ship shows. Yellow texels become yellow paint. Dark faces become machinery. Black faces become the cockpit windows and the engine mouths.
+- The original only paints black faces in the two engine mouths. Each mouth now holds a turbine with 24 blades.
+- `ebon_hawk_paint.py` paints the freighter's yellow (`fr_gold`). A texture name can have 16 characters at most, and that includes endings such as `_edge_rm`.
+- The original has 1,526 triangles in the hull of the freighter. The new ship has about 472,000 triangles.
+- The two turquoise swoop bikes in the camp (`plc_swpbike2`) have the same shape as the red bike in the Matale Grounds. `dantooine_swoop.py` builds both models. The turquoise paint is `ds_aqua`.
+- The wrecked swoop bike between them (`plc_jnkswpb2`) is still the original's model.
+- The house, the chimneys and the freighter stand in the room `m14ad_05f`, which has no floor. The engine takes such a room for a backdrop, and its surfaces throw no shadow. The builder therefore writes `solid` into this room's file, and the engine then lets the room block light. The room `m14ac_10f` in the Grove has no floor either. It is not solid, because its shadow would hide the ruins and Juhani.

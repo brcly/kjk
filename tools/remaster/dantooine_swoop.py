@@ -1,4 +1,5 @@
-"""The swoop bike in the camp on the Matale Grounds (`plc_swpbike1`).
+"""The swoop bikes in the camps on the Matale Grounds (`plc_swpbike1`, red)
+and the Sandral Grounds (`plc_swpbike2`, turquoise). Both have one shape.
 
 It keeps the original's outline, size and paint colours. The plates, the
 seat, the engine and the controls that the original only paints are real
@@ -10,7 +11,10 @@ from dantooine_speeders import BLACK, DARK, FORE, GLOW, HEAT, RED, RUST, STEEL, 
 from hardware import Kit, smooth_curve, tilt
 
 TAN, HIDE = 'ds_bone', 'ds_sable'
-TRIANGLES = dict(swbk_main04=1482, swbk_handles04=120, swbk_pedl04=48, swbk_pedr04=48, dfghtr685590=46)
+TRIANGLES = dict(main=1482, handles=120, pedl=48, pedr=48, screen=46)
+# The names of the parts in each model, and the paint in place of the red.
+MODELS = dict(plc_swpbike1=(dict(main='swbk_main04', handles='swbk_handles04', pedl='swbk_pedl04', pedr='swbk_pedr04', screen='dfghtr685590'), RED),
+              plc_swpbike2=(dict(main='swbk_main03', handles='swbk_handles03', pedl='swbk_pedl03', pedr='swbk_pedr03', screen='dfghtr685589'), 'ds_aqua'))
 
 
 def closed(rows):
@@ -285,15 +289,17 @@ def screen():
     return kit
 
 
-def furniture(at, place):
-    """The entry for a room file. `place` is the room's own offset."""
+def furniture(at, place, model='plc_swpbike1'):
+    """The entry for a room file. `at` holds the place of each bike, and
+    `place` is the room's own offset."""
+    names, paint = MODELS[model]
     half, whole = Kit(641), Kit(642)
     pod(half)
     engine(whole)
     body(whole)
     saddle(whole)
-    kits = dict(swbk_main04=whole.merge(half.mirrored()), swbk_handles04=handles(), swbk_pedl04=pedal(-1), swbk_pedr04=pedal(1),
-                dfghtr685590=screen())
-    parts = {node: dict(triangles=TRIANGLES[node], surfaces=kit.surfaces(GLOW)) for node, kit in kits.items()}
-    print('plc_swpbike1', sum(len(s['indices']) // 3 for part in parts.values() for s in part['surfaces']), 'triangles', flush=True)
-    return dict(template='swpbike003', anchors=[(np.array(at) - place).round(4).tolist()], rig=dict(model='plc_swpbike1', parts=parts))
+    kits = dict(main=whole.merge(half.mirrored()), handles=handles(), pedl=pedal(-1), pedr=pedal(1), screen=screen())
+    parts = {names[part]: dict(triangles=TRIANGLES[part], surfaces=[s | dict(texture=s['texture'].replace(RED, paint)) for s in kit.surfaces(GLOW)])
+             for part, kit in kits.items()}
+    print(model, sum(len(s['indices']) // 3 for part in parts.values() for s in part['surfaces']), 'triangles', flush=True)
+    return dict(template='swpbike003', anchors=[(np.array(one) - place).round(4).tolist() for one in at], rig=dict(model=model, parts=parts))
