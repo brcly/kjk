@@ -7,6 +7,7 @@ stay the original's.
 """
 import argparse
 import json
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -18,6 +19,7 @@ import dantooine_corridors as corridors
 import dantooine_enclave as enclave
 import dantooine_estate as estate
 import dantooine_fittings as fittings
+import dantooine_furniture
 import dantooine_halls as halls
 import dantooine_land as land
 import dantooine_light
@@ -31,16 +33,19 @@ from hardware import Kit
 from meshwork import face_normals, unit, vertex_normals, weld
 
 MODULE, SKY = 'danm16', 'm16aa_set'
-COURT = 'm16aa_01a'
+COURT, DESKS = 'm16aa_01a', 'm16aa_09a'
 # The estate's names for materials that the Enclave has as well.
 SAME = {'lda_flr05': 'lda_flr11', 'lda_flr09': 'lda_flr12', 'lda_grate02': 'lda_grate01', 'lda_wall05': 'lda_unwal07',
         'lts_unwal07': 'lda_unwal07', 'lda_bark04': land.TRUNK, 'lda_leaf04': land.LEAF, 'lda_grass07': land.TURF}
 WALLS = ('lda_flr05', 'lda_flr09', 'lda_grate02', 'lda_wall05', 'lts_unwal07', 'lda_trim01', 'lda_trim02', 'lda_trim03',
          'lda_wall02', 'lda_wall03', 'lda_wall04', 'lda_stone02')
 SHADES, IVY, WATER, BED, WINDOW, CEILING = 'lda_light03', 'lda_ivy02', 'lda_water01', 'lmi_bed01', 'lda_window01', 'lda_lite01'
+# The parts of the desks, and their materials.
+DESK = dict(object132='dr_plank', box06='dr_frame')
 # Beams of light, falling leaves and the painted shadows of the trees.
 AIR = ('lkofx_clouds', 'lda_fall', 'lda_gobo1')
 SHADOWS = 'lda_gobo1'
+MODELS = dict(footlker='plc_footlker', lockerlg='plc_lockerlg', comppnl='plc_comppnl', plc_pwrcond='plc_pwrcond')
 # The way from the foot of each bed to its head.
 HEADS = dict(m16aa_03a=(0, -1), m16aa_05a=(0, -1), m16aa_07a=(-1, 0), m16aa_10a=(1, 0), m16aa_11a=(1, 0), m16aa_12a=(0, 1))
 SUN = dict(way=[.602, .749, .276], rgb=[2.9, 1.95, 1.15], air=1.2, reach=200)
@@ -77,6 +82,12 @@ def sorted_out(mesh):
     return boxes, steel, part_of(mesh, np.concatenate(left)) if left else None
 
 
+def desk(room, mesh):
+    """Whether a mesh belongs to the desks. The walls' builder would carve
+    louvres into their tops."""
+    return room == DESKS and mesh['node'] in DESK
+
+
 def flat(mesh, skin):
     """The original's shape with hard edges and another material."""
     corner = mesh['points'][mesh['faces']]
@@ -99,14 +110,26 @@ def bed(room, mesh):
     return fittings.moved(kit, np.stack([way, side, [0, 0, 1.]], 1), [*(low + high)[:2] / 2, 0])
 
 
+def placed(git):
+    """The places of the lockers, the panel and the conductors, by template."""
+    found = {}
+    text = git.read_text()
+    for name, rest in re.findall(r'TemplateResRef: resref "([^"]+)"(.*?)(?=TemplateResRef|\Z)', text[text.index('Placeable List'):], re.S):
+        model = next((model for start, model in MODELS.items() if name.startswith(start)), None)
+        if model:
+            at = [float(re.search(rf'\b{axis}: float (\S+)', rest)[1]) for axis in 'XYZ']
+            found.setdefault(name, (model, []))[1].append(at)
+    return found
+
+
 def furnish(room, path, place, solid):
     """The new parts of one room with the original's light names, and the
     meshes that they replace."""
     surfaces, cuts = [], {}
-    count = dict(canisters=0, shades=0, windows=0, lamps=0, beds=0)
+    count = dict(canisters=0, shades=0, windows=0, lamps=0, beds=0, displays=0, drawers=0)
 
     def add(kit, sources=solid):
-        for surface in kit.surfaces(corridors.GLOW | props.GLOW):
+        for surface in kit.surfaces(corridors.GLOW | props.GLOW | dantooine_furniture.GLOW):
             surface = surface | {key: np.asarray(surface[key]) for key in ('positions', 'normals', 'uv', 'indices')}
             surfaces.extend([surface] if 'glow' in surface else halls.relight(surface, sources))
     crates = set()
@@ -150,6 +173,22 @@ def furnish(room, path, place, solid):
         count['windows'] += 1
     for mesh in corridors.loaded(path, place, (SHADOWS,)):
         cuts[mesh['node']] = len(mesh['faces'])
+    for mesh in corridors.loaded(path, place, tuple(dantooine_furniture.DISPLAYS)):
+        cuts[mesh['node']] = len(mesh['faces'])
+        for faces in fittings.pieces(mesh):
+            add(dantooine_furniture.display(mesh, faces))
+            count['displays'] += 1
+    for mesh in corridors.loaded(path, place, ('lda_trim03', 'lda_wall04')) if room == DESKS else ():
+        if not desk(room, mesh):
+            continue
+        cuts[mesh['node']] = len(mesh['faces'])
+        surfaces.append(flat(mesh, DESK[mesh['node']]))
+        for faces in fittings.pieces(mesh):
+            corner = mesh['points'][faces]
+            size = np.ptp(corner.reshape(-1, 3), axis=0)
+            if len(faces) == 2 and size[2] > .5 and np.hypot(*size[:2]) > 1.5:
+                add(dantooine_furniture.drawers(corner), [part_of(mesh, faces)])
+                count['drawers'] += 1
     print(room, count, flush=True)
     for surface in surfaces:
         surface['positions'] = surface['positions'] - place
@@ -161,12 +200,13 @@ def furnish(room, path, place, solid):
 
 def backing(solid, place, relit):
     """The original's walls, 4 centimetres further out. They close the thin
-    gaps that open where edges are rounded."""
+    gaps that open where edges are rounded. They are black, so that the slots
+    between the slats stay dark as in the original."""
     out = []
     for mesh in solid:
         points = mesh['points'] - place
         normals = vertex_normals(points, mesh['faces'], weld(points))
-        out.append(dict(texture='dr_cast', lightmap=relit[mesh['lightmap']], positions=points - normals * .04, normals=normals,
+        out.append(dict(texture=fittings.BLACK, lightmap=relit[mesh['lightmap']], positions=points - normals * .04, normals=normals,
                         uv=mesh['uv'], uv2=mesh['uv2'], indices=mesh['faces'].ravel()))
     return fittings.merged(out)
 
@@ -197,7 +237,7 @@ def light(rooms, loaded, walls, places, branches, paint, art, baker, out):
             if mesh['texture'] in WALLS:
                 boxes, steel, _ = sorted_out(mesh)
                 kept = [faces for faces, _, _ in boxes] + steel
-                if not dantooine_walls.original(named(mesh)):
+                if not dantooine_walls.original(named(mesh)) and not desk(room, mesh):
                     if not kept:
                         continue
                     mesh = part_of(mesh, np.concatenate(kept))
@@ -258,7 +298,7 @@ def build(rooms, paint, art, git, baker, reducer, out):
             mesh = named(mesh) | dict(room=room, count=len(mesh['faces']), stiff=True, bare=False)
             if mesh['lightmap']:
                 solid[room].append(mesh)
-            if dantooine_walls.original(mesh):
+            if dantooine_walls.original(mesh) or desk(room, mesh):
                 continue
             left = sorted_out(mesh)[2]
             if left:
@@ -335,9 +375,12 @@ def build(rooms, paint, art, git, baker, reducer, out):
         section = dict(version=1, module=MODULE, room=room, low=[-9000] * 3, high=[9000] * 3, cuts=cuts,
                        surfaces=surfaces, plants=[patch for patch in plants if patch['clumps']])
         if room == COURT:
-            # The engine only draws added plants in an area with a sun.
-            section['sun'] = SUN
+            # The engine only draws added plants in an area with a sun. The bake
+            # already holds the sunlight, and a live sun would shine through the
+            # gaps between the original's walls. This one is almost dark.
+            section['sun'] = SUN | dict(rgb=[.001] * 3, air=0)
             section['furniture'] = estate.furniture(front, places[room]) + props.furniture(doors, places[room], reducer)
+            section['furniture'] += dantooine_furniture.furniture(placed(git), places[room])
             used |= {s['texture'] for entry in section['furniture'] for part in entry['rig']['parts'].values() for s in part['surfaces']}
         for surface in surfaces:
             land.reduce(surface, reducer)

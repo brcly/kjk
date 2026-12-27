@@ -358,10 +358,13 @@ The area `danm16` is the inside of the Sandral estate. The game has no area for 
 - The estate's wood is more orange than the Enclave's. `SKINS` names the recoloured copies, and the painter makes them from the Enclave's pictures. Run it after the other painters.
 - The lanterns light the corridors and the sky lights the rooms below the open skylights. Far corners and store rooms stay dark, as in the original.
 - Leaves take their light from the trunk. The undersides of the thick branches are dark, so `grown` only offers the upper sides.
-- The engine draws added plants only in an area with a sun. The courtyard's room file therefore brings one.
+- The engine draws added plants only in an area with a sun. The courtyard's room file therefore brings one. It is almost dark, because a bright one would shine through the gaps between the original's walls.
 - The original paints all of a canister on one texture. `canister` builds the shell, the yellow ends and the windows as real shapes. There are 123 canisters.
 - The 19 oval doors keep the original's six moving parts, so the game's own animation opens them. The 3 outer doors are the ones from the Sandral Grounds.
-- The original's flat sheets of light, its falling leaves, the consoles and the droids stay as they are. The painted shadows of the trees are gone, because the bake makes real ones.
+- The original's flat sheets of light, its falling leaves and the droids stay as they are. The painted shadows of the trees are gone, because the bake makes real ones.
+- `dantooine_furniture.py` builds the 10 footlockers, the tall locker, the computer panel and the 2 power conductors. The movable parts keep their nodes, so the lids and the door still open. The engine makes a lamp of every glowing part, so the locks (`UNLIT`) only have painted lights. The panel's screen and the conductor's lens are animated pictures, and they stay the original's. The Enclave uses the same footlocker and panel, but it still shows the original ones.
+- `displays` in the painter draws the small pictures of lights again, with every light at the original's place. `display` puts each of them behind glass in a frame. There are 102 on the desks and the canisters.
+- The 5 desks (`DESK`) skip the walls' builder, because it would carve louvres into their tops. `drawers` adds drawers and a vent to their fronts.
 
 ```
 kjk export-room --game k1 danm16 --out rooms

@@ -9,7 +9,7 @@ import shutil
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from dantooine_paint import noise, smooth, write
 from dantooine_walls_paint import SHAPE, dirt, grid, line, weathered
@@ -66,17 +66,73 @@ def shade(folder, rng):
     Image.fromarray(np.rint(np.clip(colour, 0, 255)).astype('u1')).save(folder / 'dr_shade.tga')
 
 
+def displays(folder):
+    """The original's small pictures of lights, drawn sharply. The places on
+    the two pictures are the original's, because the models use them."""
+    side, fine = 512, 4
+    big = side * fine
+    box = lambda pen, a, b, c, d, colour, soft=.008: pen.rounded_rectangle([a * big, c * big, b * big, d * big], soft * big, colour)
+    keys = Image.new('RGB', (big, big), (5, 7, 10))
+    pen = ImageDraw.Draw(keys)
+    for x in (0, .5):
+        for a, b, c, d in ((.03, .47, .015, .475), (.03, .47, .575, .965)):
+            box(pen, x + a, x + b, c, d, (11, 15, 20), .012)
+    blue, red = (74, 190, 255), (255, 40, 24)
+    for y in (.030, .123, .216, .309):
+        box(pen, .09, .41, y, y + .036, blue)
+    for x in (.09, .34):
+        box(pen, x, x + .07, .402, .438, blue)
+    for x, wide in ((.085, .036), (.215, .066)):
+        box(pen, x, x + wide, .625, .905, blue)
+    for y in (.625, .815):
+        box(pen, .345, .405, y, y + .09, blue)
+    for x in (.615, .710, .805, .900):
+        box(pen, x, x + .042, .155, .375, red)
+    for x in (.615, .740, .865):
+        box(pen, x, x + .075, .530, .625, red)
+    box(pen, .615, .785, .745, .785, red)
+    box(pen, .615, .725, .812, .852, red)
+    keys.resize((side, side), Image.LANCZOS).save(folder / 'dr_keys.tga')
+    ink, pale, thin = (18, 72, 122), (226, 240, 240), (128, 176, 196)
+    chart = Image.new('RGB', (big, big), pale)
+    pen = ImageDraw.Draw(chart)
+    line = lambda points, wide, colour: pen.line([(x * big, y * big) for x, y in points], colour, int(wide * big), 'curve')
+    for k in range(1, 16):
+        line([(k / 16, 0), (k / 16, 1)], .0016, (200, 222, 226))
+        line([(0, k / 16), (1, k / 16)], .0016, (200, 222, 226))
+    pen.rounded_rectangle([.05 * big, .05 * big, .95 * big, .95 * big], .03 * big, None, thin, int(.006 * big))
+    arc = np.linspace(0, np.pi / 2, 24)
+    for turn in (lambda x, y: (x, y), lambda x, y: (1 - x, 1.02 - y)):
+        bend = [turn(.36 - .12 * np.cos(a), .30 + .13 * np.sin(a)) for a in arc]
+        line([turn(.24, .20), *bend, turn(.84, .43)], .095, ink)
+        for x, y in bend:
+            pen.ellipse([(x - .0475) * big, (y - .0475) * big, (x + .0475) * big, (y + .0475) * big], ink)
+    for x in (.39, .61):
+        pen.ellipse([(x - .062) * big, .448 * big, (x + .062) * big, .572 * big], pale, ink, int(.014 * big))
+        pen.ellipse([(x - .022) * big, .488 * big, (x + .022) * big, .532 * big], ink)
+    for k, wide in enumerate((.20, .13, .17)):
+        line([(.62, .12 + k * .045), (.62 + wide, .12 + k * .045)], .012, thin)
+        line([(.12, .80 + k * .045), (.12 + wide, .80 + k * .045)], .012, thin)
+    line([(.70, .70), (.86, .70), (.86, .88)], .006, (196, 120, 48))
+    chart.resize((side, side), Image.LANCZOS).save(folder / 'dr_chart.tga')
+    for name, colour in (('blue', (10, 62, 228)), ('cyan', (52, 216, 255)), ('amber', (255, 178, 54))):
+        Image.new('RGB', (64, 64), colour).save(folder / f'dr_sign{name}.tga')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('out', type=Path, help='the folder with the other painted maps')
     args = parser.parse_args()
     floor(args.out, np.random.default_rng(3100))
     shade(args.out, np.random.default_rng(3101))
+    displays(args.out)
     for old, new, colour in (('dr_board', 'dr_plank', (146, 86, 57)), ('dr_beam', 'dr_post', (146, 80, 52)), ('dr_slats', 'dr_blind', (134, 82, 57)),
                              ('dr_trim', 'dr_redtrim', (106, 62, 49)), ('dr_doorbase', 'dr_ovalstone', (128, 118, 104))):
         recoloured(args.out, old, new, colour)
     recoloured(args.out, 'dr_door', 'dr_oval', (166, 97, 60), .5)
     recoloured(args.out, 'dr_white', 'dr_shell', (204, 201, 188), .45, .15)
+    recoloured(args.out, 'dr_white', 'dr_case', (158, 157, 172), .5, .15)
+    recoloured(args.out, 'dr_white', 'dr_locker', (74, 82, 86), .6, .2)
     print('painted the estate')
 
 
