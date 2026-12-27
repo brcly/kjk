@@ -66,12 +66,30 @@ def renamed(name):
     return ('dl_' if area == 'm14aa' else f'dl{area[1:3]}_') + rest
 
 
-def bake(baker, parts, sky, sun, old, out, bounces=1, lamps=1., lift={}):
+def write_ways(ways, path):
+    """The main direction of the light at half the size of the light texture,
+    in the engine's axes, where Y points up. The alpha tells how much of the
+    light comes from there."""
+    tall, wide = ways.shape[0] // 2, ways.shape[1] // 2
+    ways = ways.reshape(tall, 2, wide, 2, 4).sum((1, 3))
+    long = np.linalg.norm(ways[..., :3], axis=-1)
+    way = ways[..., [0, 2, 1]] * [1, 1, -1] / np.maximum(long, 1e-9)[..., None]
+    share = np.clip(long / np.maximum(ways[..., 3], 1e-9), 0, 1)
+    way[long <= 0] = 0, 1, 0
+    picture = np.dstack([way * .5 + .5, np.where(long > 0, share, 0)])
+    Image.fromarray(np.rint(picture * 255).astype('u1')).save(path)
+
+
+def bake(baker, parts, sky, sun, old, out, bounces=1, lamps=1., lift={}, soft=None, directed=False):
     """`parts` hold points, normals, uv2, faces, lightmap, albedo, cover and
     whether they are lamps, all in the area's own coordinates. Writes one
     texture for each lightmap and gives the new names. Rooms indoors need more
     `bounces` than open ground, and stronger `lamps`.
-    `lift` brightens the shade of a room and leaves its bright spots alone."""
+    `lift` brightens the shade of a room and leaves its bright spots alone.
+    Light above `soft`, from 0 to 1, is dimmed evenly in all its colours, so
+    that strong coloured light keeps its colour.
+    `directed` also writes the main direction of the light as `<name>_dir`, so
+    that the engine can light the fine relief of the surfaces."""
     names = sorted({p['lightmap'] for p in parts if p['lightmap']})
     originals = {name: Image.open(old / f'{name}.png').convert('RGB') for name in names}
     sizes = {name: tuple(side * (4 if max(image.size) >= 128 else 8) for side in image.size)
@@ -95,7 +113,7 @@ def bake(baker, parts, sky, sun, old, out, bounces=1, lamps=1., lift={}):
         start += count
     points, faces, skins = np.concatenate(points), np.concatenate(faces), np.concatenate(skins)
     data = b''.join([
-        struct.pack('<8I', 0x32594b53, len(points), len(faces), len(names), sky.shape[1], sky.shape[0], RAYS, bounces),
+        struct.pack('<8I', 0x32594b53, len(points), len(faces), len(names), sky.shape[1], sky.shape[0], RAYS, bounces | 256 * directed),
         np.array([*(np.array(sun['way']) / np.linalg.norm(sun['way'])), *sun['rgb']], '<f4').tobytes(),
         sky.astype('<f4').tobytes(), np.array([sizes[n] for n in names], '<u4').tobytes(),
         points.astype('<f4').tobytes(), np.concatenate(normals).astype('<f4').tobytes(),
@@ -116,10 +134,18 @@ def bake(baker, parts, sky, sun, old, out, bounces=1, lamps=1., lift={}):
         light = result[at:at + wide * tall * 4].reshape(tall, wide, 4)
         at += wide * tall * 4
         colour, more = np.clip(light[..., :3], 0, None), lift.get(name.rsplit('_', 1)[0], 1)
+        if soft is not None:
+            peak = np.maximum(colour.max(-1, keepdims=True), 1e-9)
+            dimmed = soft + (1 - soft) * (1 - np.exp((soft - peak) / (1 - soft)))
+            colour = colour * np.where(peak > soft, dimmed / peak, 1)
         stored = np.clip(colour * more / (1 + (more - 1) * colour), 0, 1) ** (1 / 2.2)
         used = light[..., 3] > 0
         print(name, (wide, tall), 'filled', used.mean().round(2), 'median', np.median(stored[used], 0).round(2), flush=True)
         # Texels that nothing uses stay grey, for the smaller mip levels.
         stored[~used] = np.median(stored[used], 0)
         Image.fromarray(np.rint(stored * 255).astype('u1')).save(out / f'{renamed(name)}.tga')
+        if directed:
+            ways = result[at:at + wide * tall * 4].reshape(tall, wide, 4)
+            at += wide * tall * 4
+            write_ways(ways, out / f'{renamed(name)}_dir.tga')
     return {name: renamed(name) for name in names}

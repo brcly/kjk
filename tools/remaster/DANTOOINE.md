@@ -309,3 +309,19 @@ The area `danm14ad` holds the Sandral family's estate. `dantooine_land.py --area
 - The two turquoise swoop bikes in the camp (`plc_swpbike2`) have the same shape as the red bike in the Matale Grounds. `dantooine_swoop.py` builds both models. The turquoise paint is `ds_aqua`.
 - The wrecked swoop bike between them (`plc_jnkswpb2`) is still the original's model.
 - The house, the chimneys and the freighter stand in the room `m14ad_05f`, which has no floor. The engine takes such a room for a backdrop, and its surfaces throw no shadow. The builder therefore writes `solid` into this room's file, and the engine then lets the room block light. The room `m14ac_10f` in the Grove has no floor either. It is not solid, because its shadow would hide the ruins and Juhani.
+
+## The Crystal Cave
+
+The area `danm14ae` holds the cave with the lightsaber crystals and the kinrath. `dantooine_cave_paint.py` paints its materials and `dantooine_cave.py` builds it. The layout and the collision do not change.
+
+- The original's tunnel is almost black, and the crystals light the hall. The remaster keeps this contrast. The light far from the crystals (`LEAST`) is only just strong enough to show the walls and the floor. A first version had about five times as much of it. That version looked flat and old, because nothing lay in shadow.
+- The rock and the floor start from the original's meshes. Both rooms are divided together, so that the border between them stays closed. The rock can move back by up to 47 centimetres, but it comes into the cave by 14 centimetres at most. More than that would take headroom from the player's camera.
+- The original has 72 meshes of crystals. Some hold single crystals, and others hold clusters in one piece. The builder grows one six-sided crystal towards each sharp point of a cluster. Every crystal keeps its place and its colour, which is blue, green, red, yellow or violet.
+- Smaller crystals stand around the large ones. Loose splinters lie where the original paints coloured flecks on the ground.
+- The crystals are the lamps of the new light textures. Strong light would turn white or yellow in a light texture. `dantooine_light.py` therefore has the setting `soft`, which dims strong light evenly in all its colours.
+- New stalactites hang from the roof. They end at least 2.35 metres above the floor.
+- Loose stones and small stalagmites lie at the foot of the walls. They have no collision, so the large ones stay close to the walls. They and the stalactites throw shadows in the light bake.
+- `dantooine_light.py` has the setting `directed`. The bake then also writes the main direction of the light into a second picture, `<light texture>_dir`. The engine loads this picture with the room and uses it for the fine relief of the rock and for the shine on wet stone. A light texture without such a picture works as before.
+- `facets` paints the rock as flat broken faces that meet in ridges. Painted cracks looked like the joints of a stone wall.
+- The pool uses the river's water with a very slow flow. Its mirror picture `ca_dark` shows a dark cave with soft coloured glows. Classic lighting shows this picture directly, so its six sides must meet without a visible border.
+- The kinrath and their eggs are still the original's.

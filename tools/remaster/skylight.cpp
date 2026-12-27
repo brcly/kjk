@@ -104,7 +104,10 @@ template <class T> bool take(std::vector<T>& out, size_t count) {
 int main() {
     uint32_t head[8];
     if (std::fread(head, 4, 8, stdin) != 8 || head[0] != 0x32594b53) return 1;
-    uint32_t nv = head[1], nt = head[2], nm = head[3], rays = head[6], bounces = head[7];
+    uint32_t nv = head[1], nt = head[2], nm = head[3], rays = head[6], bounces = head[7] & 255;
+    // With this bit the main direction of the light follows each map, and
+    // the light is averaged over a smaller distance, so shadows stay sharp.
+    bool directed = head[7] & 256;
     sky_width = head[4]; sky_height = head[5];
     std::vector<Map> maps;
     if (std::fread(&sun, sizeof(Sun), 1, stdin) != 1 || !take(sky, 3ull * sky_width * sky_height)
@@ -157,18 +160,25 @@ int main() {
                 at[texel] = p; normal[texel] = unit(n);
             }
         }
-        std::vector<float> out(size_t(w) * h * 4, 0.f);
+        std::vector<float> out(size_t(w) * h * 4, 0.f), ways(directed ? size_t(w) * h * 4 : 0, 0.f);
         #pragma omp parallel for schedule(dynamic, 512)
         for (int64_t i = 0; i < int64_t(w) * h; ++i) {
             if (miss[i] > 1e8f) continue;
             Random random{uint64_t(i) * 0x9e3779b97f4a7c15ull + m + 1};
             random.next();
-            V total{0, 0, 0}, from = at[i] + normal[i] * .02f;
+            V total{0, 0, 0}, from = at[i] + normal[i] * .02f, lean{0, 0, 0};
+            float weight = 0;
             for (uint32_t r = 0; r < rays; ++r) {
-                V light = arrives(from, around(normal[i], random), int(bounces), random);
-                total = total + V{std::min(light.x, 6.f), std::min(light.y, 6.f), std::min(light.z, 6.f)};
+                V way = around(normal[i], random), light = arrives(from, way, int(bounces), random);
+                light = {std::min(light.x, 6.f), std::min(light.y, 6.f), std::min(light.z, 6.f)};
+                total = total + light;
+                float bright = light.x + light.y + light.z;
+                lean = lean + way * bright; weight += bright;
             }
             total = total * (1.f / rays);
+            if (directed) {
+                ways[4*i] = lean.x; ways[4*i+1] = lean.y; ways[4*i+2] = lean.z; ways[4*i+3] = weight;
+            }
             // A lamp's own face shows its glow.
             const Skin& own = skins[owner[i]];
             total = total + V{own.glow.x / std::max(own.albedo.x, .01f), own.glow.y / std::max(own.albedo.y, .01f),
@@ -177,6 +187,7 @@ int main() {
         }
         // Rooms indoors get little light from few directions, which is noisy.
         // Average it over texels that lie close together on one flat surface.
+        float reach = directed ? .02f : .36f, spread = directed ? .006f : .08f;
         for (int step = 1; bounces > 1 && step <= 2; ++step) {
             auto raw = out;
             #pragma omp parallel for
@@ -189,8 +200,8 @@ int main() {
                         size_t other = size_t(y)*w + x;
                         if (miss[other] > 1e8f || dot(normal[own], normal[other]) < .97f) continue;
                         V gap = at[other] + at[own] * -1;
-                        if (std::abs(dot(gap, normal[own])) > .05f || dot(gap, gap) > .36f) continue;
-                        float weight = std::exp(-dot(gap, gap) / .08f);
+                        if (std::abs(dot(gap, normal[own])) > .05f || dot(gap, gap) > reach) continue;
+                        float weight = std::exp(-dot(gap, gap) / spread);
                         for (int k = 0; k < 3; ++k) light[k] += raw[4*other + k] * weight;
                         sum += weight;
                     }
@@ -198,6 +209,7 @@ int main() {
             }
         }
         std::fwrite(out.data(), 4, out.size(), stdout);
+        std::fwrite(ways.data(), 4, ways.size(), stdout);
     }
     return 0;
 }
