@@ -21,6 +21,7 @@ import dantooine_light
 import optimize
 import packed
 from meshwork import average, borders, divide, face_normals, lattice, read, unit, weld
+import dantooine_ruins_props as props
 from dantooine_ruins_paint import METRES
 
 MODULE = 'danm15'
@@ -36,6 +37,8 @@ HALLS = (((138, 70), (157, 202)), ((100, 126.5), (195, 145)))
 GROUND = 4.4
 # The corners of one loose stone: 6 sides of 8 triangles.
 CORNERS = 144
+# The original's dark patches on the floor.
+PATCH = 'lrk_rocky02'
 COOL = np.array([.64, .62, 1.])
 # Lamps above the bays: x, y and strength. The brightest ones hang where the
 # original's floor is brightest. Those outside light the great hall.
@@ -228,13 +231,22 @@ def floor_light(parts, points):
     return found
 
 
-def build(rooms, paint, art, baker, reducer, out):
+def patches(rooms, room, offset):
+    """The heaps of earth, in the shape of the other pieces."""
+    for index, mesh in enumerate(read(rooms / f'{room}.glb', (PATCH,))):
+        points, normals, uv, uv2, faces = props.earth(dict(mesh, points=mesh['points'] + offset), index + 1)
+        yield dict(node=mesh['node'], room=room, lightmap=mesh['lightmap'], skin='ru_earth', count=len(mesh['faces']),
+                   points=points, normals=normals, uv=uv, uv2=uv2, faces=faces)
+
+
+def build(rooms, models, paint, art, baker, reducer, out):
     rng = np.random.default_rng(1700)
     names = [path.stem for path in sorted(rooms.glob('*.glb'))]
     offsets = {room: np.array(json.loads((rooms / f'{room}.json').read_text())['room_offset'], 'f8') for room in names}
-    heights = {skin: np.load(paint / f'{skin}_h.npy') for skin in set(SKINS.values())}
+    heights = {skin: np.load(paint / f'{skin}_h.npy') for skin in {*SKINS.values(), *(skin for _, skin, _ in props.MODELS.values())}}
     parts = [carve(dict(mesh, room=room, points=mesh['points'] + offsets[room]), heights) for room in names
              for mesh in read(rooms / f'{room}.glb', tuple(SKINS)) if mesh['lightmap']]
+    parts += [part for room in names for part in patches(rooms, room, offsets[room])]
     stones, count = rubble(rng)
     print(count, 'stones', sum(len(p['faces']) for p in parts), 'triangles before merging', flush=True)
     maps = out / 'light'
@@ -268,13 +280,15 @@ def build(rooms, paint, art, baker, reducer, out):
             surfaces.append(surface)
         index['finishes'][room] = {old: new for old, new in relit.items() if old.startswith(room + '_')}
         section = dict(version=1, module=MODULE, room=room, low=[-9000] * 3, high=[9000] * 3, cuts=cuts, surfaces=surfaces)
+        if room == names[0]:
+            section['furniture'] = props.furniture(models, offsets[room], heights, separate, width, sample, METRES, reducer)
         print(room, len(surfaces), 'surfaces', sum(len(s['indices']) // 3 for s in surfaces), 'triangles', flush=True)
         index['rooms'][room] = packed.encode(section, target / f'{room}.kjroom', True)
     store = out / 'textures'
     store.mkdir()
     with tempfile.TemporaryDirectory() as cooked:
         cooked = Path(cooked)
-        land.shrink(paint, thin := cooked / 'thin', set(SKINS.values()))
+        land.shrink(paint, thin := cooked / 'thin', set(METRES))
         optimize.textures(thin, cooked)
         shutil.rmtree(thin)
         for path in maps.iterdir():
@@ -287,13 +301,13 @@ def build(rooms, paint, art, baker, reducer, out):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('rooms', 'paint', 'art', 'baker', 'reducer', 'out'):
+    for name in ('rooms', 'models', 'paint', 'art', 'baker', 'reducer', 'out'):
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
     if args.out.exists():
         shutil.rmtree(args.out)
     args.out.mkdir(parents=True)
-    build(args.rooms, args.paint, args.art, args.baker, args.reducer.resolve(), args.out)
+    build(args.rooms, args.models, args.paint, args.art, args.baker, args.reducer.resolve(), args.out)
 
 
 if __name__ == '__main__':

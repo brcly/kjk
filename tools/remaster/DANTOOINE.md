@@ -337,12 +337,15 @@ The area `danm15` is the Rakatan temple with the Star Map and the ancient droid.
 - About 1,270 broken stones lie along the walls and round the fallen beams. They have no collision.
 - A lamp hangs above each bay (`INSIDE`), and 13 more light the great hall outside (`OUTSIDE`). The brightest ones hang where the original's floor is brightest. `dantooine_light.py` passes them to the bake as `spots`. The ceiling is at 27.9 metres, so the lamps must hang lower.
 - The engine allows 16 characters for the name of a texture. Light textures with a long name therefore lose the letters `lm`.
-- The doors, the dark patches on the floor, the Star Map, the banners and the droids are still the original's.
+- `dantooine_ruins_props.py` rebuilds the 7 doors, the Star Map, the 10 obelisks, the 3 pillars, the 16 banners and the 2 computers in the same way. Every part keeps its node, so the game's own animations still move it.
+- The dark patches on the floor were see-through pictures. A room file cannot hold those, so they are now heaps of earth up to 8 centimetres high.
+- The computers' screens, the Star Map's lights, the sills under the doors and the droids are still the original's.
 
 ```
 kjk export-room --game k1 danm15 --out rooms
 python3 tools/remaster/dantooine_ruins_paint.py paint
-python3 tools/remaster/dantooine_ruins.py rooms paint art skylight reduce stage
+kjk export-model --game k1 --module danm15 --out models dor_lrk04 plc_rnepillr plc_rneoblsk plc_rakatcom plc_rakatflg plc_starmap
+python3 tools/remaster/dantooine_ruins.py rooms models paint art skylight reduce stage
 ```
 
 `art` holds every `m15aa_*_lm*` light texture as a PNG file.

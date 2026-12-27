@@ -80,7 +80,13 @@ def divide(points, fields, faces, longest, normals=None, stretch=1.):
     normals, for a mesh with hard edges. `stretch` weighs x, y and z, for
     shorter edges in one direction."""
     name = weld(points)
-    normals = vertex_normals(points, faces, name) if normals is None else normals
+    if normals is None:
+        normals = vertex_normals(points, faces, name)
+    else:
+        # At a hard edge the two sides have different normals. They would bend
+        # away from each other and leave a crack, so such an edge stays straight.
+        shared = average(name, normals) / np.bincount(name)[name][:, None]
+        normals = np.where((np.linalg.norm(shared, axis=1) > .999)[:, None], normals, 0)
     fixed = borders(faces, name)
     fields = np.column_stack([fields, normals, fixed])
     while True:
