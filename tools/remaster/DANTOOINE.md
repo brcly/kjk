@@ -281,6 +281,8 @@ The area `danm14ac` lies next to the Matale Grounds. The player meets Juhani in 
 - The mood lasts only while Juhani lives and stands in the Grove. After that it fades within 8 seconds, and the usual light comes back.
 - `dantooine_grove.py` builds the ruins and holds the mood's colours. `dantooine_grove_paint.py` paints the stone. Each block keeps its place and gets worn, chipped edges.
 - The painted bushes are now clumps of tall grass.
+- 13 dead trees stand on the cliffs around the ruins, within 34 metres. The great tree behind the ruins has 9 new dead arms. Vines hang from the branches and over the edges of the cliffs. The original has none of these. The trailer shows them.
+- The new trees and vines have no collision. The trees stand on cliffs that nobody can walk on. Every vine ends at least 2 metres above the ground.
 - The waterfall has its own shader (`fall` in `odyssey_water.wesl`). The setting `fallflow` in a water texture's TXI file turns it on, and gives the speed of the water at the lip in metres each second. The water speeds up as it falls, and it turns white.
 - The original's waterfall is two flat sheets. The new one has three sheets, one in front of the other, that follow the rock wall. A fourth sheet draws the foam on the pool. The mist is still the original's.
 - A river is drawn before everything else that is see-through. The foam and the mist would vanish behind it otherwise.

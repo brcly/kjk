@@ -6,6 +6,7 @@ The haze lasts only while Juhani is there.
 """
 import numpy as np
 
+from dantooine_trees import LEAVES, spread, tube
 from meshwork import average, borders, divide, face_normals, lattice, smooth, unit, vertex_normals, weld
 
 RUINS = {'lda_rock07': 'dr_ruin', 'lda_rock08': 'dr_ruin'}
@@ -151,3 +152,121 @@ def falls(meshes, rock, place):
     y = np.interp(x[:, 0], np.linspace(left, right, wide), reach[:, -1])[:, None] - .2 - d * 8.
     sheet(3, np.stack([x, y, np.full_like(x, FOOT)], -1), x - x.min(), d * 8., np.stack([s, d], -1))
     return out
+
+
+GREAT = 'bendytree44'   # The big tree behind the ruins.
+HEIGHTS = ('object04', 'object05', 'mesh03', 'mesh07')    # The lawns on top of the cliffs around the ruins.
+HEART = np.array([437., 382.])  # The middle of the ruins.
+CLEAR = 2.4         # How far above the ground every vine ends, in metres.
+FLOORS = ('room05floor', 'room04floor')     # The ground where people walk.
+
+
+def limb(rng, start, way, radius, length, out, sag=0., depth=0):
+    """A dead, gnarled branch and its forks. Adds (path, radii) to `out`."""
+    steps = max(int(length / .28), 4)
+    path, radii, way = [np.array(start, 'f8')], [radius], unit(np.array(way, 'f8'))
+    aim, bend = way, rng.normal(0, .3, 3)
+    for step in range(1, steps + 1):
+        # A gnarled branch turns sharply now and then, but keeps its aim.
+        if rng.uniform() < .45:
+            bend = rng.normal(0, .42, 3)
+        way = unit(.45 * way + .55 * aim + bend + [0, 0, -sag * step / steps])
+        path.append(path[-1] + way * length / steps)
+        share = step / steps
+        radii.append(radius * (1 - .80 * share) * rng.uniform(.90, 1.12))
+        if depth < 3 and share > .18 and rng.uniform() < (.55, .45, .30)[depth]:
+            side = unit(np.cross(way, rng.normal(0, 1, 3)))
+            limb(rng, path[-1], aim * .8 + side * .8 + [0, 0, .20 - sag], radii[-1] * rng.uniform(.50, .72),
+                 length * (1 - share * .55) * rng.uniform(.38, .62), out, sag, depth + 1)
+    radii[-1] = .004
+    out.append((np.array(path), np.maximum(radii, .004)))
+
+
+def dead_tree(rng, foot, lean):
+    """A dead tree on top of the cliffs, without leaves."""
+    limbs, tall = [], rng.uniform(2.4, 4.2)
+    base = np.array(foot, 'f8') - [0, 0, .5]
+    turns, path = rng.normal(0, .13, (9, 3)), [base]
+    for turn in turns:
+        path.append(path[-1] + unit(np.array([*lean * .35, 1.]) + turn * [1.6, 1.6, 0]) * tall / 9)
+    path = np.array(path)
+    limbs.append((path, np.linspace(1, .52, 10) ** 1.3 * rng.uniform(.36, .52)))
+    for angle in np.linspace(0, 2 * np.pi, 5, endpoint=False) + rng.uniform(0, 1):
+        side = np.array([np.cos(angle), np.sin(angle), 0])
+        # Roots at the foot, and arms at the top.
+        limbs.append((np.array([path[2] + side * .05, path[1] + side * .38, base + side * .75 + [0, 0, .32], base + side * 1.25]), np.array([.15, .13, .08, .03])))
+        limb(rng, path[rng.integers(6, 10)], side + [*lean * .5, rng.uniform(.45, 1.5)], rng.uniform(.13, .22), rng.uniform(3.0, 5.2), limbs, sag=.12)
+    return limbs
+
+
+def vine(rng, top, length, push=(0, 0)):
+    """A thin strand that hangs down, and the places of its few leaves."""
+    drop = np.linspace(0, 1, 7)
+    sway = rng.normal(0, .05, (7, 2)).cumsum(0) * drop[:, None]
+    path = np.column_stack([top[0] + sway[:, 0] + push[0] * np.sqrt(drop), top[1] + sway[:, 1] + push[1] * np.sqrt(drop), top[2] - drop * length])
+    return path, path[rng.random(7) < .5]
+
+
+def ground(floor, at):
+    """The height of the ground under a place."""
+    a, b, c = np.moveaxis(floor, 1, 0)
+    area = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1])
+    a, b, c, area = (part[np.abs(area) > 1e-6] for part in (a, b, c, area))
+    s = ((at[0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (at[1] - a[:, 1])) / area
+    t = ((b[:, 0] - a[:, 0]) * (at[1] - a[:, 1]) - (at[0] - a[:, 0]) * (b[:, 1] - a[:, 1])) / area
+    z = a[:, 2] + s * (b[:, 2] - a[:, 2]) + t * (c[:, 2] - a[:, 2])
+    # The ground runs on for a little way under the foot of the cliffs.
+    return z[(s >= -.1) & (t >= -.1) & (s + t <= 1.1)].max(initial=62.)
+
+
+def tangle(rng, trunk, turfs, floor, place):
+    """Dead trees on the cliffs around the ruins, dead arms on the big tree,
+    and vines. All of it is out of reach of people. Everything takes the light
+    of the big tree's trunk. Gives a mesh and leaf clumps, as `trees` does."""
+    crown = trunk['points'] + place
+    limbs, vines, leaves = [], [], []
+    ends = spread(rng, crown[crown[:, 2] > 67.6], 9)
+    for end in ends:
+        towards = unit(np.append(HEART - end[:2], 0) + rng.normal(0, 2.5, 3) * [1, 1, 0])
+        limb(rng, end - towards * .1, towards + [0, 0, .15], rng.uniform(.13, .20), rng.uniform(5.5, 8.5), limbs, sag=.06)
+    corners = np.concatenate([mesh['points'][mesh['faces']] for mesh in turfs])
+    flat = unit(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]))
+    middle = corners.mean(1)
+    away = np.linalg.norm(middle[:, :2] - HEART, axis=1)
+    spots = middle[(np.abs(flat[:, 2]) > .8) & (middle[:, 2] > 65.5) & (away > 10) & (away < 34)]
+    for foot in spread(rng, spots, 13):
+        limbs += dead_tree(rng, foot, unit(HEART - foot[:2]))
+    # Vines on the branches that are high enough above the ground.
+    for path, radii in list(limbs):
+        for at, thick in zip(path[1:], radii[1:]):
+            if thick < .07 and rng.uniform() < .07:
+                room = at[2] - ground(floor, at) - CLEAR
+                if room > .4:
+                    vines.append(vine(rng, at, min(rng.uniform(.5, 2.4), room)))
+    # Vines over the lip of the cliffs.
+    names = weld(corners.reshape(-1, 3)).reshape(-1, 3)
+    ends_ = np.sort(np.concatenate([names[:, [0, 1]], names[:, [1, 2]], names[:, [2, 0]]]), 1)
+    sides = np.concatenate([corners[:, [0, 1]], corners[:, [1, 2]], corners[:, [2, 0]]])
+    _, first, uses = np.unique(ends_, axis=0, return_index=True, return_counts=True)
+    for a, b in sides[first[uses == 1]]:
+        inward = HEART - (a + b)[:2] / 2
+        if not 8 < np.linalg.norm(inward) < 28 or min(a[2], b[2]) < 64.6:
+            continue
+        for _ in range(rng.poisson(np.linalg.norm(b - a) * 1.1)):
+            top = a + (b - a) * rng.uniform() + [0, 0, .05]
+            push = unit(inward) * rng.uniform(.12, .40)
+            room = top[2] - max(ground(floor, top), ground(floor, top[:2] + push)) - CLEAR
+            if room > .3:
+                vines.append(vine(rng, top, min(rng.uniform(.6, 2.6), room), push))
+    light = trunk['uv2'][crown[:, 2].argmax()]
+    parts = [tube(path, radii, 7 if radii[0] > .10 else 5) for path, radii in limbs]
+    for path, spots in vines:
+        parts.append(tube(path, np.linspace(.016, .005, len(path)), 3))
+        leaves += [dict(foot=(at - place).round(3).tolist(), normal=[0., 0., -1.], size=round(float(rng.uniform(.13, .22)), 3), kind=LEAVES,
+                        lightmap_uv=light.round(5).tolist()) for at in spots]
+    starts = np.cumsum([0] + [len(part[0]) for part in parts])
+    mesh = dict(positions=np.concatenate([part[0] for part in parts]) - place, normals=np.concatenate([part[1] for part in parts]),
+                uv=np.concatenate([part[3] for part in parts]), uv2=np.tile(light, (starts[-1], 1)),
+                indices=np.concatenate([part[2] + start for part, start in zip(parts, starts)]).ravel())
+    print('dead limbs', len(limbs), 'vines', len(vines), 'triangles', len(mesh['indices']) // 3, flush=True)
+    return mesh, leaves

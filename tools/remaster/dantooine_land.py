@@ -441,6 +441,16 @@ def build(module, rooms, paint, leaf, art, baker, reducer, props, out):
         cards = [mesh for mesh in meshes if mesh['texture'] == LEAF]
         trunks = [mesh for mesh in meshes if mesh['texture'] in (TRUNK, SAPLING)]
         made[room] = list(zip(trunks, dantooine_trees.trees(rng, trunks, cards, leaves) if trunks else []))
+        for trunk, tree in made[room]:
+            if area.grove and trunk['node'] == dantooine_grove.GREAT:
+                turfs = [mesh | dict(points=mesh['points'] + places[home]) for home, others in loaded.items()
+                         for mesh in others if mesh['texture'] == TURF and mesh['node'] in dantooine_grove.HEIGHTS]
+                floor = [(mesh['points'] + places[home])[mesh['faces']] for home, others in loaded.items()
+                         for mesh in others if mesh['node'] in dantooine_grove.FLOORS]
+                more, hung = dantooine_grove.tangle(np.random.default_rng(66), trunk, turfs, np.concatenate(floor), places[room])
+                old, start = tree['mesh'], len(tree['mesh']['positions'])
+                tree['mesh'] = {name: np.concatenate([old[name], more[name] + (start if name == 'indices' else 0)]) for name in old}
+                tree['clumps'] += hung
         branches += [(room, trunk['lightmap'], tree['mesh']) for trunk, tree in made[room] if tree['mesh']]
     walls = {room: [] for room in loaded}
     every = [(room, mesh) for room in loaded for mesh in read(rooms / f'{room}.glb', tuple(dantooine_walls.PARTS))]
