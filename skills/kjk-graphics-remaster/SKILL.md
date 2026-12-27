@@ -48,15 +48,16 @@ Classic lighting must remain a clean fallback that looks like the original game.
 
 Work area-by-area so each completed location is playable and reviewable. Suggested sequence for KOTOR 1 (adjust as needed):
 
-1. **Taris** — Highest early impact. Distinct layers (Upper, Lower, Undercity) teach the lighting and material language. Existing taris-remaster notes are useful.
-2. **Ebon Hawk** — The constant companion. Exterior silhouette + key interior spaces (cockpit, main hold). Sets the bar for ship materials and interior lighting.
-3. **Dantooine** — Soft organic contrast after Taris. Grass, enclave stone, open sky, two moons. Good test of natural materials and softer lighting.
-4. **Tatooine** — Desert weathering, twin suns, moisture farms, cantina scale. Tests high-roughness materials and harsh lighting.
-5. **Kashyyyk** — Vertical scale and layered canopy (bright upper → dark shadowlands). Challenges for vegetation, scale, and lighting transitions.
-6. **Manaan** — Water, reflections, cool palette, floating city. Strong test for clear-coat, reflections, and wet surfaces.
-7. **Korriban** — Harsh red rock, ancient tombs, dark-side atmosphere. Tests extreme lighting and weathered stone.
-8. **Lehon / Unknown World and Star Forge** — Final major environments. Apply lessons from earlier planets.
-9. **Characters, weapons, and shared assets** — Parallel or after the first few locations once the material language is established. Use mannequin kits.
+1. **Endar Spire** — First place the player wakes up. Republic cruiser under attack. Compact interior spaces, emergency lighting, corridors, and the escape. Sets the tone for ship interiors and emergency atmosphere. Good early test of practical lights and metallic materials.
+2. **Taris** — Highest early impact. Distinct layers (Upper, Lower, Undercity) teach the lighting and material language. Existing taris-remaster notes are useful.
+3. **Ebon Hawk** — The constant companion. Exterior silhouette + key interior spaces (cockpit, main hold). Sets the bar for ship materials and interior lighting.
+4. **Dantooine** — Soft organic contrast after Taris. Grass, enclave stone, open sky, two moons. Good test of natural materials and softer lighting.
+5. **Tatooine** — Desert weathering, twin suns, moisture farms, cantina scale. Tests high-roughness materials and harsh lighting.
+6. **Kashyyyk** — Vertical scale and layered canopy (bright upper → dark shadowlands). Challenges for vegetation, scale, and lighting transitions.
+7. **Manaan** — Water, reflections, cool palette, floating city. Strong test for clear-coat, reflections, and wet surfaces.
+8. **Korriban** — Harsh red rock, ancient tombs, dark-side atmosphere. Tests extreme lighting and weathered stone.
+9. **Lehon / Unknown World and Star Forge** — Final major environments. Apply lessons from earlier planets.
+10. **Characters, weapons, and shared assets** — Parallel or after the first few locations once the material language is established. Use mannequin kits.
 
 KOTOR II locations can follow a similar pattern once the KOTOR 1 pipeline is proven (Telos, Nar Shaddaa, and the Ebon Hawk interior are high-value early targets).
 
