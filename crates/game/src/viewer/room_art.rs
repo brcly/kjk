@@ -157,6 +157,10 @@ struct Section {
     traffic: Option<Traffic>,
     #[serde(default)]
     plants: Vec<Plants>,
+    /// Whether the room blocks light although it has no floor, such as a
+    /// house that the player only sees from outside.
+    #[serde(default)]
+    solid: bool,
 }
 
 /// Clumps of grass that the room file adds to the original's, such as the
@@ -549,6 +553,8 @@ pub struct Assets {
     /// The added grass by the number of its room's model, in game space.
     pub plants: Vec<(usize, Plants)>,
     pub(crate) probe_lit: BTreeSet<usize>,
+    /// The numbers of the models of rooms that block light without a floor.
+    pub solid: BTreeSet<usize>,
     pub detail: BTreeMap<usize, BTreeMap<usize, Detail>>,
     pub textures: BTreeSet<String>,
     /// The headless viewer can load before logging starts. Report failures
@@ -800,6 +806,9 @@ pub(super) fn apply(
             plant.foot = std::array::from_fn(|i| plant.foot[i] + origin[i]);
         }
         assets.plants.push((index, plants));
+    }
+    if section.solid {
+        assets.solid.insert(index);
     }
     assets.textures.extend(images.keys().cloned());
     validated.images.extend(images);

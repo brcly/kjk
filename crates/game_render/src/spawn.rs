@@ -1298,8 +1298,8 @@ pub(crate) struct Spawner<'t> {
     /// other model, whose meshes carry no tag.
     pub room: Option<usize>,
     /// The room spawned now has a floor, so it is neither a sky nor a
-    /// backdrop. Each of its meshes that writes depth then gets an
-    /// acceleration structure, which stops a fight's light under Ultra
+    /// backdrop, or its room file calls it solid. Each of its meshes that
+    /// writes depth then gets an acceleration structure, which stops a fight's light under Ultra
     /// (`ray_structures::RayRoom`).
     pub walled: bool,
     /// The model the meshes spawned now are part of, for their tag
@@ -4067,7 +4067,9 @@ pub(crate) fn build_cell(
         let is_room = !loaded.lit || room.is_some();
         spawner.room = room;
         spawner.walled = room.is_some_and(|room| {
-            !loaded.rooms[room].floor.is_empty() || loaded.rooms[room].floor_error.is_some()
+            !loaded.rooms[room].floor.is_empty()
+                || loaded.rooms[room].floor_error.is_some()
+                || loaded.images.room_art.solid.contains(&index)
         });
         spawner.solid = false;
         spawner.bakes = !is_room && !placeables.contains(&index) && !doors.contains(&index);
