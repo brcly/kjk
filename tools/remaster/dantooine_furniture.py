@@ -5,6 +5,8 @@ Every movable part keeps its node, so the game's own animations still open the
 locker and the footlocker. The panel's screen and the conductor's lens are
 animated pictures, and they stay the original's. Lengths are metres.
 """
+import re
+
 import numpy as np
 
 from dantooine_fittings import BLACK, DARK, SPOT, STEEL, moved
@@ -17,6 +19,8 @@ GLOW = {KEYS: (1.5, 1.5, 1.5), CHART: (1.05, 1.05, 1.05), BLUE: (.9, .9, .9), CY
 # these models would light up the floor, so they do not glow.
 UNLIT = ('plc_footlker', 'plc_lockerlg')
 DISPLAYS = {'lma_lite01': KEYS, 'lma_scren01': CHART}
+# How the names of the templates start.
+TEMPLATES = dict(footlker='plc_footlker', lockerlg='plc_lockerlg', comppnl='plc_comppnl', plc_pwrcond='plc_pwrcond')
 # How many triangles the original's parts have.
 MODELS = dict(plc_footlker=dict(box18=52, mesh03=28), plc_lockerlg=dict(box27=30, mesh08=44),
               plc_comppnl=dict(computer_panel=366, screens01=108),
@@ -297,11 +301,26 @@ def conductor():
     return dict(cylinder109=bridge, object130=foot, object131=thin, object132=wide)
 
 
+def placed(git):
+    """The places of the lockers, the panel and the conductors, by template."""
+    found = {}
+    text = git.read_text()
+    for name, rest in re.findall(r'TemplateResRef: resref "([^"]+)"(.*?)(?=TemplateResRef|\Z)', text[text.index('Placeable List'):], re.S):
+        model = next((model for start, model in TEMPLATES.items() if name.startswith(start)), None)
+        if model:
+            at = [float(re.search(rf'\b{axis}: float (\S+)', rest)[1]) for axis in 'XYZ']
+            found.setdefault(name, (model, []))[1].append(at)
+    return found
+
+
 def furniture(places, place):
     """The entries for a room file. `places` holds the model and the places of
     every template, and `place` is the room's own offset."""
     made = {}
+    wanted = {model for model, _ in places.values()}
     for model, build in (('plc_footlker', footlocker), ('plc_lockerlg', locker), ('plc_comppnl', panel), ('plc_pwrcond', conductor)):
+        if model not in wanted:
+            continue
         glow = {} if model in UNLIT else GLOW
         parts = {node: dict(triangles=MODELS[model][node], surfaces=kit.surfaces(glow)) for node, kit in build().items()}
         made[model] = dict(model=model, parts=parts)

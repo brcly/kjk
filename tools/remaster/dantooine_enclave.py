@@ -18,6 +18,7 @@ from PIL import Image
 
 import dantooine_corridors as corridors
 import dantooine_fittings as fittings
+import dantooine_furniture
 import dantooine_halls as halls
 import dantooine_land as land
 import dantooine_light
@@ -233,6 +234,7 @@ def build(made, rooms, paint, art, git, baker, reducer, out):
     maps.mkdir()
     relit = light(made, rooms, loaded, walls, places, branches, paint, art, baker, maps)
     index = dict(rooms={}, textures={}, finishes={})
+    used = {'dr_ground', 'dr_watersky'}
     if COURT in made:
         ebon_hawk.daylight(maps / f'{ebon_hawk.CABIN}.tga')
         index['finishes'][SKY] = {n: n.replace('lda_sky000', 'dr_sky') for n in dantooine_sky.NAMES}
@@ -303,9 +305,12 @@ def build(made, rooms, paint, art, git, baker, reducer, out):
         section = dict(version=1, module=MODULE, room=room, low=[-9000] * 3, high=[9000] * 3, cuts=cuts,
                        surfaces=surfaces, plants=[patch for patch in plants if patch['clumps']])
         if room == COURT:
-            section.update(sun=SUN, furniture=fittings.furniture(places[room], doors(git)))
+            section.update(sun=SUN, furniture=fittings.furniture(places[room], doors(git)) +
+                           dantooine_furniture.furniture(dantooine_furniture.placed(git), places[room]))
+            used |= {s['texture'] for entry in section['furniture'] for part in entry['rig']['parts'].values() for s in part['surfaces']}
         for surface in surfaces:
             land.reduce(surface, reducer)
+            used.add(surface['texture'])
             if np.abs(np.linalg.norm(surface['normals'], axis=1) - 1).max() > .01:
                 raise ValueError(f"{room}: {surface['texture']} has normals that are not of length 1")
         triangles = sum(len(s['indices']) // 3 for s in surfaces)
@@ -316,7 +321,7 @@ def build(made, rooms, paint, art, git, baker, reducer, out):
     store.mkdir()
     with tempfile.TemporaryDirectory() as cooked:
         cooked = Path(cooked)
-        land.shrink(paint, thin := cooked / 'thin')
+        land.shrink(paint, thin := cooked / 'thin', used)
         optimize.textures(thin, cooked)
         shutil.rmtree(thin)
         for path in maps.iterdir():

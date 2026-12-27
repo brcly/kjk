@@ -7,7 +7,6 @@ stay the original's.
 """
 import argparse
 import json
-import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -45,7 +44,6 @@ DESK = dict(object132='dr_plank', box06='dr_frame')
 # Beams of light, falling leaves and the painted shadows of the trees.
 AIR = ('lkofx_clouds', 'lda_fall', 'lda_gobo1')
 SHADOWS = 'lda_gobo1'
-MODELS = dict(footlker='plc_footlker', lockerlg='plc_lockerlg', comppnl='plc_comppnl', plc_pwrcond='plc_pwrcond')
 # The way from the foot of each bed to its head.
 HEADS = dict(m16aa_03a=(0, -1), m16aa_05a=(0, -1), m16aa_07a=(-1, 0), m16aa_10a=(1, 0), m16aa_11a=(1, 0), m16aa_12a=(0, 1))
 SUN = dict(way=[.602, .749, .276], rgb=[2.9, 1.95, 1.15], air=1.2, reach=200)
@@ -108,18 +106,6 @@ def bed(room, mesh):
     long, wide = abs((high - low) @ way), abs((high - low) @ side)
     kit = corridors.bed(np.array([-long / 2, -wide / 2, low[2]]), np.array([long / 2, wide / 2, high[2]]))
     return fittings.moved(kit, np.stack([way, side, [0, 0, 1.]], 1), [*(low + high)[:2] / 2, 0])
-
-
-def placed(git):
-    """The places of the lockers, the panel and the conductors, by template."""
-    found = {}
-    text = git.read_text()
-    for name, rest in re.findall(r'TemplateResRef: resref "([^"]+)"(.*?)(?=TemplateResRef|\Z)', text[text.index('Placeable List'):], re.S):
-        model = next((model for start, model in MODELS.items() if name.startswith(start)), None)
-        if model:
-            at = [float(re.search(rf'\b{axis}: float (\S+)', rest)[1]) for axis in 'XYZ']
-            found.setdefault(name, (model, []))[1].append(at)
-    return found
 
 
 def furnish(room, path, place, solid):
@@ -380,7 +366,7 @@ def build(rooms, paint, art, git, baker, reducer, out):
             # gaps between the original's walls. This one is almost dark.
             section['sun'] = SUN | dict(rgb=[.001] * 3, air=0)
             section['furniture'] = estate.furniture(front, places[room]) + props.furniture(doors, places[room], reducer)
-            section['furniture'] += dantooine_furniture.furniture(placed(git), places[room])
+            section['furniture'] += dantooine_furniture.furniture(dantooine_furniture.placed(git), places[room])
             used |= {s['texture'] for entry in section['furniture'] for part in entry['rig']['parts'].values() for s in part['surfaces']}
         for surface in surfaces:
             land.reduce(surface, reducer)
