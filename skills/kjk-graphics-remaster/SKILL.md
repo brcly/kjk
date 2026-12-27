@@ -44,6 +44,28 @@ kjk already provides the foundation. The remaster content is built to take full 
 
 Classic lighting must remain a clean fallback that looks like the original game.
 
+## Project roadmap (recommended order)
+
+Work area-by-area so each completed location is playable and reviewable. Suggested sequence for KOTOR 1 (adjust as needed):
+
+1. **Taris** — Highest early impact. Distinct layers (Upper, Lower, Undercity) teach the lighting and material language. Existing taris-remaster notes are useful.
+2. **Ebon Hawk** — The constant companion. Exterior silhouette + key interior spaces (cockpit, main hold). Sets the bar for ship materials and interior lighting.
+3. **Dantooine** — Soft organic contrast after Taris. Grass, enclave stone, open sky, two moons. Good test of natural materials and softer lighting.
+4. **Tatooine** — Desert weathering, twin suns, moisture farms, cantina scale. Tests high-roughness materials and harsh lighting.
+5. **Kashyyyk** — Vertical scale and layered canopy (bright upper → dark shadowlands). Challenges for vegetation, scale, and lighting transitions.
+6. **Manaan** — Water, reflections, cool palette, floating city. Strong test for clear-coat, reflections, and wet surfaces.
+7. **Korriban** — Harsh red rock, ancient tombs, dark-side atmosphere. Tests extreme lighting and weathered stone.
+8. **Lehon / Unknown World and Star Forge** — Final major environments. Apply lessons from earlier planets.
+9. **Characters, weapons, and shared assets** — Parallel or after the first few locations once the material language is established. Use mannequin kits.
+
+KOTOR II locations can follow a similar pattern once the KOTOR 1 pipeline is proven (Telos, Nar Shaddaa, and the Ebon Hawk interior are high-value early targets).
+
+Each stage should produce:
+- Look file(s) for the modules
+- Companion maps for key surfaces
+- Optional geometry updates
+- Screenshots under Enhanced lighting (with and without RT) and a Classic comparison
+
 ## KOTOR art direction (foundation)
 
 BioWare’s Concept Art Director John Gallagher and Art Director Derek Watts created the look. Key traits that must be preserved:
@@ -84,13 +106,13 @@ When working on any location, name the 3–5 visual anchors that must survive be
   - `_h` — height (red channel, 128 = surface)
 - Names follow the pattern `originalname_n.tga` (or .png / .tpc). Full name is used; companions have no 16-character limit.
 - Tune per area with `looks/<module>.toml` or per texture via TXI / `[texture.name]` tables.
-- See the `kjk-texture-authoring` skill for exact formats and defaults.
+- See the `kjk-texture-authoring` skill for exact formats, defaults, and planet-specific material examples.
 
 ### Models
 - Prefer Blender. Export `.glb` (model with Z-up and Y-forward in Blender).
 - Use mannequin kits for characters: `kjk mdl mannequin k1 female --out ./kit`
 - Sidecar `.kjkmdl.toml` for hooks, blades, points, classification, etc.
-- See the `kjk-model-authoring` skill.
+- See the `kjk-model-authoring` skill for geometry guidelines and location notes.
 
 ### Lighting & atmosphere
 - Use look files for per-area tuning of emissive strength, parallax, clear coat, fog, weather, and env maps.
@@ -133,6 +155,6 @@ When the user asks for a specific location (Taris Upper City, Ebon Hawk interior
 
 ## Related skills
 
-- `kjk-texture-authoring` — companion maps, look files, TXI, packing rules
-- `kjk-model-authoring` — Blender, mannequins, .glb, sidecars, Character Preview
+- `kjk-texture-authoring` — companion maps, look files, TXI, packing rules, planet-specific material examples
+- `kjk-model-authoring` — Blender, mannequins, .glb, sidecars, Character Preview, geometry guidelines
 - `kjk-studio` — Studio MCP / inbox workflow, testing, screenshots
