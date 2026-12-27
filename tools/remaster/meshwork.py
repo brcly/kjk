@@ -73,12 +73,14 @@ def borders(faces, name):
     return open_[name]
 
 
-def divide(points, fields, faces, longest):
+def divide(points, fields, faces, longest, normals=None, stretch=1.):
     """Halve every edge over `longest` until none is left. Both sides of a
     seam make the same choice, so the surface stays closed. The new points
-    follow the curve that the old normals describe."""
+    follow the curve that the old normals describe. `normals` gives other
+    normals, for a mesh with hard edges. `stretch` weighs x, y and z, for
+    shorter edges in one direction."""
     name = weld(points)
-    normals = vertex_normals(points, faces, name)
+    normals = vertex_normals(points, faces, name) if normals is None else normals
     fixed = borders(faces, name)
     fields = np.column_stack([fields, normals, fixed])
     while True:
@@ -86,7 +88,7 @@ def divide(points, fields, faces, longest):
         edges, which = np.unique(ends, axis=0, return_inverse=True)
         which = which.reshape(3, -1).T
         a, b = points[edges[:, 0]], points[edges[:, 1]]
-        long = np.sqrt(((a - b) ** 2).sum(1)) > longest
+        long = np.sqrt((((a - b) * stretch) ** 2).sum(1)) > longest
         if not long.any():
             break
         first, second = fields[edges[:, 0]], fields[edges[:, 1]]

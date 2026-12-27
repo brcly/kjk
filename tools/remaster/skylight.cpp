@@ -15,7 +15,9 @@ struct Uv { float u, v; };
 struct Skin { V albedo, glow; float cover; int32_t map; };
 struct Map { uint32_t width, height; };
 struct Sun { V way, rgb; };
-static_assert(sizeof(Skin) == 32);
+// A round lamp that shines down from `at`. `narrow` is the power of its cone.
+struct Lamp { V at, rgb; float radius, narrow; };
+static_assert(sizeof(Skin) == 32 && sizeof(Lamp) == 32);
 
 V operator+(V a, V b) { return {a.x+b.x, a.y+b.y, a.z+b.z}; }
 V operator-(V a, V b) { return {a.x-b.x, a.y-b.y, a.z-b.z}; }
@@ -41,6 +43,7 @@ std::vector<Skin> skins;
 std::vector<float> sky;  // Rows from the horizon to the zenith, columns by yaw.
 uint32_t sky_width, sky_height;
 Sun sun;
+std::vector<Lamp> lamps;
 RTCScene scene;
 
 V sky_at(V way) {
@@ -82,6 +85,21 @@ V around(V normal, Random& random) {
     return unit(normal + V{r*std::cos(a), r*std::sin(a), z} * .999f);
 }
 
+// The direct light of one lamp, with a soft edge to its shadow.
+V shine(const Lamp& lamp, V from, V normal, Random& random, V& way) {
+    V side{random.next() - .5f, random.next() - .5f, random.next() - .5f};
+    V gap = lamp.at + side * (2 * lamp.radius) - from;
+    float far = std::sqrt(std::max(.01f, dot(gap, gap)));
+    way = gap * (1 / far);
+    float facing = dot(normal, way);
+    if (facing <= 0 || way.z <= 0) return {0, 0, 0};
+    float strength = facing * std::pow(way.z, lamp.narrow) / (far * far);
+    if (strength * std::max({lamp.rgb.x, lamp.rgb.y, lamp.rgb.z}) < 1e-5f) return {0, 0, 0};
+    Hit hit = trace(from, way, random);
+    if (hit.any && dot(hit.at - from, way) < far - .05f) return {0, 0, 0};
+    return lamp.rgb * strength;
+}
+
 // Light that arrives from `way`, in the renderer's own units.
 V arrives(V from, V way, int bounces, Random& random) {
     Hit hit = trace(from, way, random);
@@ -92,6 +110,11 @@ V arrives(V from, V way, int bounces, Random& random) {
     V at = hit.at + normal * .01f, light{0, 0, 0};
     float facing = dot(normal, sun.way);
     if (facing > 0 && !trace(at, sun.way, random).any) light = sun.rgb * facing;
+    if (!lamps.empty()) {
+        V to;
+        const Lamp& lamp = lamps[std::min(lamps.size() - 1, size_t(random.next() * lamps.size()))];
+        light = light + shine(lamp, at, normal, random, to) * float(lamps.size());
+    }
     if (bounces) light = light + arrives(at, around(normal, random), bounces - 1, random);
     return skins[hit.face].albedo * light + skins[hit.face].glow;
 }
@@ -113,6 +136,9 @@ int main() {
     if (std::fread(&sun, sizeof(Sun), 1, stdin) != 1 || !take(sky, 3ull * sky_width * sky_height)
         || !take(maps, nm) || !take(points, nv) || !take(normals, nv) || !take(uvs, nv)
         || !take(faces, nt) || !take(skins, nt)) return 1;
+    // With this bit a list of lamps follows.
+    uint32_t count = 0;
+    if (head[7] & 512 && (std::fread(&count, 4, 1, stdin) != 1 || !take(lamps, count))) return 1;
     for (auto t : faces) if (std::max({t.a, t.b, t.c}) >= nv) return 1;
     auto device = rtcNewDevice(nullptr);
     scene = rtcNewScene(device);
@@ -176,6 +202,12 @@ int main() {
                 lean = lean + way * bright; weight += bright;
             }
             total = total * (1.f / rays);
+            for (const Lamp& lamp : lamps) for (int s = 0; s < 16; ++s) {
+                V way, light = shine(lamp, from, normal[i], random, way) * (1 / 16.f);
+                total = total + light;
+                float bright = (light.x + light.y + light.z) * rays;
+                lean = lean + way * bright; weight += bright;
+            }
             if (directed) {
                 ways[4*i] = lean.x; ways[4*i+1] = lean.y; ways[4*i+2] = lean.z; ways[4*i+3] = weight;
             }

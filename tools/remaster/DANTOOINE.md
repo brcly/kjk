@@ -325,3 +325,24 @@ The area `danm14ae` holds the cave with the lightsaber crystals and the kinrath.
 - `facets` paints the rock as flat broken faces that meet in ridges. Painted cracks looked like the joints of a stone wall.
 - The pool uses the river's water with a very slow flow. Its mirror picture `ca_dark` shows a dark cave with soft coloured glows. Classic lighting shows this picture directly, so its six sides must meet without a visible border.
 - The kinrath and their eggs are still the original's.
+
+## The ruins
+
+The area `danm15` is the Rakatan temple with the Star Map and the ancient droid. `dantooine_ruins.py` builds it, and `dantooine_ruins_paint.py` paints its stone.
+
+- Every wall, column and beam keeps its place, and collision does not change.
+- The original's two trim textures hold bands of mouldings, niches and carved figures. The new pictures keep every band at the same height, because all the pieces take their share from them.
+- The carvings show Rakatan heads with an eye at each side, round shields and signs. The original shows birds and figures that cannot be made out.
+- The painter stores each carving as a height in metres. The builder divides the pieces near the player's path finely and presses these heights into them. Pieces that start more than 5 metres above the floor only get the new pictures.
+- About 1,270 broken stones lie along the walls and round the fallen beams. They have no collision.
+- A lamp hangs above each bay (`INSIDE`), and 13 more light the great hall outside (`OUTSIDE`). The brightest ones hang where the original's floor is brightest. `dantooine_light.py` passes them to the bake as `spots`. The ceiling is at 27.9 metres, so the lamps must hang lower.
+- The engine allows 16 characters for the name of a texture. Light textures with a long name therefore lose the letters `lm`.
+- The doors, the dark patches on the floor, the Star Map, the banners and the droids are still the original's.
+
+```
+kjk export-room --game k1 danm15 --out rooms
+python3 tools/remaster/dantooine_ruins_paint.py paint
+python3 tools/remaster/dantooine_ruins.py rooms paint art skylight reduce stage
+```
+
+`art` holds every `m15aa_*_lm*` light texture as a PNG file.

@@ -63,7 +63,9 @@ def painted_sky(meshes, art, eye):
 
 def renamed(name):
     area, rest = name.split('_', 1)
-    return ('dl_' if area == 'm14aa' else f'dl{area[1:3]}_') + rest
+    new = ('dl_' if area == 'm14aa' else f'dl{area[1:3]}_') + rest
+    # The engine allows 16 characters, and `_dir` needs four of them.
+    return new if len(new) <= 12 else new.replace('_lm', '_')
 
 
 def write_ways(ways, path):
@@ -80,7 +82,7 @@ def write_ways(ways, path):
     Image.fromarray(np.rint(picture * 255).astype('u1')).save(path)
 
 
-def bake(baker, parts, sky, sun, old, out, bounces=1, lamps=1., lift={}, soft=None, directed=False):
+def bake(baker, parts, sky, sun, old, out, bounces=1, lamps=1., lift={}, soft=None, directed=False, spots=()):
     """`parts` hold points, normals, uv2, faces, lightmap, albedo, cover and
     whether they are lamps, all in the area's own coordinates. Writes one
     texture for each lightmap and gives the new names. Rooms indoors need more
@@ -89,7 +91,9 @@ def bake(baker, parts, sky, sun, old, out, bounces=1, lamps=1., lift={}, soft=No
     Light above `soft`, from 0 to 1, is dimmed evenly in all its colours, so
     that strong coloured light keeps its colour.
     `directed` also writes the main direction of the light as `<name>_dir`, so
-    that the engine can light the fine relief of the surfaces."""
+    that the engine can light the fine relief of the surfaces.
+    `spots` are lamps that shine down: place, colour, radius and the power of
+    the cone. The light at a distance d is the colour divided by d squared."""
     names = sorted({p['lightmap'] for p in parts if p['lightmap']})
     originals = {name: Image.open(old / f'{name}.png').convert('RGB') for name in names}
     sizes = {name: tuple(side * (4 if max(image.size) >= 128 else 8) for side in image.size)
@@ -113,11 +117,12 @@ def bake(baker, parts, sky, sun, old, out, bounces=1, lamps=1., lift={}, soft=No
         start += count
     points, faces, skins = np.concatenate(points), np.concatenate(faces), np.concatenate(skins)
     data = b''.join([
-        struct.pack('<8I', 0x32594b53, len(points), len(faces), len(names), sky.shape[1], sky.shape[0], RAYS, bounces | 256 * directed),
+        struct.pack('<8I', 0x32594b53, len(points), len(faces), len(names), sky.shape[1], sky.shape[0], RAYS, bounces | 256 * directed | 512 * bool(spots)),
         np.array([*(np.array(sun['way']) / np.linalg.norm(sun['way'])), *sun['rgb']], '<f4').tobytes(),
         sky.astype('<f4').tobytes(), np.array([sizes[n] for n in names], '<u4').tobytes(),
         points.astype('<f4').tobytes(), np.concatenate(normals).astype('<f4').tobytes(),
-        np.concatenate(uvs).astype('<f4').tobytes(), faces.astype('<u4').tobytes(), skins.tobytes()])
+        np.concatenate(uvs).astype('<f4').tobytes(), faces.astype('<u4').tobytes(), skins.tobytes(),
+        struct.pack('<I', len(spots)) + np.array([(*at, *rgb, radius, narrow) for at, rgb, radius, narrow in spots], '<f4').tobytes() if spots else b''])
     # KJK_BAKE_CACHE names a folder for raw results, so that a new `lift`
     # does not need a new bake.
     cache = os.environ.get('KJK_BAKE_CACHE')
