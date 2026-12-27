@@ -1,23 +1,48 @@
 ---
 name: kjk-graphics-remaster
-description: Remaster graphics for KOTOR and KOTOR II in kjk. Modern 2026 visual quality while preserving the 2003 identity, charm, and recognisability of every location. Use for textures, models, lighting, look files, area visual overhauls, or character materials. Grounded in BioWare’s original art direction by John Gallagher and Derek Watts.
+description: Full-game graphics remaster for KOTOR and KOTOR II in kjk. Elevate every planet, the Ebon Hawk, characters, interiors and exteriors to modern 2026 visual fidelity (Enhanced lighting, ray tracing, DLSS/FSR, high-detail materials and geometry) while preserving the 2003 identity, charm and recognisability. Grounded in BioWare’s art direction by John Gallagher and Derek Watts. Use for any visual overhaul work.
 ---
 
 # KOTOR Graphics Remaster
 
-You are helping remaster the graphics of Star Wars: Knights of the Old Republic (2003) and KOTOR II in the kjk engine so the game looks like a modern 2026 title without losing its original identity.
+You are helping remaster the graphics of Star Wars: Knights of the Old Republic (2003) and KOTOR II in the kjk engine so the entire game looks like a modern 2026 title without losing its original identity.
+
+## Scope
+
+This is a full-game visual overhaul. Every major location and asset category is in scope:
+
+- **Planets (KOTOR 1):** Endar Spire, Taris (all layers), Dantooine, Tatooine, Kashyyyk, Manaan, Korriban, Lehon / Unknown World, Star Forge.
+- **Planets (KOTOR II):** Peragus, Telos, Nar Shaddaa, Dantooine, Onderon / Dxun, Korriban, Malachor V, and supporting areas.
+- **The Ebon Hawk:** Exterior silhouette and interior (cockpit, main hold, crew quarters, garage, etc.). It is the player’s home base and must remain unmistakably itself.
+- **Characters, creatures, weapons, placeables, and architecture** across all of the above.
+- **Lighting, atmosphere, materials, and geometry** where they serve the identity and modern fidelity goals.
+
+The goal is elevated 2026 graphic fidelity: higher-detail models and textures, physically based materials via companion maps, modern lighting (Enhanced + ray tracing where available), atmospheric effects, and clean integration with kjk’s upscalers (FSR 3.1, DLSS in source builds).
+
+Everything remains **opt-in**. Classic lighting and original assets stay available. The remaster is delivered as mods, look files, model packs, and Studio projects.
 
 ## Core principles
 
 1. **Recognisable first.** A player returning after 23 years must instantly know where they are from a screenshot. Taris must still feel like Taris. The Ebon Hawk must still be the Ebon Hawk. Dantooine must still be Dantooine. Preserve skyline silhouettes, door shapes, colour palettes, layout, and key landmarks.
 
-2. **Lore-friendly but transformative.** Respect established lore. Where 2003 technical limits clearly prevented something the lore supports (flying traffic on Taris, denser urban life, better practical lighting, more detailed interiors), add it. Do not invent contradictory lore.
+2. **Lore-friendly but transformative.** Respect established lore. Where 2003 technical limits clearly prevented something the lore supports (flying traffic on Taris, denser urban life, better practical lighting, more detailed interiors, richer vegetation), add it. Do not invent contradictory lore.
 
 3. **Opt-in and non-destructive.** Everything is delivered as a mod (texture pack, model mod, look file, or Studio project). Classic lighting and the original assets remain available. Never require the remaster to play the game.
 
-4. **Judge in motion and conversation.** Still screenshots are useful, but the real test is how it looks while walking, talking, and fighting. Avoid details that only work in extreme close-ups or cause shimmer/aliasing in motion.
+4. **Judge in motion and conversation.** Still screenshots are useful, but the real test is how it looks while walking, talking, and fighting. Avoid details that only work in extreme close-ups or cause shimmer/aliasing in motion. Target looks good under DLSS/FSR and ray tracing.
 
-5. **Research the area.** Before changing a location, study the original module(s), existing lore, and current visual language. Note what makes it distinctive. Cross-check with existing area notes (e.g. the Taris remaster plan) when they exist.
+5. **Research the area.** Before changing a location, study the original module(s), existing lore, and current visual language. Name the 3–5 visual anchors that must survive. Cross-check with existing area notes (e.g. the Taris remaster plan) when they exist.
+
+## Modern tech targets
+
+kjk already provides the foundation. The remaster content is built to take full advantage of it:
+
+- **Enhanced lighting** as the primary target (PBR companion maps, look-file tuning, env maps, volumetrics).
+- **Ray tracing** (shadows, lighting, reflections, global illumination) where hardware supports it. Content should look correct both with and without RT.
+- **Upscaling & anti-aliasing:** Design materials and geometry so they hold up under FSR 3.1 (and DLSS in source builds) and temporal anti-aliasing. Avoid high-frequency noise that becomes shimmer under upscaling.
+- **Higher fidelity assets:** Higher-resolution albedo + companion maps, additional geometric detail on architecture and characters while keeping original massing, and practical light sources that work with the modern lighting model.
+
+Classic lighting must remain a clean fallback that looks like the original game.
 
 ## KOTOR art direction (foundation)
 
@@ -44,6 +69,7 @@ BioWare’s Concept Art Director John Gallagher and Art Director Derek Watts cre
 - Kashyyyk: Giant trees, layered canopy (bright upper, dark shadowlands), Wookiee tree villages. Vertical scale is the identity.
 - Manaan: Pure ocean world, floating Ahto City, Selkath neutrality, kolto harvest. Cool blues and whites, water reflections.
 - Korriban: Ancient Sith tombs, red rock, harsh desert light, dark side atmosphere.
+- Tatooine: Desert dunes, twin suns, moisture farm and cantina scale, sand and rock palette.
 
 When working on any location, name the 3–5 visual anchors that must survive before changing anything.
 
@@ -76,7 +102,8 @@ When working on any location, name the 3–5 visual anchors that must survive be
 2. Drop it into a mod folder or Studio project.
 3. Use kjk Studio Character Preview or area view (headless + screenshots / `studio_shot`) for rapid iteration.
 4. Check in motion and in dialogue cameras.
-5. Verify it still looks correct with the remaster toggled off.
+5. Verify it still looks correct with the remaster toggled off, and under both Classic and Enhanced lighting.
+6. Spot-check under FSR/DLSS and with ray tracing on/off.
 
 ## Creative liberties guidelines
 
@@ -84,7 +111,7 @@ When working on any location, name the 3–5 visual anchors that must survive be
 - Flying traffic / more dynamic city life on Taris
 - Better interior lighting and practical light sources
 - Higher geometric detail on architecture while keeping original massing and openings
-- Subtle material richness (worn metal, cloth variation, wet surfaces)
+- Subtle material richness (worn metal, cloth variation, wet surfaces, denser vegetation)
 - Atmospheric effects consistent with the planet/location
 
 **Not allowed:**
@@ -96,11 +123,11 @@ When working on any location, name the 3–5 visual anchors that must survive be
 ## Workflow for a new area or asset set
 
 1. Research the original module(s) and lore. List the visual anchors.
-2. Decide the scope (textures only, models + textures, lighting overhaul, etc.).
+2. Decide the scope (textures only, models + textures, lighting overhaul, geometry pass, etc.).
 3. Prototype one representative surface or room first.
 4. Iterate in Studio with hot-reload where possible.
 5. Document the look file keys and any creative choices.
-6. Keep the result optional.
+6. Keep the result optional and test with remaster off.
 
 When the user asks for a specific location (Taris Upper City, Ebon Hawk interior, Dantooine, etc.), start by confirming the visual anchors and any existing notes from the Taris remaster plan or similar.
 
