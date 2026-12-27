@@ -1,6 +1,6 @@
 ---
 name: kjk-texture-authoring
-description: Author companion maps, look files, and texture packs for kjk Enhanced lighting. Use when creating or editing _n, _rm, _e, _h maps, looks/<module>.toml files, or per-texture TXI tuning for KOTOR remasters.
+description: Author companion maps, look files, and texture packs for kjk Enhanced lighting. Use when creating or editing _n, _rm, _e, _h maps, looks/<module>.toml files, or per-texture TXI tuning for KOTOR remasters. Includes planet-specific material guidance.
 ---
 
 # Texture Authoring for kjk
@@ -49,6 +49,54 @@ emissive_strength = 2.0
 
 Priority order (later wins): defaults → area look file top-level → companion TXI (`_n` then `_rm` then `_e` then `_h`) → look file `[texture.name]` table.
 
+## Planet-specific material guidance
+
+Use these as starting points. Always preserve the original albedo identity and colour palette.
+
+**Taris Upper City**
+- Clean metallic architecture, subtle clear-coat on polished surfaces.
+- Warm practical lights (emissive on signage and windows).
+- Low roughness on walkways, slightly higher on older stone accents.
+- Example: `parallax_depth = 0.02` for fine panel lines; modest `clear_coat` on glass and polished metal.
+
+**Taris Lower / Undercity**
+- Dirtier, higher roughness, more cavity in metal and concrete.
+- Flickering practical lights → controlled emissive with slight variation.
+- Stronger height on grates, pipes, and wear.
+- Cooler overall palette; avoid over-polishing.
+
+**Dantooine**
+- Soft organic materials: grass, stone of the enclave, fabric.
+- Low metalness almost everywhere.
+- Gentle roughness variation on stone; height for grass blades and mortar lines.
+- Warm, soft light — keep emissive minimal and natural.
+
+**Ebon Hawk**
+- White hull: moderate roughness with subtle wear (higher roughness in recesses).
+- Red accents: slightly lower roughness, small clear-coat.
+- Interior metals: lived-in, not showroom. Higher cavity and roughness variation.
+- Cockpit screens and instrument lights as controlled emissive.
+
+**Kashyyyk**
+- Bark and wood: high roughness, strong height and cavity.
+- Leaves and canopy: alpha-cutout where needed; avoid height on cutouts.
+- Shadowlands: darker, wetter surfaces (slightly lower roughness on some stone/wood).
+
+**Tatooine**
+- Sand and rock: high roughness, subtle height for dunes and erosion.
+- Metal (ships, moisture vaporators): weathered, higher roughness, low metalness on rusted areas.
+- Twin-sun lighting favours warm highlights — keep metalness restrained.
+
+**Korriban**
+- Red rock and ancient stone: high roughness, strong height on carvings and erosion.
+- Dark metal and Sith architecture: mixed metalness, worn edges.
+- Harsh light — avoid over-polished surfaces.
+
+**Manaan**
+- Wet stone and metal: lower roughness, modest clear-coat on floors and railings.
+- Water-adjacent surfaces should read as slightly reflective.
+- Cool blue-white palette; emissive mostly on technology and kolto-related elements.
+
 ## TXI examples
 
 Loose file `per_eh1_h.txi`:
@@ -70,9 +118,9 @@ You can also put ordinary KOTOR TXI keys (e.g. `mipmap 1`) in the companion TXI.
 2. Generate or paint normal, roughness/metalness, and height maps. Keep roughness variation believable; avoid pure black metalness on non-metals.
 3. Add emissive only where the original had glowing elements or lore supports it.
 4. Drop files into the mod folder.
-5. Create or update `looks/<module>.toml`.
+5. Create or update `looks/<module>.toml` using the planet guidance above as a starting point.
 6. Test under Enhanced lighting in Studio or headless screenshots. Compare with Classic.
-7. Check for shimmer at distance and in motion.
+7. Check for shimmer at distance and in motion (especially under FSR/DLSS).
 
 ## AI generation tips
 
@@ -81,5 +129,6 @@ When prompting an image model for maps from an albedo:
 - Keep the original colour palette and major features locked.
 - Generate at 2× or 4× then downscale if needed for performance.
 - Always verify the result in-engine; pure AI maps often need manual cleanup on seams and extreme values.
+- Reference the planet-specific notes above when writing the prompt.
 
 See `docs/TEXTURE-MAPS.md` in the kjk repo for the full specification.
