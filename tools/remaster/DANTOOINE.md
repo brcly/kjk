@@ -349,3 +349,24 @@ python3 tools/remaster/dantooine_ruins.py rooms models paint art skylight reduce
 ```
 
 `art` holds every `m15aa_*_lm*` light texture as a PNG file.
+
+## Inside the Sandral estate
+
+The area `danm16` is the inside of the Sandral estate. The game has no area for the inside of the Matale estate. `dantooine_manor.py` builds the rooms, `dantooine_manor_props.py` makes the lanterns, canisters and doors, and `dantooine_manor_paint.py` paints the materials.
+
+- The estate uses the same materials as the Enclave under other names. `SAME` pairs those names, so the builders of the Enclave make the walls, beds, windows, trees and lawn.
+- The estate's wood is more orange than the Enclave's. `SKINS` names the recoloured copies, and the painter makes them from the Enclave's pictures. Run it after the other painters.
+- The lanterns light the corridors and the sky lights the rooms below the open skylights. Far corners and store rooms stay dark, as in the original.
+- Leaves take their light from the trunk. The undersides of the thick branches are dark, so `grown` only offers the upper sides.
+- The engine draws added plants only in an area with a sun. The courtyard's room file therefore brings one.
+- The original paints all of a canister on one texture. `canister` builds the shell, the yellow ends and the windows as real shapes. There are 123 canisters.
+- The 19 oval doors keep the original's six moving parts, so the game's own animation opens them. The 3 outer doors are the ones from the Sandral Grounds.
+- The original's flat sheets of light, its falling leaves, the consoles and the droids stay as they are. The painted shadows of the trees are gone, because the bake makes real ones.
+
+```
+kjk export-room --game k1 danm16 --out rooms
+python3 tools/remaster/dantooine_manor_paint.py paint
+python3 tools/remaster/dantooine_manor.py rooms paint art git.txt skylight reduce stage
+```
+
+`art` holds the area's original textures as PNG files. `git.txt` is the text that `kjk show k1 m16aa.git --module danm16` prints.
