@@ -71,7 +71,6 @@ use std::sync::Arc;
 
 use asset_ja::fx::{self, Rng, Spawned};
 use bevy::prelude::*;
-use bevy::tasks::AsyncComputeTaskPool;
 use collision::{Bodies, CollisionWorld as _, Contents, Extents};
 use console::DumpFacts;
 use sim::combat::specials::Special;
@@ -93,7 +92,7 @@ use kjk_game::fight_effects::{
 use kjk_game::lifecycle_view::SceneCamera;
 use kjk_game::quad_batch::Batch;
 use kjk_game::scene::{PrimaryScene, game_to_bevy};
-use kjk_game::script_fx::{HookVisual, HookVisuals, Loaded, Place};
+use kjk_game::script_fx::{HookVisual, HookVisuals, Place};
 use kjk_game::shots::{self, Fate, Handover, OwnBolt, OwnFire, Shot};
 use kjk_game::sim_host::{PresentedSnapshot, SceneSwap, view_ms};
 use kjk_game::sound::{Cue, Cues};

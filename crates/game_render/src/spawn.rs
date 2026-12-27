@@ -2005,7 +2005,7 @@ impl<'t> Spawner<'t> {
                     });
                 }
                 if let (Some(detail), Some(room)) = (detail, self.room)
-                    && let Some(base) = stores.meshes.get_strong_handle(mesh)
+                    && let Some(base) = stores.meshes.handle_of(mesh)
                 {
                     room_detail::attach(commands, entity, room, placed.offset, base, detail);
                 }

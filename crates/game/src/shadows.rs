@@ -26,7 +26,6 @@
 //! light's own (`GpuLight::unseen`).
 
 use std::collections::HashMap;
-use std::sync::Arc;
 
 use bevy::asset::uuid_handle;
 use bevy::camera::primitives::{Aabb, Frustum};

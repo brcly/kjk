@@ -512,7 +512,7 @@ impl TextureIr {
             width: self.width,
             height: self.height,
             encoding: self.encoding,
-            mips: Vec::new(),
+            mips: Vec::new().into(),
             cube: self.is_cube(),
             frames: self.frames,
             facts: self.facts.clone(),

@@ -2316,10 +2316,8 @@ fn settle_rooms(
             // only, so that its rooms are traced before play. Keep the longer
             // wait for partial uploads, for changes to an existing set and
             // after a refused build.
-            let first_complete = slot == primary_slot
-                && entry.parts.is_empty()
-                && entry.unfit == 0
-                && !entry.wait;
+            let first_complete =
+                slot == primary_slot && entry.parts.is_empty() && entry.unfit == 0 && !entry.wait;
             let settle = if first_complete { 1 } else { STABLE_FRAMES };
             if fit.is_empty()
                 || traced_lost
