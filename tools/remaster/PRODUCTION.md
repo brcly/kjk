@@ -1,6 +1,6 @@
 # Environment production in KJK
 
-Before authoring, complete the [location brief](skills/kjk-environment-art/references/fidelity.md). The crew quarters demonstrate construction and testing techniques. Each family of environments takes its design from its own game, location and moment. Survey neighbouring rooms together, then build shared parts where the evidence supports them. Keep room-specific decisions in recipes and capture plans.
+Before authoring, complete the [location brief](../../skills/kjk-graphics-remaster/references/original-first.md). The crew quarters demonstrate construction and testing techniques. Each family of environments takes its design from its own game, location and moment. Survey neighbouring rooms together, then build shared parts where the evidence supports them. Keep room-specific decisions in recipes and capture plans.
 
 Read [the art study](ART-DIRECTION.md) for period references, [the cabin build](README.md) for the full specialist recipe and [the gameplay record](REVIEW.md) for measurements and open issues.
 

@@ -6,7 +6,7 @@ The original game sets the art direction for each scene. Preserve the specific c
 
 ## Art direction · A familiar place at a new level of detail
 
-Before changing the art, follow the [location research and review procedure](../tools/remaster/skills/kjk-environment-art/references/fidelity.md). Establish what happens here, what makes this space recognisable and why each change is needed. Record what the original leaves quiet or unusual. Protect those choices through the entire pass.
+Before changing the art, follow the [location research and review procedure](../skills/kjk-graphics-remaster/references/original-first.md). Establish what happens here, what makes this space recognisable and why each change is needed. Record what the original leaves quiet or unusual. Protect those choices through the entire pass.
 
 - **At a distance**, preserve the skyline, proportions, dominant colors and rhythm of light. The two halves of Upper City should look like districts built by the same civilization. Keep Dantooine's open stretches of gold grass and distinctive trees visible beyond the new ground cover.
 - **At player height**, build the depth the original art suggested. Recess a window into its hull, seat the panes in seals and let the frame cast a shadow across the sill. Concentrate detail where systems meet, people work or water collects. Give the eye broad, quiet shapes between these clusters.

@@ -1,37 +1,62 @@
 ---
 name: kjk-graphics-remaster
-description: Full-game graphics remaster for KOTOR and KOTOR II in kjk. Elevate every planet, the Ebon Hawk, characters, interiors and exteriors to modern 2026 visual fidelity (Enhanced lighting, ray tracing, DLSS/FSR, high-detail materials and geometry) while preserving the 2003 identity, charm and recognisability. Grounded in BioWare’s art direction by John Gallagher and Derek Watts. Use for any visual overhaul work.
+description: Full-game graphics remaster for KOTOR and KOTOR II in kjk. Bring every planet, the Ebon Hawk, interiors, exteriors and props to modern 2026 visual fidelity while preserving the 2003 identity. Covers research of the original, room packs and mods, the quality standard (the KOTOR Remake trailer), and the required checks and reviews. Use it before any visual work on a place, a prop, a material, light or an effect, and for every comparison of original and remaster. Characters are out of scope for now.
 ---
 
 # KOTOR Graphics Remaster
 
 You are helping remaster the graphics of Star Wars: Knights of the Old Republic (2003) and KOTOR II in the kjk engine so the entire game looks like a modern 2026 title without losing its original identity.
 
+## Before you start
+
+Read these files. They hold the rules that the rest of this skill only names.
+
+| File | Read it |
+| --- | --- |
+| [original-first.md](references/original-first.md) | Before you change anything in a place. It explains how to study the original and write a brief. |
+| [quality-standard.md](references/quality-standard.md) | Before you build, and again when you judge the result. It explains the benchmark. |
+| [room-packs.md](references/room-packs.md) | Before you choose how to build. It explains room packs and mods. |
+| [room-design.md](references/room-design.md) | Before you add or move something in a room, and when you check joins between rooms. |
+| [checks.md](references/checks.md) | Before you call anything finished. Every check in it is required. |
+| [production.md](references/production.md) | When you plan parts that several rooms share. |
+
+Then read the notes of the place, if it has any. They are `tools/remaster/TARIS.md`, `HIDEOUT.md`, `DANTOOINE.md`, `SHIP.md` and `ART-DIRECTION.md` in the same folder. The last two cover the Endar Spire.
+
 ## Scope
 
-This is a full-game visual overhaul. Every major location and asset category is in scope:
+This is a full-game visual overhaul. These locations and assets are in scope:
 
 - **Planets (KOTOR 1):** Endar Spire, Taris (all layers), Dantooine, Tatooine, Kashyyyk, Manaan, Korriban, Lehon / Unknown World, Star Forge.
 - **Planets (KOTOR II):** Peragus, Telos, Nar Shaddaa, Dantooine, Onderon / Dxun, Korriban, Malachor V, and supporting areas.
 - **The Ebon Hawk:** Exterior silhouette and interior (cockpit, main hold, crew quarters, garage, etc.). It is the player’s home base and must remain unmistakably itself.
-- **Characters, creatures, weapons, placeables, and architecture** across all of the above.
+- **Architecture, furniture, placeables, vehicles and weapons** across all of the above.
 - **Lighting, atmosphere, materials, and geometry** where they serve the identity and modern fidelity goals.
 
 The goal is elevated 2026 graphic fidelity: higher-detail models and textures, physically based materials via companion maps, modern lighting (Enhanced + ray tracing where available), atmospheric effects, and clean integration with kjk’s upscalers (FSR 3.1, DLSS in source builds).
 
-Everything remains **opt-in**. Classic lighting and original assets stay available. The remaster is delivered as mods, look files, model packs, and Studio projects.
+**Characters and creatures are out of scope for now.** Do not change their models, textures, clothes, hair or animations. They still appear in every room, so the light of a room must suit them. The user decides when this changes.
+
+Sound is also out of scope.
+
+Everything remains **opt-in**. Classic lighting and original assets stay available. Places are delivered as room packs. Single props, weapons and textures are delivered as mods.
 
 ## Core principles
 
-1. **Recognisable first.** A player returning after 23 years must instantly know where they are from a screenshot. Taris must still feel like Taris. The Ebon Hawk must still be the Ebon Hawk. Dantooine must still be Dantooine. Preserve skyline silhouettes, door shapes, colour palettes, layout, and key landmarks.
+1. **Recognisable first.** A player returning after 23 years must instantly know where they are from a screenshot. Taris must still feel like Taris. The Ebon Hawk must still be the Ebon Hawk. Dantooine must still be Dantooine. Preserve skyline silhouettes, door shapes, colour palettes, layout, collision and key landmarks.
 
 2. **Lore-friendly but transformative.** Respect established lore. Where 2003 technical limits clearly prevented something the lore supports (flying traffic on Taris, denser urban life, better practical lighting, more detailed interiors, richer vegetation), add it. Do not invent contradictory lore.
 
-3. **Opt-in and non-destructive.** Everything is delivered as a mod (texture pack, model mod, look file, or Studio project). Classic lighting and the original assets remain available. Never require the remaster to play the game.
+3. **Opt-in and non-destructive.** Everything is delivered as a room pack or a mod. Classic lighting and the original assets remain available. Never require the remaster to play the game.
 
 4. **Judge in motion and conversation.** Still screenshots are useful, but the real test is how it looks while walking, talking, and fighting. Avoid details that only work in extreme close-ups or cause shimmer/aliasing in motion. Target looks good under DLSS/FSR and ray tracing.
 
-5. **Research the area.** Before changing a location, study the original module(s), existing lore, and current visual language. Name the 3–5 visual anchors that must survive. Cross-check with existing area notes (e.g. the Taris remaster plan) when they exist.
+5. **Study the original first.** Look at the original rooms in the game before you form an idea. Read what the game's own text says about the place. Name the 3 to 5 visual anchors that must survive. If the original and another source disagree, the original wins. This rule also covers this skill. If a line here does not match what the game shows, follow the game and correct the line.
+
+6. **Every change has a reason.** Name the visible fault that the change fixes and the view that would prove the change wrong. "More modern" is not a reason.
+
+7. **All new art is made here.** Other games, films and the Remake may teach a technique. Never import or trace their models, textures or layouts.
+
+8. **Meet the quality standard.** The benchmark is the KOTOR Remake trailer. Compare every finished place with it.
 
 ## Modern tech targets
 
@@ -40,7 +65,7 @@ kjk already provides the foundation. The remaster content is built to take full 
 - **Enhanced lighting** as the primary target (PBR companion maps, look-file tuning, env maps, volumetrics).
 - **Ray tracing** (shadows, lighting, reflections, global illumination) where hardware supports it. Content should look correct both with and without RT.
 - **Upscaling & anti-aliasing:** Design materials and geometry so they hold up under FSR 3.1 (and DLSS in source builds) and temporal anti-aliasing. Avoid high-frequency noise that becomes shimmer under upscaling.
-- **Higher fidelity assets:** Higher-resolution albedo + companion maps, additional geometric detail on architecture and characters while keeping original massing, and practical light sources that work with the modern lighting model.
+- **Higher fidelity assets:** Higher-resolution albedo + companion maps, additional geometric detail on architecture and props while keeping original massing, and practical light sources that work with the modern lighting model.
 
 Classic lighting must remain a clean fallback that looks like the original game.
 
@@ -49,23 +74,30 @@ Classic lighting must remain a clean fallback that looks like the original game.
 Work area-by-area so each completed location is playable and reviewable. Suggested sequence for KOTOR 1 (adjust as needed):
 
 1. **Endar Spire** — First place the player wakes up. Republic cruiser under attack. Compact interior spaces, emergency lighting, corridors, and the escape. Sets the tone for ship interiors and emergency atmosphere. Good early test of practical lights and metallic materials.
-2. **Taris** — Highest early impact. Distinct layers (Upper, Lower, Undercity) teach the lighting and material language. Existing taris-remaster notes are useful.
+2. **Taris** — Highest early impact. Distinct layers (Upper, Lower, Undercity) teach the lighting and material language. Read `tools/remaster/TARIS.md` and `HIDEOUT.md`.
 3. **Ebon Hawk** — The constant companion. Exterior silhouette + key interior spaces (cockpit, main hold). Sets the bar for ship materials and interior lighting.
-4. **Dantooine** — Soft organic contrast after Taris. Grass, enclave stone, open sky, two moons. Good test of natural materials and softer lighting.
+4. **Dantooine** — Soft organic contrast after Taris. Gold grass, the concrete and wood of the Enclave, open sky, two moons. Good test of natural materials and softer lighting.
 5. **Tatooine** — Desert weathering, twin suns, moisture farms, cantina scale. Tests high-roughness materials and harsh lighting.
 6. **Kashyyyk** — Vertical scale and layered canopy (bright upper → dark shadowlands). Challenges for vegetation, scale, and lighting transitions.
 7. **Manaan** — Water, reflections, cool palette, floating city. Strong test for clear-coat, reflections, and wet surfaces.
 8. **Korriban** — Harsh red rock, ancient tombs, dark-side atmosphere. Tests extreme lighting and weathered stone.
 9. **Lehon / Unknown World and Star Forge** — Final major environments. Apply lessons from earlier planets.
-10. **Characters, weapons, and shared assets** — Parallel or after the first few locations once the material language is established. Use mannequin kits.
+10. **Weapons and shared props** — Parallel or after the first few locations once the material language is established.
+
+A first version exists for these places. Each one still needs a review against the [quality standard](references/quality-standard.md) and the [checks](references/checks.md).
+
+- The Endar Spire, which is `end_m01aa` and `end_m01ab`.
+- The apartment on Taris, which is `tar_m02af`. The rest of Taris is not done.
+- Dantooine, with all 8 of its areas. The Ebon Hawk's outside was built for `danm13` only.
 
 KOTOR II locations can follow a similar pattern once the KOTOR 1 pipeline is proven (Telos, Nar Shaddaa, and the Ebon Hawk interior are high-value early targets).
 
 Each stage should produce:
-- Look file(s) for the modules
-- Companion maps for key surfaces
-- Optional geometry updates
-- Screenshots under Enhanced lighting (with and without RT) and a Classic comparison
+- A written brief with the anchors, the evidence and the changes
+- A room pack for the places, and mods for single props and weapons
+- Pictures before and after with the same cameras, under Enhanced lighting (with and without RT) and Classic lighting
+- The results of all [checks](references/checks.md)
+- Notes in `tools/remaster/` with the commands that build it again
 
 ## KOTOR art direction (foundation)
 
@@ -88,17 +120,24 @@ BioWare’s Concept Art Director John Gallagher and Art Director Derek Watts cre
 - Dynamic-class freighter. Distinctive silhouette: white hull with red accents on the prongs, twin engines, concave red stripes. Millennium Falcon analogue — your home base. Preserve the overall shape and colour blocking. Interior should feel lived-in, functional, and intimate for party conversations.
 
 **Other planets (quick anchors)**
-- Dantooine: Peaceful grasslands, lavender grasses, Jedi enclave, low population, open sky, two moons. Soft, pastoral light.
+- Dantooine: Wide open grassland with few people. The grass is gold and brown with a few pink flowers. The sun stands low, there are two moons, and the horizon is pink. The Enclave has pale concrete walls, tapered towers, red slatted wood panels and doors, pink stone terraces and ivy on its roof edges. Other Star Wars sources describe lavender grass, but the original game does not show it.
 - Kashyyyk: Giant trees, layered canopy (bright upper, dark shadowlands), Wookiee tree villages. Vertical scale is the identity.
 - Manaan: Pure ocean world, floating Ahto City, Selkath neutrality, kolto harvest. Cool blues and whites, water reflections.
 - Korriban: Ancient Sith tombs, red rock, harsh desert light, dark side atmosphere.
 - Tatooine: Desert dunes, twin suns, moisture farm and cantina scale, sand and rock palette.
 
-When working on any location, name the 3–5 visual anchors that must survive before changing anything.
+These anchors are only a start. Dantooine and Taris were checked against the original game. The other places in this list were not. Look at the original and correct the list before you begin a new place.
 
 ## Asset pipeline overview
 
+### Room packs
+
+Use a room pack for every place. A room pack replaces the shapes of whole rooms and brings its own baked light. New textures on the original's flat walls do not reach the quality standard. [room-packs.md](references/room-packs.md) explains how to choose, how a pack is made and what the finished areas taught us.
+
 ### Textures
+
+This describes textures in mods. The painters in `tools/remaster/` make the textures of room packs.
+
 - Keep the base albedo close to the original (or a carefully upscaled version that preserves identity).
 - Add companion maps for Enhanced lighting:
   - `_n` — tangent-space normal
@@ -109,9 +148,8 @@ When working on any location, name the 3–5 visual anchors that must survive be
 - Tune per area with `looks/<module>.toml` or per texture via TXI / `[texture.name]` tables.
 - See the `kjk-texture-authoring` skill for exact formats, defaults, and planet-specific material examples.
 
-### Models
+### Models in mods
 - Prefer Blender. Export `.glb` (model with Z-up and Y-forward in Blender).
-- Use mannequin kits for characters: `kjk mdl mannequin k1 female --out ./kit`
 - Sidecar `.kjkmdl.toml` for hooks, blades, points, classification, etc.
 - See the `kjk-model-authoring` skill for geometry guidelines and location notes.
 
@@ -121,12 +159,12 @@ When working on any location, name the 3–5 visual anchors that must survive be
 - Env maps (`env/<module>.png`) supply reflections of off-screen surroundings.
 
 ### Testing loop
-1. Make the asset or look file.
-2. Drop it into a mod folder or Studio project.
-3. Use kjk Studio Character Preview or area view (headless + screenshots / `studio_shot`) for rapid iteration.
-4. Check in motion and in dialogue cameras.
-5. Verify it still looks correct with the remaster toggled off, and under both Classic and Enhanced lighting.
-6. Spot-check under FSR/DLSS and with ray tracing on/off.
+1. Take pictures of the original first, from the cameras that you will use for the whole job.
+2. Build the smallest part that shows the change.
+3. Take the same pictures of the new version, without a window. Use `tools/remaster/preview.py` for a room pack and kjk Studio for a mod.
+4. Look at the pictures, name the weakest point and fix it.
+5. Repeat steps 2 to 4 until the result stands up to the quality standard.
+6. Do all [checks](references/checks.md).
 
 ## Creative liberties guidelines
 
@@ -145,17 +183,19 @@ When working on any location, name the 3–5 visual anchors that must survive be
 
 ## Workflow for a new area or asset set
 
-1. Research the original module(s) and lore. List the visual anchors.
-2. Decide the scope (textures only, models + textures, lighting overhaul, geometry pass, etc.).
-3. Prototype one representative surface or room first.
-4. Iterate in Studio with hot-reload where possible.
-5. Document the look file keys and any creative choices.
-6. Keep the result optional and test with remaster off.
-
-When the user asks for a specific location (Taris Upper City, Ebon Hawk interior, Dantooine, etc.), start by confirming the visual anchors and any existing notes from the Taris remaster plan or similar.
+1. Research the original modules and the lore. Write the brief and list the visual anchors.
+2. Choose the closest pictures from the trailer.
+3. Decide the scope and the method, which is a room pack or a mod.
+4. Finish one room that represents the area. Show it to the user before you build the rest.
+5. Build the other rooms with the same parts and materials. Look at each border from both sides.
+6. Do all checks, including the independent review.
+7. Write the commands and the creative choices into the notes of the place.
+8. Show the user the pictures and the largest fault that is left. The user decides whether the place is finished.
 
 ## Related skills
 
 - `kjk-texture-authoring` — companion maps, look files, TXI, packing rules, planet-specific material examples
-- `kjk-model-authoring` — Blender, mannequins, .glb, sidecars, Character Preview, geometry guidelines
+- `kjk-model-authoring` — Blender, .glb, sidecars, Character Preview, geometry guidelines
 - `kjk-studio` — Studio MCP / inbox workflow, testing, screenshots
+- `kjk-mods` — how to install, order and undo mods
+- `kjk-mod-tier1` and `kjk-mod-tier3` — mods that change rules or add code

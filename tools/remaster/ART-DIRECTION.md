@@ -59,7 +59,7 @@ Read the light from both ends. The slatted banks and short upright lamps should 
 
 Let the cabin face of the hatch pick up the same cool light as the locker enamel. Keep the corridor face pale under its own fixtures. This is a deliberate lighting choice. The original colour difference alone cannot establish what caused it. Check the doorway from the aisle, at arm's length and in motion from both sides. The light should stay in the throat as the panels slide. Look for a clear amber control, depth in the burgundy paint and a darker band of deck between the berth reflections.
 
-Start with one player observation, such as “the ceiling feels too orderly”. Use the [source and review procedure](skills/kjk-environment-art/references/fidelity.md#from-a-short-request-to-a-verified-edit) to turn it into a small set of checks. The artist collects the evidence and controls the scope. A screenshot is useful when several places fit the description.
+Start with one player observation, such as “the ceiling feels too orderly”. Use the [source and review procedure](../../skills/kjk-graphics-remaster/references/original-first.md#from-a-short-request-to-a-verified-edit) to turn it into a small set of checks. The artist collects the evidence and controls the scope. A screenshot is useful when several places fit the description.
 
 For the ceiling, compare `along`, `plan`, then `middle`. The first view checks what the player remembers. The other two reveal occluded equipment and which way it faces. Inspect the `rib` view for depth and the two room views for visual balance. Reuse the existing review runner with the isolated game profile, a staged bundle and a fresh local output directory.
 

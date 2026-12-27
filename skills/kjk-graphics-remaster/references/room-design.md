@@ -1,30 +1,6 @@
----
-name: kjk-environment-art
-description: Research, design and review KJK environment art against the original Knights of the Old Republic (KOTOR 1 or KOTOR 2). Use before changing locations, props, materials, lighting or effects, and for art direction, visual drift and off/on comparisons. Skip purely technical work with no visual decisions.
----
+# Designing a room and its joins
 
-# KJK environment art
-
-Preserve the particular game, place and moment the player remembers. Aim for the same composition, character and emotional beat with better construction, surface response and motion. A beautiful frame can fail this review.
-
-For KJK remaster art passes the project owner has requested Terra visual review. Before authoring, ask a GPT-6.1 Terra agent to inspect the original views alone. After the in-engine bake, ask a fresh Terra agent to compare the matched off/on views independently. Follow the [review procedure](references/fidelity.md#from-a-short-request-to-a-verified-edit) and record both findings. If Terra is unavailable, state which checks remain unverified and continue with local measurements.
-
-## One room at a time
-
-Keep a single active room for the Endar Spire fidelity review. Inspect the adjoining spaces for continuity and use the opening quarters and first corridors to judge craftsmanship. Compare the room's own original views to determine what belongs there. Check that an edit to a shared collection leaves other rooms unchanged unless wider work was requested.
-
-Record the status of each landmark, hull and ceiling, deck, working fixtures, lighting and interactions. A successful check of one assembly covers only that assembly. Show the matched original and remastered views, identify the strongest remaining mismatch and keep the room open for the player's assessment before moving on.
-
-## Before changing any art
-
-1. Read the [research and review procedure](references/fidelity.md). Identify K1 or K2, version, location, module, room, story state and the affected neighbours. Research the place before touching a mesh, texture, light, recipe or effect. Extend a verified brief when it still applies. For a critique, distinguish visible problems from proposed edits.
-2. Start from the shipped game. Gather matching original views, check the scene in motion and consult the game's dialogue, events and assets. Record sources, uncertainty and the purpose of each change in the local work log. Resolve anything that could change the design first. If evidence is missing, continue the investigation and leave the disputed feature intact.
-3. Name what must survive, including an oddity, a quiet area and a relationship between colours or lights. Explain what the player notices first, what they do and what they should feel. Protect these before adding detail. Tie each edit to a visible limitation and a way to check the result. “More modern” alone is insufficient.
-4. Keep K1 and K2 distinct, even in a returning location. Other games, screen productions and generated concepts may inform techniques. They cannot establish local shapes, colours, lore or lighting. Prior remasters are candidates for review. For the Endar Spire, read the [ship study](references/design-research.md) before proposing a change.
-
-## Authorship and era
-
-Create all new art in this project. Use the player's original game as the evidence for local design. Outside productions can teach a method, such as placing reflected light or organising modular fittings. Never import or trace another project's meshes, textures, decals or layouts. A later-era ship cannot supply Republic hardware for this one. For each outside reference, record the transferable technique, the local KOTOR evidence and the original work made here. See the [lighting and detail study](../../REFERENCE-STUDY.md).
+Read this before you add or move anything in a room. It comes from the older `kjk-environment-art` skill, which was written for the Endar Spire. The rules apply to every place.
 
 ## Decide what belongs
 
@@ -55,19 +31,9 @@ Create all new art in this project. Use the player's original game as the eviden
 
 ## Carry the benchmark between rooms
 
-Read [production practice](references/production.md) before planning art or giving a fidelity verdict. Consult the checkout's `tools/remaster/PRODUCTION.md` for current commands and `tools/remaster/REVIEW.md` for the measured cabin baseline. Give the new space a short brief with three original landmarks, owner, occupation, recent event, protected interactions and the part of the story you are inferring.
+Read [production practice](production.md) before planning art or giving a fidelity verdict. Consult the checkout's `tools/remaster/PRODUCTION.md` for current commands and `tools/remaster/REVIEW.md` for the measured cabin baseline. Give the new space a short brief with three original landmarks, owner, occupation, recent event, protected interactions and the part of the story you are inferring.
 
 1. Survey both sides of a transition. Group rooms by builder and maintenance history. Derive shared dimensions, finishes and light behaviour from the original. Note deliberate differences between spaces before building variants. Keep craftsmanship consistent across wealthy, neglected and industrial places.
 2. Separate a repeatable mechanism, a family asset and a particular placement. Use the existing Blender library, TOML jobs, shared importer and baker for static work. Add a parameter or an asset at the narrowest appropriate level. Keep room names, coordinates and story clues out of renderer branches. Document exceptions and which feature should be extracted next.
 3. Preserve protected volumes, original interactions, collision, animated nodes and sightlines. Confirm a fit on two different placements. Check one rejected manifest in an isolated pack. A bake or screenshot alone cannot demonstrate that a part is reusable.
 4. Record the pass in the project, including the evidence, known compromises, performance cost, and what still needs a gameplay check. Promote a technique to the family library once it works in more than one context. Keep the room-specific artistic choice in its brief.
-
-## Build and review
-
-Read the checkout's project instructions and `tools/remaster/README.md` for the actual pipeline. Respect the active branch and use the current room sources. Keep the Taris concept separate. Work in the isolated preview. Keep environment-only work clear of UI, character models, navigation and gameplay. Preserve artist edits, regenerate changed Blender collections, rebake lighting and check the actual staged manifest.
-
-Compare **off first, then on** with the same camera, lens and render settings. Include a full-height gameplay view, the reverse view and a grazing close-up of edited joins. Check lid and door travel, contact shadows, light leaks, camera clearance, visibility after switching and the opening sequence when affected. A development viewer check covers only what it can show. State which checks ran.
-
-Drive the third-person player in both directions and stop to check the idle camera. Inspect the moving highlight, the player against the background, the next interaction and the route through the nearest doorway. Distinguish scripted play, harness shortcuts, free-camera inspection and simulation checks. Record input timing, camera, resolution, hardware, p95/p99 frame time, hitches, draw cost and memory. Compare independent baseline launches as well as testing live visibility. Never infer scalability from capped frame rate.
-
-Give a **keep**, **revise** or **unverified** verdict against the brief. Apply the [visual checks](references/fidelity.md) separately from technical acceptance. Name the strongest surviving feature, the largest departure, the evidence and the smallest correction. Preserve unknowns. Keep the current room under review until the user is happy with its identity.

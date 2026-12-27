@@ -5,6 +5,10 @@ description: Author companion maps, look files, and texture packs for kjk Enhanc
 
 # Texture Authoring for kjk
 
+Read `kjk-graphics-remaster` first when the texture is part of the remaster. It holds the quality standard and the required checks. A place in the remaster is a room pack, and the painters in `tools/remaster/` make its textures. The material notes below also apply to those textures. The file rules below apply to mods.
+
+Characters are out of scope for the remaster for now, so leave their textures alone.
+
 Companion maps and look files are the primary way to give textures modern material response under Enhanced lighting. Classic lighting ignores them.
 
 ## Companion map suffixes
@@ -14,7 +18,7 @@ Place these next to the base texture in the mod’s `override/` or `textures/` f
 | Suffix | Purpose | Channels |
 |--------|---------|----------|
 | `_n`   | Normal  | Tangent-space normal map |
-| `_rm`  | Roughness/Metalness | R = roughness (0=mirror, 1=rough), G = metalness (0=dielectric, 1=metal), B = cavity (0=closed recess, 255=open), A = clear-coat mask (lower = more coat) |
+| `_rm`  | Roughness/Metalness | R = roughness (0=mirror, 1=rough), G = metalness (0=dielectric, 1=metal), B = cavity (0=closed recess, 255=open; a map whose blue is 0 everywhere has no cavity), A = clear-coat mask (lower = more coat) |
 | `_e`   | Emissive | Colour of light the surface emits (black = none). Bloom spreads the brightest parts. |
 | `_h`   | Height  | Red channel. 128 = surface. Darker = recess (parallax), lighter = raised. |
 
@@ -66,10 +70,12 @@ Use these as starting points. Always preserve the original albedo identity and c
 - Cooler overall palette; avoid over-polishing.
 
 **Dantooine**
-- Soft organic materials: grass, stone of the enclave, fabric.
-- Low metalness almost everywhere.
-- Gentle roughness variation on stone; height for grass blades and mortar lines.
-- Warm, soft light — keep emissive minimal and natural.
+- The grass is gold and brown with a few pink flowers. It is not lavender.
+- The Enclave's walls are pale concrete with a slight purple tint. They have joints between the cast parts and no mortar lines.
+- The Enclave also has red slatted wood panels, metal frames, pink stone terraces and pale square paving with pebbled borders.
+- Metalness is 0 on concrete, stone, wood and plants. Only the frames, pipes and fittings are metal.
+- Concrete and paving have large soft changes in tone. Keep their fine grain weak, because strong grain at every distance looks old.
+- The low sun is warm. The Enclave's lamps are blue-white. Keep other glow maps to a minimum.
 
 **Ebon Hawk**
 - White hull: moderate roughness with subtle wear (higher roughness in recesses).
@@ -115,12 +121,14 @@ You can also put ordinary KOTOR TXI keys (e.g. `mipmap 1`) in the companion TXI.
 ## Practical workflow
 
 1. Start with a clean albedo that preserves the original identity.
-2. Generate or paint normal, roughness/metalness, and height maps. Keep roughness variation believable; avoid pure black metalness on non-metals.
+2. Generate or paint normal, roughness/metalness, and height maps. Keep roughness variation believable; metalness is 0 (black) on everything that is not metal, and close to 1 on bare metal.
 3. Add emissive only where the original had glowing elements or lore supports it.
 4. Drop files into the mod folder.
 5. Create or update `looks/<module>.toml` using the planet guidance above as a starting point.
-6. Test under Enhanced lighting in Studio or headless screenshots. Compare with Classic.
+6. Test under Enhanced lighting in Studio or headless screenshots. Compare with the original game from the same camera, and with Classic lighting.
 7. Check for shimmer at distance and in motion (especially under FSR/DLSS).
+8. Look at large floors and walls from far away. The texture must not repeat visibly, and its grain must fade with distance.
+9. For the remaster, do all checks in `skills/kjk-graphics-remaster/references/checks.md`.
 
 ## AI generation tips
 

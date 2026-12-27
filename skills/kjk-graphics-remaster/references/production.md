@@ -1,6 +1,6 @@
 # KJK environment production practice
 
-Before authoring, complete the [location brief](fidelity.md) and check the sources for this game and scene. Use the current checkout for commands, job fields and measurements. Reuse fittings only when the source supports them.
+Before authoring, complete the [location brief](original-first.md) and check the sources for this game and scene. Use the current checkout for commands, job fields and measurements. Reuse fittings only when the source supports them.
 
 ## Decide what to carry forward
 
