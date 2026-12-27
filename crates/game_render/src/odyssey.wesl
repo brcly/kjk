@@ -1873,10 +1873,12 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
             if sun_vis > 0.01 && probe_list.sun2_way.w > 0.5 && probe_list.sun_curve.w < 0.5 {
                 pbr_spec = pbr_spec + probe_list.sun2_colour.rgb * ggx_spec(shade_normal, view_dir, probe_list.sun2_way.xyz, pbr.roughness, pbr.f0) * sun_vis;
             }
-            if !is_room_emissive && (params.flags & HAS_DIR_LIGHTMAP) != 0u && dir_str > 0.01 {
-                let dir_baked = (decode_22(baked) + baked_linear_hdr) * (dir_str * 0.35 * unshadowed * fitted_kept);
-                pbr_spec = pbr_spec + ggx_spec(shade_normal, view_dir, dom_dir, max(pbr.roughness, 0.28), pbr.f0) * dir_baked;
-            }
+        }
+        // A room pack can bring the directions without a bake of the fitted
+        // lights.
+        if pbr_on && has_normal && !is_room_emissive && (params.flags & HAS_DIR_LIGHTMAP) != 0u && dir_str > 0.01 {
+            let dir_baked = (decode_22(baked) + baked_linear_hdr) * (dir_str * 0.35 * unshadowed * fitted_kept);
+            pbr_spec = pbr_spec + ggx_spec(shade_normal, view_dir, dom_dir, max(pbr.roughness, 0.28), pbr.f0) * dir_baked;
         }
         if enhanced {
             fight_added = fight * FIGHT_GAIN_ENHANCED;

@@ -5334,6 +5334,7 @@ pub fn module_scene_with(
         &room_assets.textures,
         validated,
     );
+    room_art::add_directions(art_textures, &models, &room_assets, &mut textures);
     if rules::task_budget::is_cancelled() {
         return Err("cancelled".to_string());
     }

@@ -848,6 +848,29 @@ pub(super) fn apply(
     Ok((section.furniture, section.window_light))
 }
 
+/// Adds the main directions of the light that a pack holds beside its light
+/// textures. The picture `<light texture>_dir` stores a direction in the
+/// engine's axes as colour, and how much of the light comes from there as
+/// alpha.
+pub(super) fn add_directions(
+    resolver: &Resolver,
+    models: &[super::Placed],
+    assets: &Assets,
+    textures: &mut BTreeMap<String, TextureIr>,
+) {
+    let lightmaps: BTreeSet<&String> = (models.iter())
+        .flat_map(|placed| &placed.ir.meshes)
+        .filter_map(|mesh| mesh.lightmap.as_ref())
+        .filter(|name| assets.textures.contains(*name))
+        .collect();
+    for name in lightmaps {
+        if let Some(mut ways) = super::texture(resolver, &format!("{name}_dir")) {
+            ways.facts.clamp = true;
+            textures.insert(format!("{name}{}", super::DIR_LIGHTMAP_SUFFIX), ways);
+        }
+    }
+}
+
 fn static_node(model: &mut ModelIr) -> usize {
     let node = model.nodes.len();
     let rotation = [0.0, 0.0, 0.0, 1.0];
