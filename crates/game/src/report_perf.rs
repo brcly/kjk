@@ -186,7 +186,7 @@ pub fn gather(world: &mut World, f12: bool) -> Facts {
         frame_gen: world
             .get_resource::<crate::frame_gen::FrameGenStatus>()
             .map(|status| {
-                let state = match status.now(display.frame_gen.enabled()) {
+                let state = match status.now(display.frame_gen) {
                     crate::frame_gen::FrameGenNow::Disabled => "off",
                     crate::frame_gen::FrameGenNow::Unsupported => "unsupported",
                     crate::frame_gen::FrameGenNow::Starting => "starting",

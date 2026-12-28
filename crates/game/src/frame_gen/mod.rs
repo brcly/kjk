@@ -1,4 +1,6 @@
-//! AMD FSR 3.1 Frame Generation (`display.frame_gen`), powered by the
+//! Frame generation (`display.frame_gen`). `fsr3` is AMD FSR 3.1 Frame
+//! Generation, and `dlss` is NVIDIA DLSS Frame Generation (`dlss.rs`), in
+//! builds with DLSS. The rest of this page is about FSR 3.1. It is powered by the
 //! MIT-licensed `sp-fidelity` port of AMD FidelityFX SDK 1.1.4 optical flow
 //! and frame interpolation.
 //!
@@ -15,7 +17,7 @@
 //! `ScreensCamera` redrawing `screens` on frame `N + 1`.
 //!
 //! Environment overrides and diagnostics:
-//! - `KJK_FG=off|fsr3` overrides the saved `display.frame_gen` setting.
+//! - `KJK_FG=off|fsr3|dlss` overrides the saved `display.frame_gen` setting.
 //! - `KJK_FG_OUTGOING=0|1` disables or enables `sp-fidelity`'s SDK-P34
 //!   outgoing-geometry reconstruction (default `1`).
 //! - `KJK_FG_DEBUG=tear,pacing,reset,view,only_gen` enables AMD's diagnostic
@@ -36,6 +38,8 @@ pub mod gate;
 
 #[cfg(feature = "fsr")]
 mod compose;
+#[cfg(all(dlss, feature = "fsr"))]
+mod dlss;
 #[cfg(feature = "fsr")]
 pub mod pacing;
 #[cfg(feature = "fsr")]
@@ -73,12 +77,15 @@ pub enum FrameGenMode {
     #[default]
     Off,
     Fsr3,
+    /// NVIDIA's, on RTX 40 and RTX 50 cards.
+    Dlss,
 }
 
 impl FrameGenMode {
     pub fn named(value: &str) -> FrameGenMode {
         match value.trim().to_ascii_lowercase().as_str() {
             "fsr3" | "fsr" | "on" | "1" | "true" => FrameGenMode::Fsr3,
+            "dlss" | "dlssg" => FrameGenMode::Dlss,
             _ => FrameGenMode::Off,
         }
     }
@@ -87,15 +94,25 @@ impl FrameGenMode {
         match self {
             FrameGenMode::Off => "off",
             FrameGenMode::Fsr3 => "fsr3",
+            FrameGenMode::Dlss => "dlss",
+        }
+    }
+
+    /// Its name for the player.
+    pub fn label(self) -> &'static str {
+        match self {
+            FrameGenMode::Off => ui::strings::FRAME_GEN_OFF,
+            FrameGenMode::Fsr3 => ui::strings::FRAME_GEN_FSR3,
+            FrameGenMode::Dlss => ui::strings::FRAME_GEN_DLSS,
         }
     }
 
     pub fn enabled(self) -> bool {
-        matches!(self, FrameGenMode::Fsr3)
+        self != FrameGenMode::Off
     }
 }
 
-/// Optional env override (`KJK_FG=off|fsr3`).
+/// Optional env override (`KJK_FG=off|fsr3|dlss`).
 pub fn env_override() -> Option<FrameGenMode> {
     static OVERRIDE: OnceLock<Option<FrameGenMode>> = OnceLock::new();
     *OVERRIDE.get_or_init(|| {
@@ -222,6 +239,8 @@ pub struct FrameGenStatus(Arc<Shared>);
 
 struct Shared {
     supported: AtomicBool,
+    #[cfg(all(dlss, feature = "fsr"))]
+    dlss: OnceLock<dlss::Gear>,
     ready: AtomicBool,
     active_generating: AtomicBool,
     /// Detected VRR state on `Q_pres`: 0 = unknown, 1 = fixed refresh, 2 = VRR active.
@@ -250,6 +269,8 @@ impl Default for Shared {
     fn default() -> Self {
         Self {
             supported: AtomicBool::new(cfg!(feature = "fsr")),
+            #[cfg(all(dlss, feature = "fsr"))]
+            dlss: OnceLock::new(),
             ready: AtomicBool::new(false),
             active_generating: AtomicBool::new(false),
             vrr_state: std::sync::atomic::AtomicU8::new(0),
@@ -289,12 +310,39 @@ impl FrameGenStatus {
         self.0.supported.store(supported, Ordering::Release);
     }
 
-    pub fn now(&self, wanted: bool) -> FrameGenNow {
-        if !self.supported() {
+    /// Whether this card has DLSS Frame Generation. False until NVIDIA's
+    /// library has started.
+    pub fn dlss_supported(&self) -> bool {
+        #[cfg(all(dlss, feature = "fsr"))]
+        return self.0.dlss.get().is_some();
+        #[cfg(not(all(dlss, feature = "fsr")))]
+        false
+    }
+
+    /// Whether this card can make frames the way `mode` does.
+    pub fn supports(&self, mode: FrameGenMode) -> bool {
+        self.supported() && (mode != FrameGenMode::Dlss || self.dlss_supported())
+    }
+
+    /// Hands over NVIDIA's library once it has started (`dlss_pass`).
+    #[cfg(all(dlss, feature = "fsr"))]
+    pub(crate) fn set_dlss(&self, sdk: Arc<Mutex<dlss_wgpu::DlssSdk>>, adapter: wgpu::Adapter) {
+        if let Some(gear) = dlss::Gear::new(sdk, adapter) {
+            let _ = self.0.dlss.set(gear);
+        }
+    }
+
+    #[cfg(all(dlss, feature = "fsr"))]
+    fn dlss_gear(&self) -> Option<&dlss::Gear> {
+        self.0.dlss.get()
+    }
+
+    pub fn now(&self, mode: FrameGenMode) -> FrameGenNow {
+        if !self.supports(mode) {
             FrameGenNow::Unsupported
         } else if self.failure_slot().is_some() {
             FrameGenNow::Failed
-        } else if !wanted {
+        } else if !mode.enabled() {
             FrameGenNow::Disabled
         } else if self.0.ready.load(Ordering::Acquire) {
             FrameGenNow::Ready
@@ -549,6 +597,8 @@ pub struct ActiveFrameGen {
     /// True when FG is enabled & healthy on this window (even if this single
     /// frame is bypassed for a menu or fade).
     pub presenter_attached: bool,
+    /// DLSS makes the frames, and not FSR.
+    pub dlss: bool,
 }
 
 impl ActiveFrameGen {

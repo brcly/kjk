@@ -109,7 +109,7 @@ programming guide (sections 4.2 and 9.5) ask a program to ship:
 
 | file | from the SDK |
 |---|---|
-| `nvngx_dlss.dll` (Windows), `libnvidia-ngx-dlss.so.310.9.1` (Linux) | `lib/<platform>/rel/`, the signed release library; never `dev/`'s, nor the frame generation (`dlssg`) one, which kjk does not use. The packages also leave out the DLSS Ray Reconstruction library (`dlssd`). NVIDIA's Linux driver has its own copy, so the setting can still show there |
+| `nvngx_dlss.dll` (Windows), `libnvidia-ngx-dlss.so.310.9.1` (Linux) | `lib/<platform>/rel/`, the signed release library; never `dev/`'s. The packages leave out the DLSS Frame Generation library (`dlssg`), so they do not offer DLSS in the Frame Generation row. They also leave out the DLSS Ray Reconstruction library (`dlssd`). NVIDIA's Linux driver has its own copy, so the setting can still show there |
 | `NVIDIA-RTX-SDK-LICENSE.txt` | `LICENSE.txt` |
 | `NVIDIA-DLSS-NOTICES.txt` | the guide's section 9.5 to 9.6 (notices, trademarks, copyright, the third-party code in the library), read out of `doc/DLSS_Programming_Guide_Release.pdf` by `pdftotext` (poppler-utils; xpdf on Windows) |
 

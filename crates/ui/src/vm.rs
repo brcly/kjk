@@ -1971,7 +1971,10 @@ pub struct ViewModel {
     pub fsr_failed: bool,
     /// This build and graphics card support FSR 3.1 frame generation.
     pub frame_gen_available: bool,
-    /// FSR 3.1 frame generation failed in this run and fell back to normal
+    /// This build and graphics card have DLSS Frame Generation, so the Frame
+    /// Generation row offers DLSS.
+    pub frame_gen_dlss: bool,
+    /// Frame generation failed in this run and fell back to normal
     /// presentation.
     pub frame_gen_failed: bool,
     /// What the area being played has of what some graphics settings show

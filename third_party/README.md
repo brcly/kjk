@@ -597,11 +597,16 @@ The copy is dlss_wgpu 6.0.1 from crates.io, under the MIT licence in
 reads NVIDIA's DLSS SDK from the folder that `DLSS_SDK` names
 (`docs/BUILD.md`). Only a build with the `dlss` feature compiles the crate.
 
-One change is carried in this copy. `src/sdk.rs` has the new function
+Two changes are carried in this copy. The first is in `src/sdk.rs`. It has the new function
 `DlssSdk::set_super_resolution_preset`, which picks NVIDIA's AI model for DLAA
 and DLSS. The published crate always leaves the choice to NVIDIA. kjk's
 "DLSS Model" setting calls it before it makes a DLSS feature
 (`crates/game/src/dlss_pass.rs`).
+
+The second is DLSS Frame Generation, which the published crate does not have.
+`src/frame_generation.rs` is new, and `src/initialization.rs` asks for the
+Vulkan extensions that it needs. kjk's Frame Generation setting uses it
+(`crates/game/src/frame_gen/dlss.rs`).
 
 ## gilrs 0.11.2 & gilrs-core 0.6.8
 

@@ -15,6 +15,7 @@ KJK_AA=taa_performance kjk …          # kjk's own upscaler: the scene drawn at
 KJK_SHARPEN=0.5 kjk …                 # the sharpening after TAA, the upscaler and DLSS for the run, from 0 (off) to 1, over the Sharpening option, for tuning
 KJK_RAY_RECONSTRUCTION=on KJK_AA=dlaa kjk … # DLSS Ray Reconstruction for the run, in a build with DLSS, while rays are traced (`game::ray_reconstruction`)
 KJK_DLSS_MODEL=k KJK_AA=dlaa kjk …    # the AI model of DLAA and DLSS (auto, j, k, l, m; `game::visual_settings`)
+KJK_FG=dlss kjk …                      # frame generation (off, fsr3, dlss; `docs/FSR3-FRAME-GEN.md`)
 KJK_AA=taa KJK_MOTION_DEBUG=1 kjk …   # the motion vectors TAA/DLSS read, drawn over the scene
 KJK_DEPTH_PREPASS=none kjk …          # sets the depth prepass's coverage for the run (none or full) in place of the GPU load check. The old value rooms now gives full. TAA, the upscalers and ambient occlusion still get the full one (`game::prepasses`, docs/PREPASSES.md)
 KJK_SHADOW_TILES=off kjk …            # Shadows at High without shadow tiles: capsules and boxes only

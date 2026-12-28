@@ -67,6 +67,15 @@ pub fn register_instance_extensions(
         Ok((_, false)) => feature_support.ray_reconstruction_supported = false,
         Err(err) => result = Err(err),
     };
+    // kjk's own addition: a card or a driver without DLSS Frame Generation keeps
+    // the rest of DLSS.
+    if let Ok((extensions, true)) = required_instance_extensions(
+        project_id,
+        NVSDK_NGX_Feature_NVSDK_NGX_Feature_FrameGeneration,
+        args.entry,
+    ) {
+        args.extensions.extend(extensions);
+    }
     result
 }
 
@@ -141,6 +150,17 @@ pub fn register_device_extensions(
         Ok((_, false)) => feature_support.ray_reconstruction_supported = false,
         Err(err) => result = Err(err),
     };
+    // kjk's own addition: a card or a driver without DLSS Frame Generation keeps
+    // the rest of DLSS.
+    if let Ok((extensions, true)) = required_device_extensions(
+        project_id,
+        NVSDK_NGX_Feature_NVSDK_NGX_Feature_FrameGeneration,
+        raw_adapter,
+        raw_instance.handle(),
+        raw_physical_device,
+    ) {
+        args.extensions.extend(extensions);
+    }
     result
 }
 

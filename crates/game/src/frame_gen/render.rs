@@ -1,5 +1,5 @@
-//! Main-world gate & render-world extraction/capture systems for FSR 3.1 Frame
-//! Generation (`FrameGenPlugin`).
+//! Main-world gate & render-world extraction/capture systems for frame
+//! generation (`FrameGenPlugin`).
 
 use std::sync::atomic::Ordering;
 
@@ -25,7 +25,7 @@ pub struct FrameGenPlugin;
 
 #[derive(Resource, Default)]
 struct PrevGateState {
-    was_enabled: bool,
+    mode: super::FrameGenMode,
     was_generating_or_reset: bool,
     last_window: UVec2,
     last_aa: Option<crate::temporal::Antialias>,
@@ -135,9 +135,10 @@ fn declare_prepass_needs(
     headless: Option<Res<crate::scene::Headless>>,
     mut needs: ResMut<crate::prepasses::PrepassNeeds>,
 ) {
-    let wanted = display.as_deref().is_some_and(|d| d.frame_gen.enabled())
+    let wanted = display
+        .as_deref()
+        .is_some_and(|d| d.frame_gen.enabled() && status.supports(d.frame_gen))
         && !headless.as_deref().is_some_and(|h| h.0)
-        && status.supported()
         && status.failure().is_none();
     if !wanted {
         return;
@@ -146,7 +147,7 @@ fn declare_prepass_needs(
         .as_deref()
         .is_none_or(|t| t.used.msaa() == Msaa::Off);
     if single_sample {
-        needs.declare("FSR Frame Generation", crate::prepasses::Need::TEMPORAL);
+        needs.declare("Frame Generation", crate::prepasses::Need::TEMPORAL);
     }
 }
 
@@ -179,10 +180,11 @@ fn update_gate(
     mut active: ResMut<ActiveFrameGen>,
     mut prev: ResMut<PrevGateState>,
 ) {
-    let enabled = res
+    let mode = res
         .display
         .as_deref()
-        .is_some_and(|d| d.frame_gen.enabled());
+        .map_or_else(Default::default, |d| d.frame_gen);
+    let enabled = mode.enabled();
     if enabled {
         let scene_gpu = res
             .gpu_load
@@ -191,19 +193,20 @@ fn update_gate(
             .map(|spread| f64::from(spread.p50));
         res.status.set_scene_gpu_ms(scene_gpu);
     }
-    if enabled && !prev.was_enabled {
+    if enabled && prev.mode != mode {
         res.status.retry();
     }
-    prev.was_enabled = enabled;
+    prev.mode = mode;
     let conflict = res
         .upscalers
         .as_deref()
-        .is_some_and(|u| u.optiscaler || u.dlss_fg);
+        // NVIDIA's library is the game's own where the game offers DLSS.
+        .is_some_and(|u| u.optiscaler || (u.dlss_fg && !res.status.dlss_supported()));
     if enabled && conflict && !prev.warned_conflict {
         prev.warned_conflict = true;
         warn!(
             target: "display",
-            "FSR 3.1 frame generation is disabled while OptiScaler or external DLSS Frame Generation is loaded"
+            "frame generation is disabled while OptiScaler or external DLSS Frame Generation is loaded"
         );
     }
 
@@ -238,7 +241,7 @@ fn update_gate(
 
     let inputs = GateInputs {
         enabled_in_settings: enabled,
-        device_supported: res.status.supported(),
+        device_supported: res.status.supports(mode),
         worker_failed: res.status.failure().is_some(),
         msaa_samples,
         headless: res.headless.as_deref().is_some_and(|h| h.0),
@@ -275,6 +278,7 @@ fn update_gate(
 
     active.action = action;
     active.presenter_attached = presenter_attached;
+    active.dlss = mode == super::FrameGenMode::Dlss;
 }
 
 fn extract(
@@ -287,6 +291,7 @@ fn extract(
         .0
         .desired_attached
         .store(main_active.presenter_attached, Ordering::Release);
+    bridge.0.dlss.store(main_active.dlss, Ordering::Release);
     if !main_active.presenter_attached {
         bridge
             .0
@@ -313,6 +318,8 @@ fn extract(
             camera_far: 0.05,
             fov_vertical: 60f32.to_radians(),
             camera: CameraBasis::default(),
+            clip_from_view: Mat4::IDENTITY,
+            world_from_view: Mat4::IDENTITY,
         });
     }
 }
@@ -380,6 +387,8 @@ fn capture_and_kick(
             camera_far: clip_from_view.w_axis.z,
             fov_vertical: 2.0 * (1.0 / clip_from_view.y_axis.y).atan(),
             camera,
+            clip_from_view,
+            world_from_view: world_from_view.to_matrix(),
         };
         if kick
             .as_deref()

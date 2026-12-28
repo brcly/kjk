@@ -11373,7 +11373,7 @@ const PREPASS_READERS: [(&str, &str); 38] = [
     ),
     (
         "frame_gen/render.rs",
-        "FSR 3.1 frame generation reads the depth and the motion. `frame_gen::render::declare_prepass_needs` declares `Need::TEMPORAL` for it.",
+        "Frame generation reads the depth and the motion. `frame_gen::render::declare_prepass_needs` declares `Need::TEMPORAL` for it.",
     ),
     (
         "draw.rs",
@@ -14051,10 +14051,13 @@ fn frame_gen_mode_and_pacing_rate() {
     assert_eq!(FrameGenMode::named("off"), FrameGenMode::Off);
     assert_eq!(FrameGenMode::named("fsr3"), FrameGenMode::Fsr3);
     assert_eq!(FrameGenMode::named("FSR3"), FrameGenMode::Fsr3);
+    assert_eq!(FrameGenMode::named("dlss"), FrameGenMode::Dlss);
     assert_eq!(FrameGenMode::Fsr3.name(), "fsr3");
+    assert_eq!(FrameGenMode::Dlss.name(), "dlss");
     assert_eq!(FrameGenMode::Off.name(), "off");
     assert!(!FrameGenMode::Off.enabled());
     assert!(FrameGenMode::Fsr3.enabled());
+    assert!(FrameGenMode::Dlss.enabled());
 
     let mut d = Display::default();
     assert_eq!(d.frame_gen, FrameGenMode::Off);
@@ -14094,6 +14097,12 @@ fn frame_gen_ui_options_smoke() {
     vm.settings.insert("display.frame_gen".into(), "off".into());
 
     assert!(ui::screens::open(ui::screens::graphics::GRAPHICS, &vm).is_some());
+
+    // DLSS is a choice only on a card that has it.
+    let choices = |vm: &ViewModel| ui::screens::graphics::frame_gen_choices(vm);
+    assert_eq!(choices(&vm), ["off", "fsr3"]);
+    vm.frame_gen_dlss = true;
+    assert_eq!(choices(&vm), ["off", "fsr3", "dlss"]);
 }
 
 /// Borrowed-clip rigid-mesh compatibility (`asset_odyssey::anim::clip_fits_model`):

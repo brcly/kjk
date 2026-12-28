@@ -1,4 +1,8 @@
-# FSR 3.1 Frame Generation
+# Frame generation
+
+`display.frame_gen` has two ways to make frames. `fsr3` is AMD FSR 3.1 Frame
+Generation, which most of this page describes. `dlss` is NVIDIA DLSS Frame
+Generation, which has its own section at the end.
 
 AMD FSR 3.1 Frame Generation (`display.frame_gen`) doubles the presented frame
 rate during gameplay by synthesizing an intermediate frame (`N - 0.5`) between
@@ -67,15 +71,15 @@ Metal, and DirectX 12 with no external binary blobs.
    - **Reset (history primed, 1x real presented)**: first active frame,
      `TemporalCut` (camera cut >= 2 m, 30 deg, or 2 deg FOV), window/AA/vsync
      change, or frame delta > 250 ms.
-   - All `sp-fidelity` calls run inside `crate::crash::catch_panic`; any worker
+   - All `sp-fidelity` calls and all DLSS calls run inside `crate::crash::catch_panic`; any worker
      error degrades cleanly to normal 1x presentation and notifies the player.
 
 ## Player setting & diagnostics
 
-- **Setting**: `display.frame_gen` (`"off"` default, `"fsr3"`), exposed in
+- **Setting**: `display.frame_gen` (`"off"` default, `"fsr3"`, `"dlss"`), exposed in
   **Options -> Graphics -> Quality** as **Frame Generation**.
 - **Environment variables**:
-  - `KJK_FG=off|fsr3` — override the saved setting.
+  - `KJK_FG=off|fsr3|dlss` — override the saved setting.
   - `KJK_FG_OUTGOING=0|1` — toggle SDK-P34 outgoing-geometry reconstruction (default `1`).
   - `KJK_FG_DEBUG=tear,pacing,reset,view,only_gen` — AMD diagnostic overlays / generated-only output.
   - `KJK_FG_FAIL=1` — force context creation failure to test automatic 1x fallback.
@@ -84,3 +88,29 @@ Metal, and DirectX 12 with no external binary blobs.
 - **Telemetry**: `performance.txt` (F12 bug report) and `DumpFacts["frame_gen"]`
   record presented FPS, p50/p95/p99/max present intervals, generated/bypass/reset
   frame counts, and failure state.
+
+## DLSS Frame Generation
+
+A build with DLSS and FSR (`--features dlss,fsr`) offers DLSS in the Frame
+Generation row on an RTX 40 or RTX 50 card. Other cards do not show it. The
+feature `fsr` is needed too, because it holds the presenter that both share.
+
+- `frame_gen/dlss.rs` takes the place of FidelityFX in the worker thread. The
+  gate, the interface, the pacing and the fallback to normal presentation are
+  the same as for FSR 3.1.
+- `third_party/dlss_wgpu/src/frame_generation.rs` calls NVIDIA's library. It
+  gives DLSS the finished picture without the interface, the depth, the motion
+  vectors and the camera of this frame and the last one.
+- `dlss_pass.rs` starts NVIDIA's library and hands it to `FrameGenStatus`. The
+  menu shows DLSS from that moment on.
+- The library is `libnvidia-ngx-dlssg.so.310.9.1` on Linux and
+  `nvngx_dlssg.dll` on Windows (`BUILD.md`, "DLSS"). Only Linux was tested.
+- kjk makes one frame between two drawn ones. RTX 50 cards can make
+  more (`most_generated_frames`). kjk does not use this yet, because the presenter
+  shows one generated frame for each drawn one.
+- `KJK_FG_DEBUG=tear,reset,view` and `KJK_FG_OUTGOING` belong to FSR 3.1 and
+  have no effect on DLSS.
+
+`KJK_FG_DUMP_DIR` works for both. To test without a window on the desktop, run
+the game inside `gamescope --backend headless`. A `--headless` run never makes
+frames.

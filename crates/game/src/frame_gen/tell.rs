@@ -1,4 +1,4 @@
-//! Reports FSR 3.1 frame-generation status, failures, and telemetry to the
+//! Reports frame-generation status, failures, and telemetry to the
 //! player, log, crash facts, UI view model, and `DumpFacts`.
 
 use bevy::prelude::*;
@@ -14,13 +14,19 @@ pub(super) fn tell(
     mut facts: ResMut<console::DumpFacts>,
     mut seen_failures: Local<u32>,
 ) {
-    let wanted = display.as_deref().is_some_and(|d| d.frame_gen.enabled());
+    let mode = display
+        .as_deref()
+        .map_or_else(Default::default, |d| d.frame_gen);
     let failure = status.failure();
     let supported = status.supported();
 
     if let Some(mut ui) = ui {
         if ui.vm.frame_gen_available != supported {
             ui.vm.frame_gen_available = supported;
+        }
+        let dlss = supported && status.dlss_supported();
+        if ui.vm.frame_gen_dlss != dlss {
+            ui.vm.frame_gen_dlss = dlss;
         }
         let failed = failure.is_some();
         if ui.vm.frame_gen_failed != failed {
@@ -29,7 +35,7 @@ pub(super) fn tell(
     }
 
     if facts.wanted() {
-        let state = match status.now(wanted) {
+        let state = match status.now(mode) {
             FrameGenNow::Disabled => "disabled",
             FrameGenNow::Unsupported => "unsupported",
             FrameGenNow::Starting => "starting",
@@ -41,8 +47,10 @@ pub(super) fn tell(
             "frame_gen".into(),
             serde_json::json!({
                 "state": state,
-                "wanted": wanted,
+                "wanted": mode.enabled(),
+                "mode": mode.name(),
                 "supported": supported,
+                "dlss_supported": status.dlss_supported(),
                 "presenter_attached": active.presenter_attached,
                 "action": telemetry.last_action,
                 "failures": status.failures(),
@@ -70,11 +78,18 @@ pub(super) fn tell(
     warn!(
         target: "display",
         reason = %failure.reason,
-        "FSR 3.1 frame generation failed; continuing with normal presentation"
+        mode = mode.name(),
+        "frame generation failed; continuing with normal presentation"
     );
-    crate::crash::note_fact(&format!("fsr frame generation failed: {}", failure.reason));
+    crate::crash::note_fact(&format!(
+        "{} frame generation failed: {}",
+        mode.name(),
+        failure.reason
+    ));
     if let Some(mut told) = told {
-        told.notices
-            .push(ui::strings::frame_gen_failed_notice(failure.at_start));
+        told.notices.push(ui::strings::frame_gen_failed_notice(
+            mode.label(),
+            failure.at_start,
+        ));
     }
 }

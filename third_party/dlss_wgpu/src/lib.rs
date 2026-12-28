@@ -62,6 +62,9 @@ mod nvsdk_ngx;
 #[cfg(not(feature = "mock"))]
 mod sdk;
 
+/// DLSS Frame Generation.
+#[cfg(not(feature = "mock"))]
+pub mod frame_generation;
 /// DLSS Ray Reconstruction.
 #[cfg(not(feature = "mock"))]
 pub mod ray_reconstruction;

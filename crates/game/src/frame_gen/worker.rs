@@ -15,7 +15,7 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::time::Instant;
 
 use bevy::log::{info, warn};
-use bevy::math::{UVec2, Vec2, Vec3};
+use bevy::math::{Mat4, UVec2, Vec2, Vec3};
 use sp_fidelity::frameinterpolation::{
     FFX_FRAMEINTERPOLATION_DISPATCH_DRAW_DEBUG_RESET_INDICATORS,
     FFX_FRAMEINTERPOLATION_DISPATCH_DRAW_DEBUG_TEAR_LINES,
@@ -41,7 +41,7 @@ use sp_fidelity::types::{
 };
 use sp_fidelity_wgpu::{FfxWgpuBackend, FfxWgpuPassTimestamps, ffx_get_interface_wgpu};
 
-use super::FgDebugFlags;
+use super::{FgDebugFlags, FrameGenStatus};
 
 type Backend = Rc<RefCell<FfxWgpuBackend>>;
 
@@ -52,6 +52,8 @@ pub(crate) struct ContextKey {
     pub display_size: UVec2,
     pub backbuffer_format: wgpu::TextureFormat,
     pub outgoing_reconstruction: bool,
+    /// DLSS makes the frames, and not FSR.
+    pub dlss: bool,
 }
 
 /// Camera pose in world space for `ffx_frame_interpolation_prepare`.
@@ -81,6 +83,11 @@ pub(crate) struct FgDispatch {
     pub camera_far: f32,
     pub fov_vertical: f32,
     pub camera: CameraBasis,
+    /// The camera without jitter, for DLSS.
+    #[cfg_attr(not(dlss), allow(dead_code))]
+    pub clip_from_view: Mat4,
+    #[cfg_attr(not(dlss), allow(dead_code))]
+    pub world_from_view: Mat4,
     pub reset: bool,
     pub debug: FgDebugFlags,
     pub timestamps: Option<(wgpu::QuerySet, u32, u32)>,
@@ -93,7 +100,32 @@ pub(crate) enum Request {
 }
 
 pub(crate) type ContextReply = (ContextKey, Result<(), String>);
-pub(crate) type DispatchReply = Result<(wgpu::CommandBuffer, u32), String>;
+pub(crate) type DispatchReply = Result<(Vec<wgpu::CommandBuffer>, u32), String>;
+
+/// What makes the frames now.
+enum Made {
+    Fsr(Box<Live>),
+    #[cfg(dlss)]
+    Dlss(Box<super::dlss::Live>),
+}
+
+impl Made {
+    fn key(&self) -> ContextKey {
+        match self {
+            Made::Fsr(live) => live.key,
+            #[cfg(dlss)]
+            Made::Dlss(live) => live.key,
+        }
+    }
+
+    fn destroy(self) {
+        match self {
+            Made::Fsr(mut live) => live.destroy(),
+            #[cfg(dlss)]
+            Made::Dlss(live) => drop(live),
+        }
+    }
+}
 
 struct Live {
     key: ContextKey,
@@ -117,6 +149,7 @@ pub(crate) fn spawn(
     device: wgpu::Device,
     queue: wgpu::Queue,
     pipeline_cache: Option<std::sync::Arc<wgpu::PipelineCache>>,
+    status: FrameGenStatus,
     requests: Receiver<Request>,
     contexts: Sender<ContextReply>,
     dispatches: Sender<DispatchReply>,
@@ -128,6 +161,7 @@ pub(crate) fn spawn(
                 &device,
                 queue,
                 pipeline_cache,
+                &status,
                 &requests,
                 &contexts,
                 &dispatches,
@@ -142,12 +176,13 @@ fn run(
     device: &wgpu::Device,
     queue: wgpu::Queue,
     pipeline_cache: Option<std::sync::Arc<wgpu::PipelineCache>>,
+    #[cfg_attr(not(dlss), allow(unused_variables))] status: &FrameGenStatus,
     requests: &Receiver<Request>,
     contexts: &Sender<ContextReply>,
     dispatches: &Sender<DispatchReply>,
 ) {
     let (backend, interface) = ffx_get_interface_wgpu(device);
-    backend.borrow_mut().set_queue(queue);
+    backend.borrow_mut().set_queue(queue.clone());
     if pipeline_cache.is_some() {
         backend.borrow_mut().set_pipeline_cache(pipeline_cache);
     }
@@ -155,22 +190,27 @@ fn run(
         backend.borrow_mut().set_fp16_supported(false);
         info!("fsr_fg: 16-bit shaders are off (KJK_FSR_FP16=off)");
     }
-    let mut live: Option<Live> = None;
+    let mut live: Option<Made> = None;
     while let Ok(request) = requests.recv() {
         match request {
             Request::Context(key) => {
-                if live.as_ref().is_some_and(|l| l.key == key) {
+                if live.as_ref().is_some_and(|l| l.key() == key) {
                     let _ = contexts.send((key, Ok(())));
                     continue;
                 }
-                if let Some(mut old) = live.take() {
+                if let Some(old) = live.take() {
                     old.destroy();
                 }
-                let made = crate::crash::catch_panic(|| create(&backend, &interface, key))
-                    .map_err(|panic| {
-                        format!("FSR 3.1 frame generation panicked creating context: {panic}")
-                    })
-                    .and_then(|res| res);
+                let made = crate::crash::catch_panic(|| {
+                    #[cfg(dlss)]
+                    if key.dlss {
+                        return super::dlss::create(device, &queue, status, key)
+                            .map(|live| Made::Dlss(Box::new(live)));
+                    }
+                    create(&backend, &interface, key).map(|live| Made::Fsr(Box::new(live)))
+                })
+                .map_err(|panic| format!("frame generation panicked creating context: {panic}"))
+                .and_then(|res| res);
                 let reply = match made {
                     Ok(made) => {
                         live = Some(made);
@@ -182,17 +222,20 @@ fn run(
             }
             Request::Dispatch(frame) => {
                 let reply = match live.as_mut() {
-                    Some(made) if made.key == frame.key => {
-                        let recorded =
-                            crate::crash::catch_panic(|| dispatch(device, &backend, made, *frame));
+                    Some(made) if made.key() == frame.key => {
+                        let recorded = crate::crash::catch_panic(|| match made {
+                            Made::Fsr(live) => dispatch(device, &backend, live, *frame),
+                            #[cfg(dlss)]
+                            Made::Dlss(live) => super::dlss::dispatch(live, &frame),
+                        });
                         match recorded {
                             Ok(reply) => reply,
                             Err(panic) => {
-                                if let Some(mut old) = live.take() {
+                                if let Some(old) = live.take() {
                                     let _ = crate::crash::catch_panic(|| old.destroy());
                                 }
                                 Err(format!(
-                                    "FSR 3.1 frame generation panicked recording a frame: {panic}"
+                                    "frame generation panicked recording a frame: {panic}"
                                 ))
                             }
                         }
@@ -204,19 +247,19 @@ fn run(
                 }
             }
             Request::Destroy => {
-                if let Some(mut old) = live.take() {
+                if let Some(old) = live.take() {
                     let _ = crate::crash::catch_panic(|| old.destroy());
-                    info!("fsr_fg: released optical flow + frame interpolation contexts");
+                    info!("fsr_fg: released the frame generation contexts");
                 }
             }
         }
     }
-    if let Some(mut old) = live.take() {
+    if let Some(old) = live.take() {
         old.destroy();
     }
 }
 
-fn forced_failure() -> bool {
+pub(super) fn forced_failure() -> bool {
     std::env::var("KJK_FG_FAIL").is_ok_and(|value| value.trim() == "1")
 }
 
@@ -580,7 +623,7 @@ fn dispatch(
         return Err(format!("FSR 3.1 FG GPU job failed: {error}"));
     }
     encoder
-        .map(|encoder| (encoder.finish(), timed))
+        .map(|encoder| (vec![encoder.finish()], timed))
         .ok_or_else(|| "FSR 3.1 FG command encoder was not returned".into())
 }
 
@@ -630,6 +673,7 @@ pub fn gpu_smoke_check() -> Result<String, String> {
             display_size: size,
             backbuffer_format: wgpu::TextureFormat::Bgra8UnormSrgb,
             outgoing_reconstruction: outgoing,
+            dlss: false,
         };
         let mut live = create(&backend, &interface, key)?;
         let mk_tex = |label, format, usage| {
@@ -703,12 +747,14 @@ pub fn gpu_smoke_check() -> Result<String, String> {
                         up: Vec3::Y,
                         forward: Vec3::NEG_Z,
                     },
+                    clip_from_view: Mat4::IDENTITY,
+                    world_from_view: Mat4::IDENTITY,
                     reset: frame_id == 0,
                     debug,
                     timestamps: None,
                 },
             )?;
-            let idx = queue.submit([cmd]);
+            let idx = queue.submit(cmd);
             let _ = device.poll(wgpu::PollType::Wait {
                 submission_index: Some(idx),
                 timeout: None,

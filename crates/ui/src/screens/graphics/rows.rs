@@ -394,7 +394,17 @@ pub const LOW_LATENCY_KEY: &str = "display.low_latency";
 pub(super) const FRAME_GEN_CHOICES: &[(&str, &str)] = &[
     ("off", strings::FRAME_GEN_OFF),
     ("fsr3", strings::FRAME_GEN_FSR3),
+    ("dlss", strings::FRAME_GEN_DLSS),
 ];
+
+/// The values that the Frame Generation row steps through on this card.
+pub fn frame_gen_choices(vm: &ViewModel) -> Vec<&'static str> {
+    FRAME_GEN_CHOICES
+        .iter()
+        .map(|(value, _)| *value)
+        .filter(|value| crate::screens::options::offered(vm, FRAME_GEN_KEY, value))
+        .collect()
+}
 
 pub(super) const LOW_LATENCY_CHOICES: &[(&str, &str)] = &[
     ("off", strings::LOW_LATENCY_OFF),

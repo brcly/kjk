@@ -475,7 +475,8 @@ fn movie_duels_offers(vm: &ViewModel, key: &str, value: &str) -> bool {
 /// Volumetrics at Ultra when it does in an area with a fog grid
 /// (`ViewModel::ultra_volumetrics`).
 /// Lighting at Enhanced Lightmaps is offered when the lighting download is
-/// installed for the game (`ViewModel::baked_lighting`). A
+/// installed for the game (`ViewModel::baked_lighting`). Frame Generation at
+/// DLSS is offered when the card has it (`ViewModel::frame_gen_dlss`). A
 /// choice of Movie Duels' own is offered with Movie Duels installed
 /// (`movie_duels_offers`).
 pub(crate) fn offered(vm: &ViewModel, key: &str, value: &str) -> bool {
@@ -490,6 +491,9 @@ pub(crate) fn offered(vm: &ViewModel, key: &str, value: &str) -> bool {
     }
     if key == LIGHTING_KEY && value == BAKED {
         return vm.baked_lighting;
+    }
+    if key == "display.frame_gen" && value == "dlss" {
+        return vm.frame_gen_dlss;
     }
     movie_duels_offers(vm, key, value)
 }

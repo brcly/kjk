@@ -63,8 +63,8 @@ mod layout;
 mod rows;
 
 use layout::*;
-pub use rows::keys;
 use rows::*;
+pub use rows::{frame_gen_choices, keys};
 
 /// The graphics menu's screen.
 pub const GRAPHICS: &str = "options_graphics";

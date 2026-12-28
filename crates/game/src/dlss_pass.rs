@@ -237,6 +237,18 @@ impl Plugin for KjkDlssPlugin {
                 )
             });
         let slot: SharedDlssSdk = Arc::new(OnceLock::new());
+        #[cfg(feature = "fsr")]
+        let started = {
+            let status = app
+                .world_mut()
+                .get_resource_or_init::<crate::frame_gen::FrameGenStatus>()
+                .clone();
+            let adapter: wgpu::Adapter =
+                (**app.sub_app(RenderApp).world().resource::<RenderAdapter>()).clone();
+            move |sdk: &Arc<Mutex<dlss_wgpu::DlssSdk>>| status.set_dlss(Arc::clone(sdk), adapter)
+        };
+        #[cfg(not(feature = "fsr"))]
+        let started = |_: &Arc<Mutex<dlss_wgpu::DlssSdk>>| {};
         if wants_dlss {
             let Ok(dlss_sdk) = crate::launch_times::timed("app/dlss sdk", || {
                 dlss_wgpu::DlssSdk::new(project_id, wgpu_device)
@@ -244,6 +256,7 @@ impl Plugin for KjkDlssPlugin {
                 info!("DLSS is not supported on this system");
                 return;
             };
+            started(&dlss_sdk);
             let _ = slot.set(Some(dlss_sdk));
             app.insert_resource(DlssSuperResolutionSupported);
             if ray_reconstruction_supported {
@@ -253,6 +266,9 @@ impl Plugin for KjkDlssPlugin {
             let bg_slot = Arc::clone(&slot);
             std::thread::spawn(move || {
                 let sdk = dlss_wgpu::DlssSdk::new(project_id, wgpu_device).ok();
+                if let Some(sdk) = &sdk {
+                    started(sdk);
+                }
                 let _ = bg_slot.set(sdk);
             });
             app.insert_resource(PendingDlssInit {

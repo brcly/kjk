@@ -17,7 +17,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use bevy::log::{info, warn};
-use bevy::math::{UVec2, Vec2};
+use bevy::math::{Mat4, UVec2, Vec2};
 use bevy::render::view::window::frame_gen::{FrameGenPresentContext, WindowPresenter};
 use sp_fidelity_wgpu::presentation::pacing::FramePacingTuning;
 
@@ -139,12 +139,16 @@ pub(crate) struct PendingFgFrame {
     pub camera_far: f32,
     pub fov_vertical: f32,
     pub camera: CameraBasis,
+    pub clip_from_view: Mat4,
+    pub world_from_view: Mat4,
 }
 
 /// Shared bridge between `render.rs` (extract/Core3d) and `FgPresenter` (render_system).
 #[derive(Clone, Default)]
 pub(crate) struct FgBridge {
     pub desired_attached: Arc<AtomicBool>,
+    /// DLSS makes the frames, and not FSR.
+    pub dlss: Arc<AtomicBool>,
     pub pending: Arc<Mutex<Option<PendingFgFrame>>>,
 }
 
@@ -342,6 +346,7 @@ impl FgPresenterInner {
             device.clone(),
             queue.clone(),
             pipeline_cache.clone(),
+            status.clone(),
             worker_req,
             worker_ctx,
             worker_disp,
@@ -491,7 +496,7 @@ impl FgPresenterInner {
             info!("fsr_fg: requesting context {key:?}");
             if self.fg_requests.send(Request::Context(key)).is_err() {
                 self.status
-                    .fail(true, "FSR 3.1 frame-generation worker stopped".into());
+                    .fail(true, "frame-generation worker stopped".into());
                 return false;
             }
         }
@@ -867,6 +872,7 @@ impl FgPresenterInner {
             display_size,
             backbuffer_format: surface_format,
             outgoing_reconstruction: self.outgoing_reconstruction,
+            dlss: self.bridge.dlss.load(Ordering::Acquire),
         };
         if !self.ensure_context(key) {
             return false;
@@ -910,6 +916,8 @@ impl FgPresenterInner {
             camera_far: pending.camera_far,
             fov_vertical: pending.fov_vertical,
             camera: pending.camera,
+            clip_from_view: pending.clip_from_view,
+            world_from_view: pending.world_from_view,
             reset: is_reset,
             debug: self.debug,
             timestamps,
@@ -920,7 +928,7 @@ impl FgPresenterInner {
             .is_err()
         {
             self.status
-                .fail(false, "FSR 3.1 frame-generation worker stopped".into());
+                .fail(false, "frame-generation worker stopped".into());
             return false;
         }
         self.in_flight = Some(InFlightDispatch {
@@ -1005,6 +1013,7 @@ impl FgPresenterInner {
                 display_size,
                 backbuffer_format: config.format,
                 outgoing_reconstruction: self.outgoing_reconstruction,
+                dlss: self.bridge.dlss.load(Ordering::Acquire),
             };
             let _ = self.ensure_context(key);
         }
@@ -1153,6 +1162,7 @@ impl FgPresenterInner {
             display_size,
             backbuffer_format: ctx.surface_config.format,
             outgoing_reconstruction: self.outgoing_reconstruction,
+            dlss: self.bridge.dlss.load(Ordering::Acquire),
         };
         if !self.ensure_context(key) {
             self.status
@@ -1202,6 +1212,8 @@ impl FgPresenterInner {
             camera_far: pending.camera_far,
             fov_vertical: pending.fov_vertical,
             camera: pending.camera,
+            clip_from_view: pending.clip_from_view,
+            world_from_view: pending.world_from_view,
             reset: is_reset,
             debug: self.debug,
             timestamps,
@@ -1213,7 +1225,7 @@ impl FgPresenterInner {
             .is_err()
         {
             self.status
-                .fail(false, "FSR 3.1 frame-generation worker stopped".into());
+                .fail(false, "frame-generation worker stopped".into());
             self.status.set_actively_generating(false);
             self.need_reset = true;
             return needs_reconfig
@@ -1269,7 +1281,7 @@ impl FgPresenterInner {
             }
             Err(_) => {
                 self.status
-                    .fail(false, "FSR 3.1 frame-generation worker disconnected".into());
+                    .fail(false, "frame-generation worker disconnected".into());
                 None
             }
         };
@@ -1404,7 +1416,9 @@ impl FgPresenterInner {
                 latency_frame,
                 false,
             )));
-            let ready = ctx.queue.submit([fg_cmd, compose_encoder.finish()]);
+            let ready = ctx
+                .queue
+                .submit(fg_cmd.into_iter().chain([compose_encoder.finish()]));
             crate::latency::set_next_submission_present_id(None);
             #[cfg(any(windows, target_os = "linux"))]
             let gpu_done = match timeline_wait {

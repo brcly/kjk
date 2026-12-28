@@ -483,8 +483,8 @@ a run. Without the card the choices are hidden and a saved one plays as
 TAA. The SDK's `dev/` libraries (NVIDIA's on-screen debug overlay) are
 for development alone and never ship.
 
-The build also has two DLSS settings on the Graphics menu. Both are hidden
-on a card without DLSS.
+The build also has these DLSS settings on the Graphics menu. They are hidden
+on a card without them.
 
 - **DLSS Ray Reconstruction** (`KJK_RAY_RECONSTRUCTION=on`,
   `crates/game/src/ray_reconstruction.rs`) removes the noise of ray-traced
@@ -495,6 +495,10 @@ on a card without DLSS.
   without that file (tested with driver 620.85.02).
 - **DLSS Model** (`KJK_DLSS_MODEL=k`, or `auto`, `j`, `l`, `m`) picks the AI
   model of DLAA and DLSS. `third_party/dlss_wgpu` adds the call for it.
+- **Frame Generation** at DLSS (`KJK_FG=dlss`, `FSR3-FRAME-GEN.md`) needs an
+  RTX 40 or RTX 50 card and a build with `--features dlss,fsr`. NVIDIA's library
+  for it is `libnvidia-ngx-dlssg.so.310.9.1` on Linux and `nvngx_dlssg.dll` on
+  Windows.
 
 Bevy's `force_disable_dlss` (`dlss_wgpu`'s mock) builds without the SDK
 but leaves Bevy's DLSS module out, so it type-checks none of kjk's DLSS
