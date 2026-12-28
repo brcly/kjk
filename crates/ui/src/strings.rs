@@ -411,6 +411,15 @@ pub const RT_GI_STRENGTH: &str = "RT GI Strength";
 pub const RT_GI_STRENGTH_HELP: &str = "Scales the intensity of ray-traced bounce lighting. It has an effect only while RT Global Illumination is on and can run.";
 pub const RT_REFLECTIONS: &str = "RT Reflections";
 pub const RT_REFLECTIONS_HELP: &str = "Traces a ray for a reflection where Screen-Space Reflections find nothing.\n\nNeeds a graphics card that supports ray tracing, Enhanced lighting, Shadows set to Ultra, anti-aliasing set to TAA, FSR, DLAA or DLSS, and Screen-Space Reflections turned on.";
+pub const DLSS_MODEL: &str = "DLSS Model";
+pub const DLSS_MODEL_AUTO: &str = "Auto";
+pub const DLSS_MODEL_J: &str = "J";
+pub const DLSS_MODEL_K: &str = "K";
+pub const DLSS_MODEL_L: &str = "L";
+pub const DLSS_MODEL_M: &str = "M";
+pub const DLSS_MODEL_HELP: &str = "Chooses which of NVIDIA's AI models draws the picture of DLAA and DLSS. NVIDIA names them with letters.\n\nAuto lets NVIDIA choose. It uses K for DLAA, Quality and Balanced, M for Performance and L for Ultra Performance. J is much like K. It can leave fewer trails behind moving things, but it flickers more. L draws a sharper and steadier picture with fewer trails, but it makes the graphics card work the hardest. M looks much like L and is almost as fast as J and K. L and M run best on RTX 40 and RTX 50 cards.\n\nNeeds an NVIDIA RTX graphics card, and anti-aliasing set to DLAA or DLSS. DLSS Ray Reconstruction has its own model, so this setting has no effect while it runs.\n\nDefault: Auto.";
+pub const RAY_RECONSTRUCTION: &str = "DLSS Ray Reconstruction";
+pub const RAY_RECONSTRUCTION_HELP: &str = "NVIDIA's AI removes the noise from ray-traced light, shadows and reflections. It works together with DLAA or DLSS, and replaces their normal picture processing while it is on. It makes the graphics card work harder.\n\nNeeds an NVIDIA RTX graphics card, Enhanced lighting, Shadows set to Ultra, and anti-aliasing set to DLAA or DLSS.\n\nDefault: Off.";
 pub const MODERN_WATER: &str = "Modern Water";
 pub const WATER_CLASSIC: &str = "Classic";
 pub const WATER_ENHANCED: &str = "Enhanced";
@@ -517,6 +526,9 @@ pub const NEEDS_SSR_ON: &str = "Needs Screen-Space Reflections turned on.";
 pub const NEEDS_VOLUMETRICS_ON: &str = "Needs Volumetrics turned on.";
 pub const NEEDS_RAYS: &str =
     "Needs Enhanced lighting, Ultra (RT) shadows, and TAA, FSR, DLAA or DLSS anti-aliasing.";
+pub const NEEDS_DLSS: &str = "Needs DLAA or DLSS anti-aliasing.";
+pub const DLSS_MODEL_REPLACED: &str =
+    "Has no effect while DLSS Ray Reconstruction is on, which has its own model.";
 pub const NEEDS_RT_GI_ON: &str = "Needs RT Global Illumination turned on.";
 pub const EFFECTS_FULL_SIZE: &str = "Has no effect with Enhanced lighting and anti-aliasing set to Off, TAA, FSR, DLAA or DLSS. Effects are then always drawn at full size.";
 /// What the graphics menu says of what the area being played has.

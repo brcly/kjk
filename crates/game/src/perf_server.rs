@@ -727,6 +727,11 @@ const OPTION_SETTINGS: &[(&str, &[&str])] = &[
         "display.rt_reflections",
         &["KJK_RT_REFLECTIONS", "KJK_RT", "KJK_PHASE6"],
     ),
+    (
+        crate::settings::RAY_RECONSTRUCTION,
+        &["KJK_RAY_RECONSTRUCTION", "KJK_RT", "KJK_PHASE6"],
+    ),
+    (crate::settings::DLSS_MODEL, &["KJK_DLSS_MODEL"]),
     ("display.overlay_key", &["KJK_OVERLAY_KEY"]),
     ("display.msaa", &["KJK_AA"]),
 ];
@@ -800,6 +805,8 @@ fn merge(base: VisualSettings, before: VisualSettings, after: VisualSettings) ->
         rt_gi,
         rt_gi_strength,
         rt_reflections,
+        ray_reconstruction,
+        dlss_model,
         overlay_key
     );
     out

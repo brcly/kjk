@@ -33,6 +33,9 @@ const SUN_REACH: f32 = 600.0;
 // numerical blow-ups. The final radiance is clamped separately. Reservoirs store the weight
 // as a plain f32, so the bound fits the storage.
 const BIG_W_MOST: f32 = 4096.0;
+// The frames that still light is smoothed over, and light that has just changed.
+const HISTORY_MOST: f32 = 64.0;
+const HISTORY_MOVED: f32 = 8.0;
 
 struct RtDirectHeader {
     dims_flags: vec4<u32>,
@@ -56,6 +59,10 @@ struct RtReservoir {
     weights: vec4<f32>,
 }
 
+// `irrad_hist.w` packs two halves: the brightness of a second, faster smoothing,
+// and how many frames the smoothed light holds. The count is never 0 in a used
+// texel, so it goes in the high half, where it keeps the number from being a
+// denormal that a card may write as 0.
 struct RtIrradHistory {
     irrad_hist: vec4<f32>,
     dom_suns: vec4<f32>,
@@ -127,6 +134,22 @@ fn pcg_next(state: ptr<function, u32>) -> f32 {
     let word = ((*state >> ((*state >> 28u) + 4u)) ^ *state) * 277803737u;
     let out = (word >> 22u) ^ word;
     return f32(out & 0xffffffu) / 16777216.0;
+}
+
+// The start of a pixel's random numbers in this frame (pcg3d, by Jarzynski
+// and Olano). A plain sum of the pixel and the frame would give the same
+// numbers to another pixel in the next frame, and the noise would slide over
+// the screen as ripples do on water.
+fn seed_of(pixel: vec2<u32>, pass_no: u32) -> u32 {
+    var v = vec3<u32>(pixel, di_params.header.dims_flags.w * 2u + pass_no) * 1664525u + vec3<u32>(1013904223u);
+    v.x += v.y * v.z;
+    v.y += v.z * v.x;
+    v.z += v.x * v.y;
+    v ^= v >> vec3<u32>(16u);
+    v.x += v.y * v.z;
+    v.y += v.z * v.x;
+    v.z += v.x * v.y;
+    return v.x;
 }
 
 fn tiled_idx(xy: vec2<u32>, tiles_x: u32) -> u32 {
@@ -346,7 +369,7 @@ fn initial_temporal(@builtin(global_invocation_id) gid: vec3<u32>) {
     let world_pos = world_from_screen(tap_uv, depth_val);
     let lin_depth = view_distance(depth_val);
 
-    var rng = (gid.x * 1973u + gid.y * 9277u + di_params.header.dims_flags.w * 26699u) | 1u;
+    var rng = seed_of(gid.xy, 0u);
     var w_sum = 0.0;
     var chosen = NONE_LIGHT;
     var chosen_phat = 0.0;
@@ -501,7 +524,7 @@ fn spatial_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
     let has_n = dot(raw_n, raw_n) > 1e-6;
     let surf_n = select(vec3<f32>(0.0, 1.0, 0.0), normalize(raw_n), has_n);
 
-    var rng = (gid.x * 3181u + gid.y * 7919u + di_params.header.dims_flags.w * 48611u) | 1u;
+    var rng = seed_of(gid.xy, 1u);
     let len_words = arrayLength(&fitted);
 
     var chosen = center.light_data.x;
@@ -571,15 +594,14 @@ fn spatial_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
     }
 
-    res_next[min(idx, RT_DI_PIXELS - 1u)] = RtReservoir(
-        vec4<u32>(chosen, min(m_total, 16u), oct_encode(surf_n), bitcast<u32>(lin_depth)),
-        vec4<f32>(
-            sanitize_scalar(w_sum, 60000.0),
-            sanitize_scalar(big_w, BIG_W_MOST),
-            sanitize_scalar(chosen_phat, 60000.0),
-            sanitize_scalar(vis, 1.0),
-        ),
-    );
+    // The next frame reuses the light this pixel found by itself. If it reused
+    // the neighbours' picks too, the same picks would spread from pixel to
+    // pixel, and the light would drift over the walls in slow patches.
+    var kept = center;
+    if chosen == center.light_data.x {
+        kept.weights.w = sanitize_scalar(vis, 1.0);
+    }
+    res_next[min(idx, RT_DI_PIXELS - 1u)] = kept;
 
     // Evaluate Twin Suns visibility with 2 opposed stratified HW RT shadow rays each.
     // Sun radiance is added at full resolution in `odyssey.wesl` so per-room lamp
@@ -640,12 +662,16 @@ fn spatial_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
     var acc_sun1 = sanitize_scalar(sun1_vis, 1.0);
     var acc_sun2 = sanitize_scalar(sun2_vis, 1.0);
     var hist_len = 1.0;
+    var quick = luma3(rad_cur);
 
     if di_params.tex_dims.z == 0u {
         let motion = textureLoad(motion_tex, tap, 0i).xy;
         let prev_uv = tap_uv - motion;
         if prev_uv.x >= 0.0 && prev_uv.x < 1.0 && prev_uv.y >= 0.0 && prev_uv.y < 1.0 {
-            let pcoord = prev_uv * vec2<f32>(dims) - vec2<f32>(0.5);
+            // Count from the texel's own centre. `tap_uv` lies up to half a texel
+            // beside it, and that step, taken again each frame, would slide the
+            // smoothed light over the wall.
+            let pcoord = vec2<f32>(gid.xy) - motion * vec2<f32>(dims);
             let pbase = vec2<i32>(floor(pcoord));
             let pfrac = clamp(pcoord - vec2<f32>(pbase), vec2<f32>(0.0), vec2<f32>(1.0));
             var h_rad = vec3<f32>(0.0);
@@ -653,10 +679,15 @@ fn spatial_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
             var h_sun1 = 0.0;
             var h_sun2 = 0.0;
             var h_len = 0.0;
+            var h_quick = 0.0;
             var h_w = 0.0;
             let depth_tol = max(lin_depth * 0.06, 0.10);
-            for (var hy = 0; hy <= 1; hy++) {
-                for (var hx = 0; hx <= 1; hx++) {
+            // The four texels around the place come first. The jitter puts a
+            // texel by an edge on another surface every few frames, so the
+            // ring around them helps out where they hold too little of this
+            // surface. Without it, edges would start again and shimmer.
+            for (var hy = -1; hy <= 2; hy++) {
+                for (var hx = -1; hx <= 2; hx++) {
                     let pc = pbase + vec2<i32>(hx, hy);
                     if pc.x < 0 || pc.y < 0 || pc.x >= i32(dims.x) || pc.y >= i32(dims.y) {
                         continue;
@@ -664,7 +695,8 @@ fn spatial_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
                     let pidx = tiled_idx(vec2<u32>(pc), tiles_x);
                     let p_res = res_prev[min(pidx, RT_DI_PIXELS - 1u)];
                     let p_hist = irrad_prev[min(pidx, RT_DI_PIXELS - 1u)];
-                    if p_hist.irrad_hist.w <= 0.0 {
+                    let p_len = unpack2x16float(bitcast<u32>(p_hist.irrad_hist.w));
+                    if p_len.y <= 0.0 {
                         continue;
                     }
                     let p_depth = bitcast<f32>(p_res.light_data.w);
@@ -672,24 +704,27 @@ fn spatial_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
                     if abs(p_depth - lin_depth) > depth_tol || dot(p_n, surf_n) < 0.90 {
                         continue;
                     }
-                    let bw = select(1.0 - pfrac.x, pfrac.x, hx == 1) * select(1.0 - pfrac.y, pfrac.y, hy == 1);
+                    let away = abs(vec2<f32>(f32(hx), f32(hy)) - pfrac);
+                    let near = max(vec2<f32>(1.0) - away, vec2<f32>(0.0));
+                    let ring = max(vec2<f32>(2.0) - away, vec2<f32>(0.0));
+                    let bw = near.x * near.y + 0.02 * ring.x * ring.y;
                     let packed_suns = unpack2x16unorm(bitcast<u32>(p_hist.dom_suns.w));
                     h_rad = h_rad + p_hist.irrad_hist.rgb * bw;
                     h_dom = h_dom + p_hist.dom_suns.xyz * bw;
                     h_sun1 = h_sun1 + packed_suns.x * bw;
                     h_sun2 = h_sun2 + packed_suns.y * bw;
-                    h_len = h_len + p_hist.irrad_hist.w * bw;
+                    h_len = h_len + p_len.y * bw;
+                    h_quick = h_quick + p_len.x * bw;
                     h_w = h_w + bw;
                 }
             }
-            if h_w > 0.05 {
+            if h_w > 0.01 {
                 let inv_h = 1.0 / h_w;
                 let prev_rad = h_rad * inv_h;
                 let prev_dom = h_dom * inv_h;
                 let prev_sun1 = h_sun1 * inv_h;
                 let prev_sun2 = h_sun2 * inv_h;
-                hist_len = min(h_len * inv_h + 1.0, 14.0);
-                let alpha = max(1.0 / hist_len, 0.08);
+                hist_len = min(h_len * inv_h + 1.0, HISTORY_MOST);
                 // Soft firefly guard: cap single-frame sample spikes relative to established history
                 // while still letting genuine bright highlights converge cleanly.
                 let prev_lum = luma3(prev_rad);
@@ -699,6 +734,13 @@ fn spatial_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
                     rad_cur * ((prev_lum * 3.5 + 0.15) / max(cur_lum, 1e-4)),
                     hist_len > 4.0 && cur_lum > prev_lum * 3.5 + 0.15,
                 );
+                // Still light is smoothed over many frames. Where the quick
+                // smoothing leaves the slow one behind, a lamp or a shadow has
+                // moved, and the slow one is cut short to follow it.
+                quick = mix(h_quick * inv_h, luma3(rad_clamped), max(1.0 / hist_len, 0.2));
+                let moved = abs(quick - prev_lum) / (max(quick, prev_lum) + 0.02);
+                hist_len = min(hist_len, 1.0 / mix(1.0 / HISTORY_MOST, 1.0 / HISTORY_MOVED, smoothstep(0.1, 0.35, moved)));
+                let alpha = 1.0 / hist_len;
                 acc_rad = mix(prev_rad, rad_clamped, alpha);
                 acc_dom = mix(prev_dom, dom_cur, alpha);
                 acc_sun1 = mix(prev_sun1, acc_sun1, max(alpha, 0.18));
@@ -711,7 +753,7 @@ fn spatial_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
     let clean_rad = sanitize_hdr(acc_rad);
     let clean_dom = sanitize_signed(acc_dom);
     irrad_next[min(idx, RT_DI_PIXELS - 1u)] = RtIrradHistory(
-        vec4<f32>(clean_rad, hist_len),
+        vec4<f32>(clean_rad, bitcast<f32>(pack2x16float(vec2<f32>(sanitize_scalar(quick, 60000.0), hist_len)))),
         vec4<f32>(clean_dom, suns_packed),
     );
     let packed_texel = pack_rt_di_texel(

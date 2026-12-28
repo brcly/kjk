@@ -131,6 +131,8 @@ pub const SHADOW_RAYS: SystemShader = system_shader!(checked_by_build_script
         "near_cache[",
     ]
 );
+/// The pictures DLSS Ray Reconstruction reads (`reconstruct.rs`).
+pub const RECONSTRUCT: SystemShader = system_shader!(checked_by_build_script "reconstruct.wesl");
 pub const VOLUMETRICS: SystemShader =
     system_shader!(checked_by_build_script "volumetrics.wesl", clamped = ["vol.lights["]);
 pub const SKY_HAZE: SystemShader = system_shader!(checked_by_build_script "sky_haze.wesl");
@@ -174,7 +176,7 @@ pub const GROUND_CANVAS: SystemShader = system_shader!(checked_by_build_script "
 pub const SAND_MAPS: SystemShader = system_shader!(checked_by_build_script "sand_maps.wesl");
 
 /// The hub's shaders but the main shader's modules.
-const OWN: [SystemShader; 36] = [
+const OWN: [SystemShader; 37] = [
     ODYSSEY,
     ODYSSEY_PREPASS,
     LIGHTING,
@@ -199,6 +201,7 @@ const OWN: [SystemShader; 36] = [
     RT_DIRECT,
     RT_GI,
     SHADOW_RAYS,
+    RECONSTRUCT,
     VOLUMETRICS,
     SKY_HAZE,
     FOG_GRID,
@@ -311,7 +314,7 @@ fn mismatched_lengths() -> Vec<String> {
     let source = &main_source();
     let prepass = &ODYSSEY_PREPASS.text();
     let shadow_rays = &SHADOW_RAYS.text();
-    let wanted: [(&str, Option<usize>, usize); 49] = [
+    let wanted: [(&str, Option<usize>, usize); 50] = [
         ("CASTERS", wgsl_const(source, "CASTERS"), shadows::CASTERS),
         (
             "NEAR_BOXES",

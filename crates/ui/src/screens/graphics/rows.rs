@@ -37,6 +37,48 @@ pub(super) struct Row {
     pub(super) seen: bool,
     /// It needs a graphics card that traces rays, and is hidden without one.
     pub(super) rays: bool,
+    /// It needs DLSS Ray Reconstruction, and is hidden without it.
+    pub(super) reconstruction: bool,
+    /// It needs DLSS, and is hidden without it.
+    pub(super) dlss: bool,
+}
+
+/// What this graphics card and the area being played offer, as far as rows
+/// come and go with it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Offer {
+    /// The card traces rays, so the ray-traced rows show.
+    rays: bool,
+    /// The area has a fog grid, so Volumetrics offers Ultra.
+    fog: bool,
+    /// The card has DLSS Ray Reconstruction.
+    reconstruction: bool,
+    /// The card has DLSS.
+    dlss: bool,
+}
+
+impl Offer {
+    pub(super) const ALL: Offer = Offer {
+        rays: true,
+        fog: true,
+        reconstruction: true,
+        dlss: true,
+    };
+
+    pub(super) fn of(vm: &ViewModel) -> Offer {
+        Offer {
+            rays: vm.ultra_shadows,
+            fog: vm.ultra_volumetrics,
+            reconstruction: vm.ray_reconstruction,
+            dlss: vm.antialias.iter().any(|value| value == "dlaa"),
+        }
+    }
+
+    pub(super) fn has(self, row: &Row) -> bool {
+        (self.rays || !row.rays)
+            && (self.reconstruction || !row.reconstruction)
+            && (self.dlss || !row.dlss)
+    }
 }
 
 pub(super) const fn row(
@@ -53,6 +95,8 @@ pub(super) const fn row(
         sub: false,
         seen: true,
         rays: false,
+        reconstruction: false,
+        dlss: false,
     }
 }
 
@@ -107,7 +151,7 @@ pub(super) const DISPLAY: [Row; 6] = [
     )),
 ];
 
-pub(super) const QUALITY: [Row; 16] = [
+pub(super) const QUALITY: [Row; 17] = [
     row(
         "display.preset",
         strings::GRAPHICS_PRESET,
@@ -132,6 +176,15 @@ pub(super) const QUALITY: [Row; 16] = [
         strings::UPSCALING_HELP,
         Kind::Tier,
     )),
+    Row {
+        dlss: true,
+        ..sub(row(
+            DLSS_MODEL,
+            strings::DLSS_MODEL,
+            strings::DLSS_MODEL_HELP,
+            Kind::Step(Values::Choice(DLSS_MODELS, "auto")),
+        ))
+    },
     row(
         SHARPENING,
         strings::SHARPENING,
@@ -206,7 +259,7 @@ pub(super) const QUALITY: [Row; 16] = [
     ),
 ];
 
-pub(super) const LIGHTING_AND_EFFECTS: [Row; 17] = [
+pub(super) const LIGHTING_AND_EFFECTS: [Row; 18] = [
     row(
         "display.tonemap",
         strings::TONEMAP,
@@ -309,6 +362,15 @@ pub(super) const LIGHTING_AND_EFFECTS: [Row; 17] = [
         strings::RT_REFLECTIONS_HELP,
         Kind::Toggle(false),
     )),
+    Row {
+        reconstruction: true,
+        ..rays(row(
+            RAY_RECONSTRUCTION,
+            strings::RAY_RECONSTRUCTION,
+            strings::RAY_RECONSTRUCTION_HELP,
+            Kind::Toggle(false),
+        ))
+    },
 ];
 
 pub(super) const PAGES: [&[Row]; 3] = [&DISPLAY, &QUALITY, &LIGHTING_AND_EFFECTS];
@@ -368,6 +430,15 @@ pub(super) const LIGHTING: &[(&str, &str)] = &[
     ("classic", strings::LIGHTING_CLASSIC),
     ("enhanced", strings::LIGHTING_ENHANCED),
     (BAKED, strings::LIGHTING_BAKED),
+];
+
+/// The AI models of DLAA and DLSS, by NVIDIA's own letters.
+pub(super) const DLSS_MODELS: &[(&str, &str)] = &[
+    ("auto", strings::DLSS_MODEL_AUTO),
+    ("j", strings::DLSS_MODEL_J),
+    ("k", strings::DLSS_MODEL_K),
+    ("l", strings::DLSS_MODEL_L),
+    ("m", strings::DLSS_MODEL_M),
 ];
 
 /// Sharpening's steps. 35% is the default.
@@ -599,6 +670,14 @@ pub(super) fn rays_traced(vm: &ViewModel) -> bool {
     vm.ultra_shadows && !classic_lighting(vm) && setting(vm, SHADOWS_KEY) == ULTRA && temporal(vm)
 }
 
+/// Whether the anti-aliasing is DLAA or DLSS.
+pub(super) fn dlss(vm: &ViewModel) -> bool {
+    matches!(
+        antialias::split(antialias(vm)).0,
+        antialias::DLAA | antialias::DLSS
+    )
+}
+
 /// Whether the setting `key` is one of `off`, `0` and `false`.
 pub(super) fn turned_off(vm: &ViewModel, key: &str, unset: bool) -> bool {
     match setting(vm, key).trim().to_ascii_lowercase().as_str() {
@@ -667,6 +746,13 @@ pub(super) fn lock(vm: &ViewModel, row: &Row) -> Option<&'static str> {
             !turned_off(vm, "display.ssr", true),
             strings::NEEDS_SSR_ON,
         )),
+        (RAY_RECONSTRUCTION, _) => {
+            needs(rays, strings::NEEDS_RAYS).or(needs(dlss(vm), strings::NEEDS_DLSS))
+        }
+        (DLSS_MODEL, _) => needs(dlss(vm), strings::NEEDS_DLSS).or(needs(
+            !(rays && vm.ray_reconstruction && set_or(vm, RAY_RECONSTRUCTION, false)),
+            strings::DLSS_MODEL_REPLACED,
+        )),
         _ => None,
     }
 }
@@ -705,13 +791,13 @@ pub(super) fn size_name(choice: &DisplayChoice) -> String {
 pub fn keys() -> impl Iterator<Item = &'static str> {
     let mut seen = std::collections::BTreeSet::new();
     (0..TABS.len())
-        .flat_map(|tab| rows_of(tab, true).into_iter().map(|row| row.key))
+        .flat_map(|tab| rows_of(tab, Offer::ALL).into_iter().map(|row| row.key))
         .filter(move |key| seen.insert(*key))
 }
 
-/// The rows of tab `tab`, without the ray-traced ones unless `rays`.
-pub(super) fn rows_of(tab: usize, rays: bool) -> Vec<&'static Row> {
-    PAGES[tab].iter().filter(|row| rays || !row.rays).collect()
+/// The rows of tab `tab` that `offer` has.
+pub(super) fn rows_of(tab: usize, offer: Offer) -> Vec<&'static Row> {
+    PAGES[tab].iter().filter(|row| offer.has(row)).collect()
 }
 
 /// Every value a row may show, for the widest of them (`fit_drawn`).

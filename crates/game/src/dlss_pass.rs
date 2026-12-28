@@ -6,6 +6,10 @@
 //! `KJK_DLSS_EXPOSURE=metered` or `KJK_DLSS_REACTIVE_MASK=1` hands the GPU
 //! textures computed in [`crate::exposure::PreNeuralSlot`] directly to NGX /
 //! OptiScaler.
+//!
+//! While [`RayReconstruction`] is on, the same pass runs DLSS Ray
+//! Reconstruction in place of Super Resolution, with the pictures of
+//! [`ViewGuides`].
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -30,11 +34,17 @@ use bevy::render::sync_world::RenderEntity;
 use bevy::render::view::{ExtractedView, ViewTarget, prepare_view_targets};
 use bevy::render::{ExtractSchedule, MainWorld, Render, RenderApp, RenderSystems};
 use dlss_wgpu::DlssFeatureFlags;
+use dlss_wgpu::ray_reconstruction::{
+    DlssRayReconstruction, DlssRayReconstructionRenderParameters,
+    DlssRayReconstructionSpecularGuide,
+};
 use dlss_wgpu::super_resolution::{
     DlssSuperResolution, DlssSuperResolutionExposure, DlssSuperResolutionRenderParameters,
 };
 
 use crate::exposure::{ExposureCaches, ExposureFrame, MeteredExposureEnabled, PreNeuralInputs};
+use crate::ray_reconstruction::{RayReconstruction, ViewGuides};
+use crate::visual_settings::{DlssModel, VisualSettings};
 
 type SharedDlssSdk = Arc<OnceLock<Option<Arc<Mutex<dlss_wgpu::DlssSdk>>>>>;
 
@@ -46,15 +56,32 @@ struct DlssSdk(SharedDlssSdk);
 /// state changes), `DlssStatus::fail` records the failure so `temporal::choose`
 /// falls back to TAA / kjk's own upscaler instead of panicking.
 #[derive(Resource, Clone, Default)]
-pub(crate) struct DlssStatus(Arc<AtomicBool>);
+pub(crate) struct DlssStatus {
+    upscaling: Arc<AtomicBool>,
+    reconstruction: Arc<AtomicBool>,
+}
 
 impl DlssStatus {
     pub(crate) fn failed(&self) -> bool {
-        self.0.load(Ordering::Acquire)
+        self.upscaling.load(Ordering::Acquire)
+    }
+
+    /// Whether Ray Reconstruction failed. DLSS then upscales without it.
+    pub(crate) fn reconstruction_failed(&self) -> bool {
+        self.reconstruction.load(Ordering::Acquire)
+    }
+
+    fn fail_reconstruction(&self, reason: impl std::fmt::Display) {
+        if !self.reconstruction.swap(true, Ordering::AcqRel) {
+            warn!(
+                target: "display",
+                "DLSS Ray Reconstruction failed ({reason}); DLSS upscales without it"
+            );
+        }
     }
 
     pub(crate) fn fail(&self, reason: impl std::fmt::Display) {
-        if !self.0.swap(true, Ordering::AcqRel) {
+        if !self.upscaling.swap(true, Ordering::AcqRel) {
             warn!(
                 target: "display",
                 "DLSS super resolution failed ({reason}); falling back to TAA"
@@ -63,7 +90,8 @@ impl DlssStatus {
     }
 
     pub(crate) fn retry(&self) {
-        self.0.store(false, Ordering::Release);
+        self.upscaling.store(false, Ordering::Release);
+        self.reconstruction.store(false, Ordering::Release);
     }
 }
 
@@ -90,9 +118,74 @@ fn poll_dlss_init(mut commands: Commands, pending: Res<PendingDlssInit>) {
 
 #[derive(Component)]
 pub(crate) struct KjkDlssRenderContext {
-    context: Mutex<DlssSuperResolution>,
+    context: Mutex<Context>,
     perf_quality_mode: DlssPerfQualityMode,
     feature_flags: DlssFeatureFlags,
+    model: DlssModel,
+}
+
+/// NVIDIA's feature a view draws with.
+enum Context {
+    Upscale(DlssSuperResolution),
+    Reconstruct(DlssRayReconstruction),
+}
+
+impl Context {
+    fn new(
+        reconstruct: bool,
+        size: UVec2,
+        mode: DlssPerfQualityMode,
+        flags: DlssFeatureFlags,
+        sdk: &Arc<Mutex<dlss_wgpu::DlssSdk>>,
+        device: &RenderDevice,
+        queue: &RenderQueue,
+    ) -> Result<Self, dlss_wgpu::DlssError> {
+        let sdk = Arc::clone(sdk);
+        if reconstruct {
+            DlssRayReconstructionFeature::new_context(size, mode, flags, sdk, device, queue)
+                .map(Self::Reconstruct)
+        } else {
+            DlssSuperResolutionFeature::new_context(size, mode, flags, sdk, device, queue)
+                .map(Self::Upscale)
+        }
+    }
+
+    fn reconstructs(&self) -> bool {
+        matches!(self, Self::Reconstruct(_))
+    }
+
+    fn upscaled_resolution(&self) -> UVec2 {
+        match self {
+            Self::Upscale(context) => context.upscaled_resolution(),
+            Self::Reconstruct(context) => context.upscaled_resolution(),
+        }
+        .into()
+    }
+
+    fn render_resolution(&self) -> UVec2 {
+        match self {
+            Self::Upscale(context) => context.render_resolution(),
+            Self::Reconstruct(context) => context.render_resolution(),
+        }
+        .into()
+    }
+
+    fn jitter(&self, frame: u32) -> Vec2 {
+        let size = self.render_resolution().to_array();
+        match self {
+            Self::Upscale(context) => context.suggested_jitter(frame, size),
+            Self::Reconstruct(context) => context.suggested_jitter(frame, size),
+        }
+        .into()
+    }
+
+    fn mip_bias(&self) -> f32 {
+        let size = self.render_resolution().to_array();
+        match self {
+            Self::Upscale(context) => context.suggested_mip_bias(size),
+            Self::Reconstruct(context) => context.suggested_mip_bias(size),
+        }
+    }
 }
 
 /// Drops in for `bevy::anti_alias::dlss::DlssPlugin` with `PreNeuralInputs`
@@ -265,6 +358,8 @@ fn prepare_dlss(
     dlss_sdk: Res<DlssSdk>,
     dlss_status: Res<DlssStatus>,
     exposure_frame: Option<Res<ExposureFrame>>,
+    reconstruction: Option<Res<RayReconstruction>>,
+    visual: Option<Res<VisualSettings>>,
     render_device: Res<RenderDevice>,
     render_queue: Res<RenderQueue>,
     frame_count: Res<FrameCount>,
@@ -282,6 +377,8 @@ fn prepare_dlss(
         return;
     };
     let metered = exposure_frame.is_some_and(|frame| frame.metered);
+    let reconstruct = reconstruction.is_some_and(|state| state.on);
+    let model = crate::visual_settings::active(visual.as_deref()).dlss_model;
     for (
         entity,
         view,
@@ -303,75 +400,68 @@ fn prepare_dlss(
         let upscaled_resolution = view.viewport.zw();
         let dlss_feature_flags = feature_flags(metered && has_metered);
 
-        match dlss_context.as_deref_mut() {
-            Some(dlss_context)
-                if upscaled_resolution
-                    == DlssSuperResolutionFeature::upscaled_resolution(
-                        &dlss_context
-                            .context
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner),
-                    )
-                    && dlss.perf_quality_mode == dlss_context.perf_quality_mode
-                    && dlss_feature_flags == dlss_context.feature_flags =>
+        if let Some(context) = dlss_context.as_deref_mut()
+            && dlss.perf_quality_mode == context.perf_quality_mode
+            && dlss_feature_flags == context.feature_flags
+            // Ray Reconstruction has its own model.
+            && (reconstruct || model == context.model)
+        {
+            let context = context
+                .context
+                .get_mut()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if context.upscaled_resolution() == upscaled_resolution
+                && context.reconstructs() == reconstruct
             {
-                let dlss_context = dlss_context
-                    .context
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                let render_resolution =
-                    DlssSuperResolutionFeature::render_resolution(&dlss_context);
-                temporal_jitter.offset = DlssSuperResolutionFeature::suggested_jitter(
-                    &dlss_context,
-                    frame_count.0,
-                    render_resolution,
-                );
-            }
-            _ => {
-                let dlss_context = match DlssSuperResolutionFeature::new_context(
-                    upscaled_resolution,
-                    dlss.perf_quality_mode,
-                    dlss_feature_flags,
-                    Arc::clone(sdk),
-                    &render_device,
-                    &render_queue,
-                ) {
-                    Ok(context) => context,
-                    Err(error) => {
-                        dlss_status.fail(error);
-                        commands.entity(entity).remove::<KjkDlssRenderContext>();
-                        continue;
-                    }
-                };
-
-                // The frame NVIDIA recommends for the mode. Versions of
-                // `dlss_wgpu` before 6.0.1 returned the smallest frame the
-                // runtime accepts. The jitter's cycle and this frame's mip
-                // bias are worked out from it. `temporal::drawn_size` then
-                // sets the frame the camera draws to kjk's own size for
-                // the mode.
-                let render_resolution =
-                    DlssSuperResolutionFeature::render_resolution(&dlss_context);
-                temporal_jitter.offset = DlssSuperResolutionFeature::suggested_jitter(
-                    &dlss_context,
-                    frame_count.0,
-                    render_resolution,
-                );
-                mip_bias.0 = DlssSuperResolutionFeature::suggested_mip_bias(
-                    &dlss_context,
-                    render_resolution,
-                );
-
-                commands.entity(entity).insert((
-                    KjkDlssRenderContext {
-                        context: Mutex::new(dlss_context),
-                        perf_quality_mode: dlss.perf_quality_mode,
-                        feature_flags: dlss_feature_flags,
-                    },
-                    MainPassResolutionOverride(render_resolution),
-                ));
+                temporal_jitter.offset = context.jitter(frame_count.0);
+                continue;
             }
         }
+        sdk.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .set_super_resolution_preset(model as u32);
+        let context = match Context::new(
+            reconstruct,
+            upscaled_resolution,
+            dlss.perf_quality_mode,
+            dlss_feature_flags,
+            sdk,
+            &render_device,
+            &render_queue,
+        ) {
+            Ok(context) => context,
+            Err(error) => {
+                if reconstruct {
+                    dlss_status.fail_reconstruction(error);
+                } else {
+                    dlss_status.fail(error);
+                }
+                commands.entity(entity).remove::<KjkDlssRenderContext>();
+                continue;
+            }
+        };
+
+        // The frame NVIDIA recommends for the mode. Versions of `dlss_wgpu`
+        // before 6.0.1 returned the smallest frame the runtime accepts. The
+        // jitter's cycle and this frame's mip bias are worked out from it.
+        // `temporal::drawn_size` then sets the frame the camera draws to
+        // kjk's own size for the mode.
+        temporal_jitter.offset = context.jitter(frame_count.0);
+        mip_bias.0 = context.mip_bias();
+        let render_resolution = context.render_resolution();
+        info!(
+            target: "display",
+            reconstruct, ?model, ?render_resolution, ?upscaled_resolution, "DLSS made its feature"
+        );
+        commands.entity(entity).insert((
+            KjkDlssRenderContext {
+                context: Mutex::new(context),
+                perf_quality_mode: dlss.perf_quality_mode,
+                feature_flags: dlss_feature_flags,
+                model,
+            },
+            MainPassResolutionOverride(render_resolution),
+        ));
     }
 }
 
@@ -384,6 +474,7 @@ type DlssViewItems<'a> = (
     &'a ViewTarget,
     &'a bevy::core_pipeline::prepass::ViewPrepassTextures,
     Option<&'a PreNeuralInputs>,
+    Option<&'a ViewGuides>,
 );
 
 #[allow(clippy::too_many_arguments)]
@@ -407,11 +498,61 @@ fn dlss_super_resolution(
         view_target,
         prepass_textures,
         pre_neural,
+        guides,
     ) = view.into_inner();
 
     let (Some(prepass_depth_texture), Some(prepass_motion_vectors_texture)) =
         (&prepass_textures.depth, &prepass_textures.motion_vectors)
     else {
+        return;
+    };
+
+    let mut context = dlss_context
+        .context
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Context::Reconstruct(reconstruction) = &mut *context {
+        let Some(guides) = guides else {
+            warn_once!("DLSS Ray Reconstruction has no pictures of the surfaces, it is skipped");
+            return;
+        };
+        let render_resolution = resolution_override.0;
+        let target = view_target.post_process_write();
+        let parameters = DlssRayReconstructionRenderParameters {
+            diffuse_albedo: &guides.diffuse_albedo.default_view,
+            specular_albedo: &guides.specular_albedo.default_view,
+            normals: &guides.normal_roughness.default_view,
+            roughness: None,
+            color: target.source,
+            depth: &prepass_depth_texture.texture.default_view,
+            motion_vectors: &prepass_motion_vectors_texture.texture.default_view,
+            specular_guide: DlssRayReconstructionSpecularGuide::SpecularMotionVectors(
+                &guides.specular_motion.default_view,
+            ),
+            transparency_overlay: None,
+            color_before_transparency: None,
+            screen_space_subsurface_scattering_guide: None,
+            depth_of_field_guide: None,
+            responsivity_mask: None,
+            alpha: None,
+            dlss_output_alpha: None,
+            dlss_output: target.destination,
+            reset: dlss.reset,
+            jitter_offset: (-temporal_jitter.offset).to_array(),
+            partial_texture_size: Some(render_resolution.to_array()),
+            motion_vector_scale: Some((-render_resolution.as_vec2()).to_array()),
+        };
+        let diagnostics = ctx.diagnostic_recorder();
+        let diagnostics = diagnostics.as_deref();
+        let time_span = diagnostics.time_span(ctx.command_encoder(), "dlss_ray_reconstruction");
+        match reconstruction.render(parameters, ctx.command_encoder(), &adapter) {
+            Ok(buffer) => ctx.add_command_buffer(buffer),
+            Err(error) => dlss_status.fail_reconstruction(error),
+        }
+        time_span.end(ctx.command_encoder());
+        return;
+    }
+    let Context::Upscale(upscaler) = &mut *context else {
         return;
     };
 
@@ -458,12 +599,8 @@ fn dlss_super_resolution(
     let diagnostics = diagnostics.as_deref();
     let time_span = diagnostics.time_span(ctx.command_encoder(), "dlss_super_resolution");
 
-    let mut dlss_context = dlss_context
-        .context
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let dlss_command_buffer =
-        match dlss_context.render(render_parameters, ctx.command_encoder(), &adapter) {
+        match upscaler.render(render_parameters, ctx.command_encoder(), &adapter) {
             Ok(buffer) => buffer,
             Err(error) => {
                 dlss_status.fail(error);

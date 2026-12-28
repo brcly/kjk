@@ -137,6 +137,25 @@ import kjk::odyssey_lightmap::{sample_lightmap_bicubic};
 // (`detail_normals.rs`). Zero where the surface has none.
 var<private> detail_normal: vec3<f32>;
 }
+@if(SURFACE_GUIDES) {
+// What the surface is like, for DLSS Ray Reconstruction
+// (`ray_reconstruction.rs`): its own colour with its roughness, and its
+// reflectance with the strength of the reflection it asks for.
+var<private> guide_colour: vec4<f32> = vec4<f32>(0.5, 0.5, 0.5, 1.0);
+var<private> guide_shine: vec4<f32> = vec4<f32>(0.0);
+
+// Adds the reflection the surface asks for in the frame's alpha (`ssr.wesl`).
+fn guide_reflection(alpha: f32) {
+    if alpha < 2.5 {
+        return;
+    }
+    let code = u32(alpha - 2.0 + 0.5) & 255u;
+    let rough = f32(min(code >> 4u, 15u)) / 15.0 * 0.52;
+    let strength = f32(code & 15u) / 15.0;
+    guide_colour.a = min(guide_colour.a, rough);
+    guide_shine = vec4<f32>(max(guide_shine.rgb, vec3<f32>(mix(0.04, 0.72, strength) * strength)), strength);
+}
+}
 
 // The reflections' code in the frame's alpha (`ssr.wesl`) holds, above its
 // roughness and strength bins, how much sky this texel sees: 0 where that
@@ -1623,6 +1642,10 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
 }
 @if(DETAIL_NORMAL) {
     detail_normal = select(vec3<f32>(0.0), shade_normal, raw_has_normal);
+}
+@if(SURFACE_GUIDES) {
+    guide_colour = vec4<f32>(clamp(decode_22(base.rgb) * (1.0 - pbr.metalness), vec3<f32>(0.0), vec3<f32>(1.0)), pbr.roughness);
+    guide_shine = vec4<f32>(clamp(pbr.f0, vec3<f32>(0.0), vec3<f32>(1.0)), 0.0);
 }
     var pbr_spec = vec3<f32>(0.0);
 @if(HAS_DIR_LIGHTMAP_TEX) {
@@ -4295,6 +4318,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 struct FragmentOut {
     @location(0) colour: vec4<f32>,
     @location(1) normal: vec2<f32>,
+@if(SURFACE_GUIDES)
+    @location(2) surface_colour: vec4<f32>,
+@if(SURFACE_GUIDES)
+    @location(3) surface_shine: vec4<f32>,
 }
 
 // `detail_normal` folded onto an octahedron around the up axis, or
@@ -4321,7 +4348,15 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool, @if(MOVING_
     built_place = moved;
 }
     let value = with_ground_map(in, shade(in, is_front));
-    return FragmentOut(value, encode_detail_normal());
+    var out: FragmentOut;
+    out.colour = value;
+    out.normal = encode_detail_normal();
+@if(SURFACE_GUIDES) {
+    guide_reflection(value.a);
+    out.surface_colour = guide_colour;
+    out.surface_shine = guide_shine;
+}
+    return out;
 }
 }
 }
@@ -4453,15 +4488,28 @@ fn sand_seen(in: VertexOutput) -> VertexOutput {
 struct SandOut {
     @location(0) colour: vec4<f32>,
     @location(1) normal: vec2<f32>,
+@if(SURFACE_GUIDES)
+    @location(2) surface_colour: vec4<f32>,
+@if(SURFACE_GUIDES)
+    @location(3) surface_shine: vec4<f32>,
     @builtin(frag_depth) depth: f32,
 }
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> SandOut {
     let hit = sand_seen(in);
+    var out: SandOut;
     if sand_hidden {
-        return SandOut(vec4<f32>(0.0), vec2<f32>(0.0), 0.0);
+        return out;
     }
-    return SandOut(with_ground_map(hit, shade(hit, is_front)), encode_detail_normal(), hit.position.z);
+    out.colour = with_ground_map(hit, shade(hit, is_front));
+    out.normal = encode_detail_normal();
+    out.depth = hit.position.z;
+@if(SURFACE_GUIDES) {
+    guide_reflection(out.colour.a);
+    out.surface_colour = guide_colour;
+    out.surface_shine = guide_shine;
+}
+    return out;
 }
 } @else {
 struct SandOut {

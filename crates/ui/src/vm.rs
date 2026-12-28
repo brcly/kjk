@@ -1956,6 +1956,9 @@ pub struct ViewModel {
     /// Shadows at Ultra is offered: the graphics card can trace rays
     /// (`display.shadows`).
     pub ultra_shadows: bool,
+    /// This build, the graphics card and its driver have DLSS Ray
+    /// Reconstruction (`display.ray_reconstruction`).
+    pub ray_reconstruction: bool,
     /// Volumetrics at Ultra is offered: the graphics card can trace rays,
     /// and the area has a fog grid from its look file, which is the only
     /// thing Ultra draws differently (`display.volumetrics`).

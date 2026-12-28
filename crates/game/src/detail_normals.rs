@@ -26,6 +26,9 @@
 //! Every pipeline queued for such a view's main opaque pass is given the
 //! second target (`add_target`), writing nothing. `OdysseyMaterial` makes
 //! its own write.
+//!
+//! While DLSS Ray Reconstruction runs, the pass has two more targets, which
+//! hold what each surface is like (`ray_reconstruction::ViewSurfaces`).
 
 use bevy::camera::{MainPassResolutionOverride, Viewport};
 use bevy::core_pipeline::core_3d::{
@@ -52,6 +55,7 @@ use bevy::render::{Render, RenderApp, RenderStartup, RenderSystems};
 use bevy::shader::ShaderDefVal;
 
 use crate::passes::SsrEnabled;
+use crate::ray_reconstruction::{SURFACE_FORMAT, ViewSurfaces};
 
 pub(crate) const FORMAT: TextureFormat = TextureFormat::Rg16Float;
 
@@ -147,6 +151,28 @@ pub fn target(write_mask: ColorWrites) -> Option<ColorTargetState> {
     })
 }
 
+/// One of the two surface targets of Ray Reconstruction.
+pub fn surface_target(write_mask: ColorWrites) -> Option<ColorTargetState> {
+    Some(ColorTargetState {
+        format: SURFACE_FORMAT,
+        blend: None,
+        write_mask,
+    })
+}
+
+/// A surface target of Ray Reconstruction, emptied to `clear` first.
+fn surface(texture: &CachedTexture, clear: LinearRgba) -> RenderPassColorAttachment<'_> {
+    RenderPassColorAttachment {
+        view: &texture.default_view,
+        depth_slice: None,
+        resolve_target: None,
+        ops: Operations {
+            load: LoadOp::Clear(clear.into()),
+            store: StoreOp::Store,
+        },
+    }
+}
+
 /// Whether `descriptor` is a 1-sample prepass pipeline with normal and motion
 /// targets and empty deferred slots (`[Some(Rgba16Float), Some(Rg16Float), None, None]`),
 /// which receives the `R32Uint` surface-ID attachment at slot 2 on HW RT GPUs
@@ -175,8 +201,13 @@ pub fn prepass_surface_id_target(write_mask: ColorWrites) -> Option<ColorTargetS
 
 fn add_target(descriptor: &mut RenderPipelineDescriptor) {
     if takes_target(descriptor) {
+        let surfaces = crate::ray_reconstruction::in_view(&descriptor.vertex.shader_defs);
         if let Some(fragment) = descriptor.fragment.as_mut() {
             fragment.targets.push(target(ColorWrites::empty()));
+            if surfaces {
+                let unwritten = surface_target(ColorWrites::empty());
+                fragment.targets.extend([unwritten.clone(), unwritten]);
+            }
         }
         return;
     }
@@ -240,6 +271,7 @@ fn main_pass(
         &ViewDepthStencilTexture,
         Option<&MainPassResolutionOverride>,
         Option<&ViewDetailNormals>,
+        Option<&ViewSurfaces>,
         Option<&ViewPrepassTextures>,
         Has<NormalPrepass>,
         Has<SsrEnabled>,
@@ -257,6 +289,7 @@ fn main_pass(
         depth,
         resolution_override,
         normals,
+        surfaces,
         prepass,
         normal_prepass,
         reflects,
@@ -280,7 +313,7 @@ fn main_pass(
             resolve_target: None,
             ops: Operations {
                 load: LoadOp::Clear(LinearRgba::new(UNWRITTEN, UNWRITTEN, 0.0, 0.0).into()),
-                store: if reflects {
+                store: if reflects || surfaces.is_some() {
                     StoreOp::Store
                 } else {
                     StoreOp::Discard
@@ -304,12 +337,20 @@ fn main_pass(
             times.tie(ctx.command_encoder(), &normal.texture.default_view, &pairs);
             Some(pairs)
         });
-    let color_attachments = [Some(target.get_color_attachment()), normals];
-    let attachments = if color_attachments[1].is_some() {
-        &color_attachments[..]
-    } else {
-        &color_attachments[..1]
+    // Without a surface, the colour is NVIDIA's advice for the sky and
+    // nothing is reflected.
+    let color_attachments = [
+        Some(target.get_color_attachment()),
+        normals,
+        surfaces.map(|s| surface(&s.colour, LinearRgba::new(0.5, 0.5, 0.5, 1.0))),
+        surfaces.map(|s| surface(&s.shine, LinearRgba::new(0.0, 0.0, 0.0, 0.0))),
+    ];
+    let count = match (&color_attachments[1], surfaces) {
+        (None, _) => 1,
+        (Some(_), None) => 2,
+        (Some(_), Some(_)) => 4,
     };
+    let attachments = &color_attachments[..count];
     let mut render_pass = ctx.begin_tracked_render_pass(RenderPassDescriptor {
         label: Some("main_opaque_pass_3d"),
         color_attachments: attachments,

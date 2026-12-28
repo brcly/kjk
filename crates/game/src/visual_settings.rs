@@ -177,6 +177,31 @@ impl OverlayKey {
     }
 }
 
+/// NVIDIA's AI model for DLAA and DLSS (`display.dlss_model`), with its
+/// number in NVIDIA's SDK (`NVSDK_NGX_DLSS_Hint_Render_Preset`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DlssModel {
+    /// NVIDIA's own choice for each quality mode.
+    #[default]
+    Auto = 0,
+    J = 10,
+    K = 11,
+    L = 12,
+    M = 13,
+}
+
+impl DlssModel {
+    pub fn named(name: &str) -> Self {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "j" => Self::J,
+            "k" => Self::K,
+            "l" => Self::L,
+            "m" => Self::M,
+            _ => Self::Auto,
+        }
+    }
+}
+
 /// Live reactive visual settings shared between main world and render world.
 #[derive(Resource, ExtractResource, Clone, Copy, Debug, PartialEq)]
 #[extract_app(bevy::render::RenderApp)]
@@ -205,6 +230,9 @@ pub struct VisualSettings {
     pub rt_gi: bool,
     pub rt_gi_strength: f32,
     pub rt_reflections: bool,
+    /// DLSS Ray Reconstruction (`ray_reconstruction`).
+    pub ray_reconstruction: bool,
+    pub dlss_model: DlssModel,
     pub overlay_key: OverlayKey,
 }
 
@@ -233,6 +261,8 @@ impl VisualSettings {
             rt_gi: false,
             rt_gi_strength: 1.0,
             rt_reflections: false,
+            ray_reconstruction: false,
+            dlss_model: DlssModel::Auto,
             overlay_key: OverlayKey::Off,
         }
     }
@@ -296,6 +326,7 @@ impl VisualSettings {
             self.rt_direct = RtDirectMode::Off;
             self.rt_gi = false;
             self.rt_reflections = false;
+            self.ray_reconstruction = false;
         } else {
             if let Some(v) = env.rt_direct {
                 self.rt_direct = v;
@@ -306,6 +337,12 @@ impl VisualSettings {
             if let Some(v) = env.rt_reflections {
                 self.rt_reflections = v;
             }
+            if let Some(v) = env.ray_reconstruction {
+                self.ray_reconstruction = v;
+            }
+        }
+        if let Some(v) = env.dlss_model {
+            self.dlss_model = v;
         }
         if let Some(v) = env.rt_gi_strength {
             self.rt_gi_strength = v;
@@ -489,6 +526,8 @@ pub struct EnvOverrides {
     pub rt_gi: Option<bool>,
     pub rt_gi_strength: Option<f32>,
     pub rt_reflections: Option<bool>,
+    pub ray_reconstruction: Option<bool>,
+    pub dlss_model: Option<DlssModel>,
     pub overlay_key: Option<OverlayKey>,
 }
 
@@ -561,6 +600,8 @@ impl EnvOverrides {
             rt_gi: bool_var("KJK_RTGI"),
             rt_gi_strength: float_var("KJK_RTGI_STRENGTH", RT_GI_RANGE.0, RT_GI_RANGE.1),
             rt_reflections: bool_var("KJK_RT_REFLECTIONS"),
+            ray_reconstruction: bool_var("KJK_RAY_RECONSTRUCTION"),
+            dlss_model: get("KJK_DLSS_MODEL").as_deref().map(DlssModel::named),
             overlay_key: get("KJK_OVERLAY_KEY").as_deref().map(OverlayKey::named),
         }
     }
@@ -637,6 +678,8 @@ pub fn probes() -> sim::probe::Checks {
         && !defaults.rt_gi
         && (defaults.rt_gi_strength - 1.0).abs() < 1e-6
         && !defaults.rt_reflections
+        && !defaults.ray_reconstruction
+        && defaults.dlss_model == DlssModel::Auto
         && defaults.overlay_key == OverlayKey::Off;
 
     let ao_mig_ok = AmbientOcclusion::named("on") == AmbientOcclusion::High

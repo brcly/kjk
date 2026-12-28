@@ -68,6 +68,7 @@ pub mod rain_fall;
 pub mod rain_runoff;
 pub mod rain_splashes;
 pub mod ray_structures;
+pub mod reconstruct;
 mod remote_view;
 pub mod render_hub;
 mod room_flat_light;

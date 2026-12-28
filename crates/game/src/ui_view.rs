@@ -691,6 +691,7 @@ pub(crate) fn return_to_menu(world: &mut World, notice: Option<String>) {
             displays: prev.displays,
             antialias: prev.antialias,
             ultra_shadows: prev.ultra_shadows,
+            ray_reconstruction: prev.ray_reconstruction,
             baked_lighting: crate::lighting_bakes::offered(),
             fsr_failed: prev.fsr_failed,
             frame_gen_available: prev.frame_gen_available,

@@ -50,6 +50,7 @@ pub struct CameraPipelineKey {
     rt_direct_in_shaders: bool,
     compute_shadow_rays_in_shaders: bool,
     rt_gi: bool,
+    ray_reconstruction: bool,
     fitted_in_shaders: bool,
     traced_in_shaders: bool,
     sun_stencil_in_shaders: bool,
@@ -68,6 +69,7 @@ pub struct SceneCameraFeatures<'w> {
     load_check: Res<'w, crate::prepasses::LoadCheck>,
     ray_queries: Option<Res<'w, crate::render_options::RayQueries>>,
     scenes: Option<Res<'w, ActiveScenes>>,
+    reconstruction: Option<Res<'w, crate::ray_reconstruction::RayReconstruction>>,
 }
 
 struct DerivedCameraFlags {
@@ -86,6 +88,7 @@ struct DerivedCameraFlags {
     exposure_on: bool,
     rt_direct_on: bool,
     rt_gi_on: bool,
+    ray_reconstruction: bool,
     legacy_blend: bool,
     decode_before_bloom: bool,
     classic_dlss_guard: bool,
@@ -159,9 +162,11 @@ impl SceneCameraFeatures<'_> {
         let rt_direct_on = legacy_blend && rt_direct_wanted;
         let rt_gi_on =
             legacy_blend && traced && (visual.rt_gi || rt_direct_wanted || visual.rt_reflections);
+        let ray_reconstruction = self.reconstruction.as_deref().is_some_and(|state| state.on);
         let rt_needs = traced && (rt_direct_wanted || visual.rt_gi);
         let motion = used.temporal() || (legacy_blend && rt_needs);
-        let normals = ao_level.is_some() || ssr_on || (legacy_blend && rt_needs);
+        let normals =
+            ao_level.is_some() || ssr_on || ray_reconstruction || (legacy_blend && rt_needs);
         let depth_needed = motion
             || normals
             || vol_on
@@ -183,6 +188,7 @@ impl SceneCameraFeatures<'_> {
             exposure_on,
             rt_direct_on,
             rt_gi_on,
+            ray_reconstruction,
             legacy_blend,
             decode_before_bloom,
             classic_dlss_guard,
@@ -250,6 +256,7 @@ impl SceneCameraFeatures<'_> {
             rt_direct_in_shaders: crate::render_options::rt_direct_in_shaders(),
             compute_shadow_rays_in_shaders: crate::render_options::compute_shadow_rays_in_shaders(),
             rt_gi: d.rt_gi_on,
+            ray_reconstruction: d.ray_reconstruction,
             fitted_in_shaders: crate::light_mode::in_shaders(),
             traced_in_shaders: crate::render_options::traced_in_shaders(),
             sun_stencil_in_shaders: crate::light_mode::sun_stencil_in_shaders(),
@@ -302,6 +309,9 @@ pub fn attach_camera_features(camera: &mut EntityCommands, features: &SceneCamer
     }
     if d.rt_gi_on {
         camera.insert(crate::passes::RtGiEnabled);
+    }
+    if d.ray_reconstruction {
+        camera.insert(crate::ray_reconstruction::view_filter(true));
     }
 }
 

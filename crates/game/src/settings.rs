@@ -1396,7 +1396,7 @@ const V0_24_0_EFFECTS: [(&str, &str); 5] = [
     ("display.rt_reflections", "true"),
 ];
 
-const DEFAULTS: [(&str, &str); 97] = [
+const DEFAULTS: [(&str, &str); 99] = [
     ("mouse.sensitivity", "0.50"),
     ("pad.sensitivity", "0.50"),
     (ui::screens::options::ADS_SENSITIVITY, "1"),
@@ -1448,6 +1448,8 @@ const DEFAULTS: [(&str, &str); 97] = [
     ("display.rt_gi", "false"),
     ("display.rt_gi_strength", "1.00"),
     ("display.rt_reflections", "false"),
+    (RAY_RECONSTRUCTION, "false"),
+    (DLSS_MODEL, "auto"),
     ("display.overlay_key", "off"),
     (ANISOTROPY, "16"),
     (CLOTH, "medium"),
@@ -1925,6 +1927,7 @@ fn page_keys(page: &str) -> &'static [&'static str] {
             "display.rt_gi",
             "display.rt_gi_strength",
             "display.rt_reflections",
+            RAY_RECONSTRUCTION,
         ],
         "options_interface" => &[
             ui::draw::MenuWidth::SETTING,
@@ -2024,6 +2027,11 @@ pub const UNDO_ON_START: &str = "display.undo_on_start";
 /// How many times KOTOR's density the Ultra path's grass shapes grow at
 /// (`grass_blades`): 1, 2 or 4.
 pub const GRASS_DENSITY: &str = "display.grass_density";
+
+/// Whether DLSS Ray Reconstruction runs where it can (`ray_reconstruction`).
+pub const RAY_RECONSTRUCTION: &str = ui::screens::options::RAY_RECONSTRUCTION;
+/// The AI model of DLAA and DLSS (`visual_settings::DlssModel`).
+pub const DLSS_MODEL: &str = ui::screens::options::DLSS_MODEL;
 
 /// Graphics keys managed by `display.preset`; changing any of them manually
 /// flips `display.preset` to `"custom"`.
@@ -3011,8 +3019,9 @@ impl Settings {
     /// Live reactive visual settings built from the saved values without env overrides.
     pub(crate) fn visual_settings_without_env(&self) -> crate::visual_settings::VisualSettings {
         use crate::visual_settings::{
-            BLOOM_BASE, BLOOM_RANGE, EXPOSURE_RANGE, OverlayKey, RT_GI_RANGE, STRENGTH_RANGE,
-            SsrQuality, TonemapMode, VOLUMETRICS_RANGE, VisualSettings, VolumetricsQuality,
+            BLOOM_BASE, BLOOM_RANGE, DlssModel, EXPOSURE_RANGE, OverlayKey, RT_GI_RANGE,
+            STRENGTH_RANGE, SsrQuality, TonemapMode, VOLUMETRICS_RANGE, VisualSettings,
+            VolumetricsQuality,
         };
         let get = |key: &str| self.values.get(key).map(String::as_str);
         let bool_or = |key: &str, default: bool| {
@@ -3086,6 +3095,8 @@ impl Settings {
             rt_gi: bool_or("display.rt_gi", true),
             rt_gi_strength: f32_or("display.rt_gi_strength", 1.0, RT_GI_RANGE.0, RT_GI_RANGE.1),
             rt_reflections: bool_or("display.rt_reflections", true),
+            ray_reconstruction: bool_or(RAY_RECONSTRUCTION, false),
+            dlss_model: get(DLSS_MODEL).map_or(DlssModel::Auto, DlssModel::named),
             overlay_key: get("display.overlay_key").map_or(OverlayKey::Off, OverlayKey::named),
         }
     }

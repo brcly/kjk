@@ -5617,6 +5617,12 @@ impl Material for OdysseyMaterial {
                 fragment
                     .targets
                     .push(kjk_game::detail_normals::target(ColorWrites::ALL));
+                // DLSS Ray Reconstruction reads what the surface is like.
+                if kjk_game::ray_reconstruction::in_view(&descriptor.vertex.shader_defs) {
+                    fragment.shader_defs.push("SURFACE_GUIDES".into());
+                    let written = kjk_game::detail_normals::surface_target(ColorWrites::ALL);
+                    fragment.targets.extend([written.clone(), written]);
+                }
             }
             canonicalize_shader_defs(&mut fragment.shader_defs);
         }

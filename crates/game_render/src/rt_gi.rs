@@ -76,9 +76,11 @@ const SUN_REACH: f32 = 600.0;
 const NEAR_MOMENT_CAP: f32 = 5.65;
 const FAR_MOMENT_CAP: f32 = 18.0;
 /// Per-cascade temporal hysteresis (C1 is staggered 4x, so its alpha is larger per update).
-const ALPHA_NEAR: f32 = 0.08;
+/// The near and far values are low because each probe traces only 32 rays per update. At 0.08 and
+/// 0.22 the bounced light visibly wavered on still walls.
+const ALPHA_NEAR: f32 = 0.03;
 const ALPHA_DYN: f32 = 0.24;
-const ALPHA_FAR: f32 = 0.22;
+const ALPHA_FAR: f32 = 0.08;
 /// Hysteresis in cells around each snap boundary to prevent origin ping-pong during bob/jumps.
 const ORIGIN_HYSTERESIS: f32 = 0.25;
 /// Frames after the last combat light during which dynamic bounce GI decays to zero.

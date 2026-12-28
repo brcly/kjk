@@ -1283,10 +1283,15 @@ fn offer(
     temporal: Option<Res<crate::temporal::Temporal>>,
     screen_modes: Res<ScreenModes>,
     rays: Option<Res<crate::render_options::RayQueries>>,
+    reconstruction: Option<Res<crate::ray_reconstruction::RayReconstruction>>,
 ) {
     let Some(mut ui) = ui else {
         return;
     };
+    let reconstruction = reconstruction.is_some_and(|state| state.available);
+    if ui.vm.ray_reconstruction != reconstruction {
+        ui.vm.ray_reconstruction = reconstruction;
+    }
     // Shadows at Ultra, where the card traces rays.
     let ultra = rays.is_some_and(|rays| rays.available);
     if ui.vm.ultra_shadows != ultra {

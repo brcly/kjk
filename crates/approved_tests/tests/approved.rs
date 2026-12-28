@@ -11250,7 +11250,7 @@ fn program_image(bytes: &[u8]) -> Result<(original_find::Image<'_>, bool), Strin
     }
 }
 
-const PREPASS_READERS: [(&str, &str); 37] = [
+const PREPASS_READERS: [(&str, &str); 38] = [
     (
         "hiz.rs",
         "The depth pyramid that the reflections march through reads the depth, only on views with `SsrEnabled`. `ssr::mark` declares `ssr` (`PrepassNeeds`) with full depth for those views.",
@@ -11290,6 +11290,10 @@ const PREPASS_READERS: [(&str, &str); 37] = [
     (
         "upscale.rs",
         "kjk's upscaler reads the depth and the motion. `temporal::apply` declares `Need::TEMPORAL` for it.",
+    ),
+    (
+        "reconstruct.rs",
+        "The pass that makes DLSS Ray Reconstruction's guides reads full depth, normals and motion. `ray_reconstruction::choose` declares `ray reconstruction` (`PrepassNeeds`) for it.",
     ),
     (
         "reshade.rs",

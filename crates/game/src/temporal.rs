@@ -381,7 +381,12 @@ fn drawn_size(
         &bevy::render::view::ExtractedView,
         &mut bevy::camera::MainPassResolutionOverride,
     )>,
+    reconstruction: Option<Res<crate::ray_reconstruction::RayReconstruction>>,
 ) {
+    // Ray Reconstruction takes only the very frame NVIDIA names.
+    if reconstruction.is_some_and(|state| state.on) {
+        return;
+    }
     use bevy::anti_alias::dlss::DlssPerfQualityMode as Mode;
     for (dlss, view, mut size) in &mut views {
         let scale = match dlss.perf_quality_mode {

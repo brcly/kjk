@@ -261,6 +261,7 @@ pub mod progress;
 pub mod project_props;
 pub mod quad_batch;
 pub mod ragdolls;
+pub mod ray_reconstruction;
 pub mod recoil;
 pub mod redo;
 pub mod replacement;

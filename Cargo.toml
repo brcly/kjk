@@ -289,6 +289,8 @@ wgpu-core = { path = "third_party/wgpu-core" }
 # Low latency mode on NVIDIA cards: the swapchain's `VkSwapchainLatencyCreateInfoNV`
 # (`Surface::set_latency_mode`, third_party/README.md).
 wgpu-hal = { path = "third_party/wgpu-hal" }
+# With a choice of DLSS's AI model (third_party/README.md).
+dlss_wgpu = { path = "third_party/dlss_wgpu" }
 gilrs = { path = "third_party/gilrs" }
 gilrs-core = { path = "third_party/gilrs-core" }
 # kjk Studio's move, rotate and scale handles (transform-gizmo-egui), carried

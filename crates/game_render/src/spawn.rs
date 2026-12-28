@@ -169,6 +169,8 @@ impl Plugin for ScenePlugin {
             .add_plugins((
                 kjk_game::detail_normals::DetailNormalsPlugin,
                 crate::shadow_rays::ShadowRaysPlugin,
+                kjk_game::ray_reconstruction::RayReconstructionPlugin,
+                crate::reconstruct::ReconstructPlugin,
                 kjk_game::surroundings::SurroundingsPlugin,
             ))
             .add_plugins(crate::atmosphere::WeatherAndFogPlugin)

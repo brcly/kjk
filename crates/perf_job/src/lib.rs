@@ -205,6 +205,8 @@ pub const LIVE_SETTINGS: &[&str] = &[
     "KJK_RTGI",
     "KJK_RTGI_STRENGTH",
     "KJK_RT_REFLECTIONS",
+    "KJK_RAY_RECONSTRUCTION",
+    "KJK_DLSS_MODEL",
     "KJK_OVERLAY_KEY",
     "KJK_AA",
     "KJK_FLORA_VARIANT",

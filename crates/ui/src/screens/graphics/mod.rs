@@ -51,8 +51,9 @@ use crate::paint::{ControlState, ListView, Look, Row as ListRow};
 use crate::screen::{Pointer, Remembered, Screen, ScreenId, Visit};
 use crate::screens::key_mapping;
 use crate::screens::options::{
-    ANISOTROPY_KEY, ANTIALIAS, AO_KEY, BAKED, CLOTH_KEY, FRAME_LIMIT, LIGHTING_KEY, SHADOWS_KEY,
-    SHARPENING, ULTRA, Values, antialias_label, offered, set_or, setting,
+    ANISOTROPY_KEY, ANTIALIAS, AO_KEY, BAKED, CLOTH_KEY, DLSS_MODEL, FRAME_LIMIT, LIGHTING_KEY,
+    RAY_RECONSTRUCTION, SHADOWS_KEY, SHARPENING, ULTRA, Values, antialias_label, offered, set_or,
+    setting,
 };
 use crate::skin::Source;
 use crate::strings;
@@ -86,7 +87,7 @@ const TABS: [(&str, &str, &str); 3] = [
 ];
 
 /// The row copies of the layouts and their parts.
-const COPIES: usize = 17;
+const COPIES: usize = 18;
 const ROWS: Numbered = Numbered::new("BTN_ROW#", COPIES);
 const NAMES: Numbered = Numbered::new("LBL_NAME#", COPIES);
 const SUBS: Numbered = Numbered::new("LBL_SUB#", COPIES);
@@ -141,10 +142,8 @@ pub struct Graphics {
     /// The window mode and size chosen but not applied yet. They are kept
     /// by name, since `vm.displays` changes as the window does.
     staged: Option<(String, String)>,
-    /// The card traces rays, so the ray-traced rows show, and the area has
-    /// a fog grid, so Volumetrics offers Ultra
-    /// (`ViewModel::ultra_shadows`, `ViewModel::ultra_volumetrics`).
-    rays: (bool, bool),
+    /// What this card and this area offer.
+    offer: Offer,
     /// The datapad may show: the window is wide enough for it
     /// (`DATAPAD_SHAPE`), and no conversation or cutscene holds the screen
     /// with its own camera.
@@ -209,7 +208,7 @@ impl Graphics {
             first: 0,
             shown: COPIES,
             staged: None,
-            rays: (vm.ultra_shadows, vm.ultra_volumetrics),
+            offer: Offer::of(vm),
             docks: true,
             focus: None,
             places: Places::default(),
@@ -245,7 +244,7 @@ impl Graphics {
 
     /// The open tab's rows, without those this card cannot use.
     fn rows(&self) -> Vec<&'static Row> {
-        rows_of(self.tab, self.rays.0)
+        rows_of(self.tab, self.offer)
     }
 
     /// The row a copy shows, and where it is in the tab, if it shows one.
@@ -254,7 +253,7 @@ impl Graphics {
         (copy < self.shown)
             .then(|| {
                 (PAGES[self.tab].iter())
-                    .filter(|row| self.rays.0 || !row.rays)
+                    .filter(|row| self.offer.has(row))
                     .nth(at)
                     .map(|row| (at, row))
             })
@@ -656,8 +655,8 @@ impl Screen for Graphics {
         if !from_page {
             self.view = view;
         }
-        if self.rays != (vm.ultra_shadows, vm.ultra_volumetrics) {
-            self.rays = (vm.ultra_shadows, vm.ultra_volumetrics);
+        if self.offer != Offer::of(vm) {
+            self.offer = Offer::of(vm);
             self.reshape = true;
             self.open_tab(self.tab);
         }
@@ -1090,7 +1089,7 @@ impl Screen for Graphics {
         };
         let pitch = names.line_height().max(values.line_height());
         let every: Vec<&Row> = (0..TABS.len())
-            .flat_map(|tab| rows_of(tab, self.rays.0))
+            .flat_map(|tab| rows_of(tab, self.offer))
             .collect();
         let widest_value = every
             .iter()
@@ -1109,7 +1108,7 @@ impl Screen for Graphics {
         // The rows scroll when the longest tab has more rows than fit at
         // the layout's height, and then leave room for the scroll bar.
         let most = (0..TABS.len())
-            .map(|tab| rows_of(tab, self.rays.0).len())
+            .map(|tab| rows_of(tab, self.offer).len())
             .max()
             .unwrap_or(0);
         let bar_width = gui

@@ -2127,6 +2127,10 @@ const RETICLES: [Line; 13] = [
 /// The key of Sharpening (`game::sharpen`): the strength from 0 to 1, 0.35
 /// while unset.
 pub const SHARPENING: &str = "display.sharpening";
+/// DLSS Ray Reconstruction: `true` or `false`.
+pub const RAY_RECONSTRUCTION: &str = "display.ray_reconstruction";
+/// The AI model of DLAA and DLSS: `auto`, `j`, `k`, `l` or `m`.
+pub const DLSS_MODEL: &str = "display.dlss_model";
 
 /// The key of "Join nearby conversations" (`game::dialogue_view`): `true`
 /// or `false`, true while unset.

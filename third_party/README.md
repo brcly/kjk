@@ -589,6 +589,20 @@ settled placeables and doors. When wgpu is upgraded, check whether
 stop doing it, or every room, settled placeable and door stands at a
 scrambled place for Metal's rays again.
 
+## dlss_wgpu 6.0.1
+
+The copy is dlss_wgpu 6.0.1 from crates.io, under the MIT licence in
+`dlss_wgpu/LICENSE-MIT` or the Apache 2.0 licence in
+`dlss_wgpu/LICENSE-APACHE`. It holds no file of NVIDIA's. Its build script
+reads NVIDIA's DLSS SDK from the folder that `DLSS_SDK` names
+(`docs/BUILD.md`). Only a build with the `dlss` feature compiles the crate.
+
+One change is carried in this copy. `src/sdk.rs` has the new function
+`DlssSdk::set_super_resolution_preset`, which picks NVIDIA's AI model for DLAA
+and DLSS. The published crate always leaves the choice to NVIDIA. kjk's
+"DLSS Model" setting calls it before it makes a DLSS feature
+(`crates/game/src/dlss_pass.rs`).
+
 ## gilrs 0.11.2 & gilrs-core 0.6.8
 
 The copies are `gilrs` 0.11.2 and `gilrs-core` 0.6.8 from crates.io
