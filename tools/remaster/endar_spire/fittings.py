@@ -135,16 +135,16 @@ class Door:
         self.patch(down + .012, tall - .024, middle - half * .7, middle - half * .3, high + .0015, high + .0015, DARK, DARK, .002, high)
 
 
-def louvred(curve, y, low, high, v0, v1):
-    """The door with a dark slot and five slats, each of which stands out at its lower edge."""
+def louvred(curve, y, low, high, v0, v1, more=0):
+    """The door with a dark slot and five slats, each of which stands out at its lower edge. `more` metres are added to that."""
     d = Door(curve, y, low, high, v0, v1, 'left')
     t = d.tall
     d.field(.155 * t, .70 * t, .14, .86, (.13, .13, .05, .11))
     for n in range(5):
-        d.patch((.25 + .117 * n) * t, .088 * t, .315, .685, .022, .041)
-    d.patch(.268 * t, .042 * t, .39, .61, .036, .040, DARK, STEEL, .004, .025)      # The slot in the uppermost slat.
+        d.patch((.25 + .117 * n) * t, .088 * t, .315, .685, .022, .041 + more)
+    d.patch(.268 * t, .042 * t, .39, .61, .036 + more, .040 + more, DARK, STEEL, .004, .025)      # The slot in the uppermost slat.
     for x in (.41, .57):
-        d.patch(.281 * t, .012 * t, x, x + .02, .042, .042, PALE, STEEL, .002, .037)
+        d.patch(.281 * t, .012 * t, x, x + .02, .042 + more, .042 + more, PALE, STEEL, .002, .037)
     d.bolts()
     return d.parts
 

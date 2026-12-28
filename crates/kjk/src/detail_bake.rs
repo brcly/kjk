@@ -1865,10 +1865,13 @@ fn texels(
         }
         let (world, texels) = densities.get(map).copied().unwrap_or((0.0, 0.0));
         let metres = if texels > 0.0 { (world / texels).sqrt() } else { 0.0 };
-        // `KJK_BAKE_TEXEL_ROOM` names the one room that takes finer texels, so
-        // that the buffer of the graphics card has space for them.
+        // `KJK_BAKE_TEXEL_ROOM` names the rooms that take finer texels, with
+        // commas between them, so that the buffer of the graphics card has
+        // space for them.
         let room = stored.room.clone().unwrap_or_else(|| room_of_name(&stored.name.to_ascii_lowercase()));
-        if std::env::var("KJK_BAKE_TEXEL_ROOM").is_ok_and(|only| !only.eq_ignore_ascii_case(&room)) {
+        if std::env::var("KJK_BAKE_TEXEL_ROOM")
+            .is_ok_and(|rooms| !rooms.split(',').any(|only| only.trim().eq_ignore_ascii_case(&room)))
+        {
             continue;
         }
         stored.scale = scale_for(metres, stored.width.max(stored.height));

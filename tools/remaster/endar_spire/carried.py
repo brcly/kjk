@@ -1,11 +1,13 @@
-"""The parts of the first version of this room that the new one keeps.
+"""The parts of the first version of these rooms that the new ones keep.
 
 The first version is on the branch `kotor-remaster`. Its floor, ceiling covers, bed frames, desks and small
 fittings passed the review, so they came along as finished shapes and pictures. All of them were made for the
 remaster. None of them comes from the game's files.
 
-    carried/room.npz        The shapes in the room.
+    carried/room.npz        The shapes in the crew quarters.
+    carried/corridor.npz    The shapes in the corridor.
     carried/models.npz      The shapes of the door, the footlocker and the chair.
+    carried/corridor-models.npz  The shapes of the pipes beside the droid.
     carried/bed-*.npz       The bedding, which `bedding_sim.py` drapes.
     carried/paints/*.webp   The pictures, with their first row at V = 0.
 """
@@ -41,12 +43,20 @@ def room():
 
 def models():
     """For each model, its parts by the node that moves them."""
-    data, parts = shapes('models')
     out = {}
-    for part, place in zip(parts, data['places']):
-        model, node = str(place).split('/')
-        out.setdefault(model, {}).setdefault(node, []).append(part)
+    for name in ('models', 'corridor-models'):
+        data, parts = shapes(name)
+        for part, place in zip(parts, data['places']):
+            model, node = str(place).split('/')
+            out.setdefault(model, {}).setdefault(node, []).append(part)
     return out
+
+
+def corridor():
+    data, parts = shapes('corridor')
+    for part, lit in zip(parts, data['lit']):
+        part['lightmap'] = bool(lit)
+    return parts
 
 
 def paints(folder):

@@ -1,9 +1,9 @@
-"""Builds the crew quarters of the Endar Spire as a mod.
+"""Builds the crew quarters and the first corridor of the Endar Spire as a mod.
 
     build.py <export of the original> <mod folder>
 
-`build.sh` in this folder makes the export, runs this file and bakes the light. The export holds the room
-`m01aa_01a.glb` and the models of the door, the footlocker and the chair. Lengths are metres.
+`build.sh` in this folder makes the export, runs this file and bakes the light. The export holds the rooms
+`m01aa_01a.glb` and `m01aa_02a.glb`, and the models of the door, the footlocker, the chair and the pipes. Lengths are metres.
 """
 import shutil
 import sys
@@ -16,6 +16,7 @@ sys.path[:0] = [str(HERE.parent), str(HERE)]
 import bays  # noqa: E402
 import bedwall  # noqa: E402
 import carried  # noqa: E402
+import corridor  # noqa: E402
 import deskwall  # noqa: E402
 import door  # noqa: E402
 import fittings  # noqa: E402
@@ -31,6 +32,9 @@ ROOM = quarters.ROOM
 LIT, UNLIT = 59, 14  # The original meshes whose settings the new ones take, with and without baked light.
 # The new room replaces every original mesh except number 0.
 HIDE = list(range(1, 61))
+# The same for the corridor. The scorch marks stay, and so do a few faces outside the room.
+CORRIDOR_LIT, CORRIDOR_UNLIT = 30, 29
+CORRIDOR_KEPT = (2, 3, 45, 47)
 MOD = '''[mod]
 id = "endar_spire_remaster"
 name = "Endar Spire Remaster"
@@ -81,7 +85,7 @@ def corners_of(parts, texture):
     return np.concatenate([part['positions'][part['indices']] for part in parts if part['texture'] == texture])
 
 
-def solid_meshes(parts):
+def solid_meshes(parts, room=ROOM, templates=(LIT, UNLIT)):
     """One mesh for each part that was carried over. New parts of one material are one mesh."""
     lit = [part for part in parts if part.get('lightmap')]
     lightmap.unwrap(lit)
@@ -93,12 +97,12 @@ def solid_meshes(parts):
         long = np.linalg.norm(normals, axis=1, keepdims=True)
         mesh = dict(points=part['positions'][corner], normals=np.where(long > 1e-6, normals / np.maximum(long, 1e-6), [0, 0, 1]),
                     uv=part['uv'][corner], uv2=part['uv2'] if light else None, faces=part['faces'] if light else part['indices'])
-        if 'own' in part:
+        if 'own' in part or 'new' in part:
             groups.setdefault((part['texture'], light), []).append(mesh)
         else:
             meshes.append((part['texture'], light, mesh))
     meshes += [(texture, light, joined(group)) for (texture, light), group in groups.items()]
-    return [mesh | dict(name=f'cab-{n}-{texture}', template=LIT if light else UNLIT, texture=texture, lightmap=f'{ROOM}_cab' if light else None)
+    return [mesh | dict(name=f'cab-{n}-{texture}', template=templates[0 if light else 1], texture=texture, lightmap=f'{room}_cab' if light else None)
             for n, (texture, light, mesh) in enumerate(meshes)]
 
 
@@ -125,8 +129,10 @@ def side_walls():
     return out + bays.bays() + fittings.red_strips()
 
 
-def side_meshes(walls):
-    """One mesh for each paint. All walls share a light texture."""
+def side_meshes(groups, paints, room=ROOM, template=LIT):
+    """One mesh for each paint. All walls share a light texture. Each group has its walls and the way that brings a mesh to its place."""
+    walls = [wall for group, _ in groups for wall in group]
+    way = {id(wall): move for group, move in groups for wall in group}
     own = [wall for wall in walls if wall.host is None]
     places = dict(zip(map(id, own), layout([wall.size for wall in own], .09)))
     for wall in walls:
@@ -136,10 +142,11 @@ def side_meshes(walls):
     # them would make the texel black.
     walls = [wall for wall in walls if wall.host is not None][::-1] + own
     out = []
-    for number, texture in PAINTS.items():
-        meshes = [mesh for wall in walls if (mesh := wall.mesh(number, places[id(wall)], tile_m=1.0))]
+    for number, texture in paints.items():
+        tile = 1.04 if number == corridor.PERFORATED else 1.0
+        meshes = [way[id(wall)](mesh) for wall in walls if (mesh := wall.mesh(number, places[id(wall)], tile_m=tile))]
         if meshes:
-            out.append(joined(meshes, name=f'side-{texture}', template=LIT, texture=texture, lightmap=f'{ROOM}_side'))
+            out.append(joined(meshes, name=f'side-{texture}', template=template, texture=texture, lightmap=f'{room}_side'))
     return out
 
 
@@ -204,6 +211,26 @@ def write_paints(folder):
     bedwall.paints(folder)
     deskwall.paints(folder)
     door.paints(folder)
+    corridor.paints(folder)
+
+
+def corridor_room(export, mod):
+    """The first corridor. Returns its place in the area."""
+    room, templates = corridor.ROOM, (CORRIDOR_LIT, CORRIDOR_UNLIT)
+    facts, original = room_file.read(export / f'{room}.glb')
+    flat = [part | dict(new=True) for part in corridor.ceiling() + corridor.cheeks()]
+    meshes = solid_meshes(carried.corridor() + flat, room, templates)
+    groups = [(corridor.walls() + corridor.ribs() + corridor.pipes(), corridor.turned)]
+    groups += [(shapes, lambda mesh, turn=turn, shift=shift: corridor.moved(mesh, turn, shift)) for shapes, turn, shift in corridor.loose()]
+    soft = [way(wall.mesh(quarters.SHADOW, None)) for walls, way in groups for wall in walls if wall.uvs is not None]
+    meshes.append(joined(soft, name='side-rs_shadow', template=CORRIDOR_UNLIT, texture='rs_shadow', lightmap=None, uv2=None))
+    paints = PAINTS | {quarters.HULL: corridor.PLAIN, corridor.PERFORATED: 'rs_perforated', corridor.MAROON: 'rs_maroon'}
+    meshes += side_meshes([([wall for wall in walls if wall.uvs is None], way) for walls, way in groups], paints, room, CORRIDOR_LIT)
+    meshes = [lightmap.slim(mesh) for mesh in meshes]
+    hide = [mesh['kjk_index'] for mesh in original if mesh['kjk_index'] not in CORRIDOR_KEPT]
+    room_file.write(mod / 'rooms' / f'{room}.glb', hide, meshes)
+    print(sum(len(mesh['faces']) for mesh in meshes), 'triangles in the', len(meshes), 'meshes of the corridor')
+    return facts['room_offset']
 
 
 def build(export, mod):
@@ -215,12 +242,14 @@ def build(export, mod):
     meshes = solid_meshes(parts)
     meshes.append(shadows([wall for wall in walls if wall.uvs is not None], crown))
     meshes += original_faces(original)
-    meshes += side_meshes([wall for wall in walls if wall.uvs is None])
+    meshes += side_meshes([([wall for wall in walls if wall.uvs is None], lambda mesh: mesh)], PAINTS)
     meshes = [lightmap.slim(mesh) for mesh in meshes]
     room_file.write(mod / 'rooms' / f'{ROOM}.glb', HIDE, meshes)
     write_models(export, mod)
     write_paints(mod / 'override')
-    lamps.light_file(mod / 'lights/end_m01aa.toml', facts['room_offset'])
+    place = corridor_room(export, mod)
+    lamps.light_file(mod / 'lights/end_m01aa.toml', facts['room_offset'],
+                     [(corridor.ROOM, corridor.LEVEL, place, corridor.lights(place), corridor.DARKENED)])
     (mod / 'lighting').mkdir(exist_ok=True)
     shutil.copyfile(HERE / 'kinds.toml', mod / 'lighting/kinds.toml')
     (mod / 'mod.toml').write_text(MOD)

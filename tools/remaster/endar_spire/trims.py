@@ -87,7 +87,7 @@ def grid(wide, high, side=1024):
     return np.meshgrid(at * wide, at * high)
 
 
-def worn_paint(folder, side=1024):
+def worn_paint(folder, side=1024, name='rs_worn', base=(.70, .74, .75)):
     """The pale enamel of the lockers, with dirt, dull patches and scratches down to the metal."""
     big, middle, fine = paint.noise(side, 5, 201), paint.noise(side, 24, 202), paint.noise(side, 280, 203)
     wipe = paint.noise(side, 60, 204, stretch=5)
@@ -102,9 +102,9 @@ def worn_paint(folder, side=1024):
         scratch[py, px] = np.maximum(scratch[py, px], rng.uniform(.3, 1) * (1 - abs(s) / long))
     dirt = np.clip((.55 * big + .45 * middle - .46) * 2.2, 0, 1) * .20
     tone = 1 - .20 * dirt + .06 * (wipe - .5) + .06 * (fine - .5)
-    colour = np.array([.70, .74, .75]) * tone[..., None] * (1 - dirt[..., None] * np.array([.0, .02, .05]))
+    colour = np.array(base) * tone[..., None] * (1 - dirt[..., None] * np.array([.0, .02, .05]))
     colour = colour + (scratch * .22)[..., None]
-    paint.tile(folder, 'rs_worn', (1, 1), colour, .0004 * middle - .0002 * scratch,
+    paint.tile(folder, name, (1, 1), colour, .0004 * middle - .0002 * scratch,
                .46 + .26 * dirt + .14 * (middle - .5) - .12 * scratch, metal=.5 * scratch, cavity=1 - .15 * dirt)
 
 
