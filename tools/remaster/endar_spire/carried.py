@@ -6,6 +6,7 @@ remaster. None of them comes from the game's files.
 
     carried/room.npz        The shapes in the crew quarters.
     carried/corridor.npz    The shapes in the corridor.
+    carried/crossing.npz    The shapes in the crossing.
     carried/models.npz      The shapes of the door, the footlocker and the chair.
     carried/corridor-models.npz  The shapes of the pipes beside the droid.
     carried/bed-*.npz       The bedding, which `bedding_sim.py` drapes.
@@ -52,8 +53,23 @@ def models():
     return out
 
 
-def corridor():
-    data, parts = shapes('corridor')
+def pieces(points, faces):
+    """A number for every triangle, the same for all triangles that hang together."""
+    _, same = np.unique(points.round(3), axis=0, return_inverse=True)
+    corner = same.reshape(-1)[faces]
+    group = np.arange(corner.max() + 1)
+    while True:
+        least, new = group[corner].min(1), group.copy()
+        for n in range(3):
+            np.minimum.at(new, corner[:, n], least)
+        new = new[new]
+        if (new == group).all():
+            return np.unique(group[corner[:, 0]], return_inverse=True)[1]
+        group = new
+
+
+def corridor(name='corridor'):
+    data, parts = shapes(name)
     for part, lit in zip(parts, data['lit']):
         part['lightmap'] = bool(lit)
     return parts

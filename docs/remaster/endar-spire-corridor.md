@@ -101,3 +101,11 @@ These differences are left.
 - The lower panel to the right of the damage is twisted in the original. The new one is straight.
 - The covers on the deck have clean edges. The brief asked for torn ones.
 - The deck is a little bluer than the original's.
+
+## Changes after the crossing was built
+
+The red paint is warmer and brighter now, because it was darker and more purple than the original's. The red wall round the far door was (48, 25, 35) and is (70, 35, 43). The original has (100, 44, 50). The round doors are grey instead of cream. The mean brightness of the six views moved by at most 5 from the first table.
+
+The ring of lamps round the hatch now also stands on the side of the crew quarters. In the original both rings belong to this corridor. Before, a dark band was visible there. The ring is a mirror image of the one on the corridor's side, and its shape follows the straight edges of the opening. `hatch` in `corridor.py` builds it.
+
+The tall lamps stand in pale housings with the original's flat faces instead of dark boxes. The builder reads the faces from the player's own game. Two lamps on the left wall lean, as in the original. The slats of the ribs stop at the housings.

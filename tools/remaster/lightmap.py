@@ -180,12 +180,12 @@ def unwrap(parts, texels=2048):
     print(len(sizes), 'charts on a light texture of', round(side, 1), 'm, with texels of', round(100 * texel, 2), 'cm')
 
 
-def slim(mesh):
-    """Joins triangles that lie flat side by side. No point moves more than 0.2 mm, and all edges stay."""
+def slim(mesh, limit=.0002, edges=True):
+    """Joins triangles that lie flat side by side. No surface moves more than `limit` metres. All borders stay as they are with `edges`."""
     import meshoptimizer
     from meshoptimizer import simplifier
     faces = np.ascontiguousarray(np.asarray(mesh['faces']).reshape(-1), 'u4')
-    if mesh.get('uv2') is None or len(faces) < 9000:
+    if len(faces) < 9000 or edges and mesh.get('uv2') is None:
         return mesh
     # The Python package does not declare the arguments of this function itself.
     whole, real, size = ctypes.POINTER(ctypes.c_uint), ctypes.POINTER(ctypes.c_float), ctypes.c_size_t
@@ -194,7 +194,8 @@ def slim(mesh):
                          ctypes.POINTER(ctypes.c_ubyte), size, ctypes.c_float, ctypes.c_uint, real]
     function.restype = size
 
-    points, normals, uv, uv2 = (np.ascontiguousarray(mesh[k], 'f4') for k in ('points', 'normals', 'uv', 'uv2'))
+    soft = mesh.get('uv2') is None
+    points, normals, uv, uv2 = (np.ascontiguousarray(mesh[k], 'f4') for k in ('points', 'normals', 'uv', 'uv' if soft else 'uv2'))
     corners = points[faces.reshape(-1, 3)]
     metres = np.linalg.norm(corners[:, 1] - corners[:, 0], axis=1).sum() / max(
         np.linalg.norm(uv2[faces[1::3]] - uv2[faces[0::3]], axis=1).sum(), 1e-9)  # The width of the light texture.
@@ -202,8 +203,8 @@ def slim(mesh):
     out = np.zeros(len(faces), 'u4')
     count = meshoptimizer.simplify_with_attributes(
         out, faces, points, extra, np.array([.004, .004, .004, .2, .2, .05, .05], 'f4'),
-        target_index_count=0, target_error=.0002, result_error=np.zeros(1, 'f4'),
-        options=meshoptimizer.SIMPLIFY_LOCK_BORDER | meshoptimizer.SIMPLIFY_ERROR_ABSOLUTE)
+        target_index_count=0, target_error=limit, result_error=np.zeros(1, 'f4'),
+        options=(meshoptimizer.SIMPLIFY_LOCK_BORDER if edges else 0) | meshoptimizer.SIMPLIFY_ERROR_ABSOLUTE)
     used, new = np.unique(out[:count], return_inverse=True)
-    return mesh | dict(points=points[used], normals=normals[used], uv=uv[used], uv2=uv2[used],
+    return mesh | dict(points=points[used], normals=normals[used], uv=uv[used], uv2=None if soft else uv2[used],
                        faces=new.reshape(-1, 3))

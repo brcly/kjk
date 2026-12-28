@@ -1,9 +1,9 @@
-"""Builds the crew quarters and the first corridor of the Endar Spire as a mod.
+"""Builds the crew quarters, the first corridor and the crossing of the Endar Spire as a mod.
 
     build.py <export of the original> <mod folder>
 
 `build.sh` in this folder makes the export, runs this file and bakes the light. The export holds the rooms
-`m01aa_01a.glb` and `m01aa_02a.glb`, and the models of the door, the footlocker, the chair and the pipes. Lengths are metres.
+`m01aa_01a.glb`, `m01aa_02a.glb` and `m01aa_03a.glb`, and the models of the door, the footlocker, the chair and the pipes. Lengths are metres.
 """
 import shutil
 import sys
@@ -17,12 +17,14 @@ import bays  # noqa: E402
 import bedwall  # noqa: E402
 import carried  # noqa: E402
 import corridor  # noqa: E402
+import crossing  # noqa: E402
 import deskwall  # noqa: E402
 import door  # noqa: E402
 import fittings  # noqa: E402
 import furnishings  # noqa: E402
 import lamps  # noqa: E402
 import lightmap  # noqa: E402
+import paint  # noqa: E402
 import quarters  # noqa: E402
 import room_file  # noqa: E402
 import trims  # noqa: E402
@@ -35,6 +37,10 @@ HIDE = list(range(1, 61))
 # The same for the corridor. The scorch marks stay, and so do a few faces outside the room.
 CORRIDOR_LIT, CORRIDOR_UNLIT = 30, 29
 CORRIDOR_KEPT = (2, 3, 45, 47)
+# The same for the crossing. The scorch marks, the darkness behind both wrecked ends and a few faces outside the room stay.
+CROSSING_LIT, CROSSING_UNLIT = 41, 4
+CROSSING_KEPT = (2, 7, 63, 64, 66)
+CROSSING_DECK = (55, 56)
 MOD = '''[mod]
 id = "endar_spire_remaster"
 name = "Endar Spire Remaster"
@@ -212,30 +218,62 @@ def write_paints(folder):
     deskwall.paints(folder)
     door.paints(folder)
     corridor.paints(folder)
+    crossing.paints(folder)
+
+
+def finish(mod):
+    """Moves the paints that a room or a model uses into `textures`, where kjk compresses them."""
+    used = {name for path in [*(mod / 'rooms').glob('*.glb'), *(mod / 'models').glob('*.glb')] for name in room_file.textures(path)}
+    shutil.rmtree(mod / 'textures', ignore_errors=True)
+    print(paint.pictures(mod / 'override', mod / 'textures', used), 'files of paints')
+    shutil.rmtree(mod / 'override')
+
+
+def passage(export, mod, room, templates, kept, parts, groups, swap, **slim):
+    """A room with curved walls. `swap` names the paints that this room has instead of others. `parts` lie in the room, and each group has its walls and the way to their place. Returns the place of the room in the area."""
+    facts, original = room_file.read(export / f'{room}.glb')
+    parts = [part | dict(texture=swap.get(part['texture'], part['texture'])) for part in parts]
+    meshes = solid_meshes(parts, room, templates)
+    soft = [way(wall.mesh(quarters.SHADOW, None)) for walls, way in groups for wall in walls if wall.uvs is not None]
+    meshes.append(joined(soft, name='side-rs_shadow', template=templates[1], texture='rs_shadow', lightmap=None, uv2=None))
+    paints = PAINTS | {quarters.HULL: corridor.PLAIN, corridor.PERFORATED: 'rs_perforated', corridor.MAROON: 'rs_maroon'}
+    paints = {kind: swap.get(name, name) for kind, name in paints.items()}
+    meshes += side_meshes([([wall for wall in walls if wall.uvs is None], way) for walls, way in groups], paints, room, templates[0])
+    meshes = [lightmap.slim(mesh, **slim) for mesh in meshes]
+    hide = [mesh['kjk_index'] for mesh in original if mesh['kjk_index'] not in kept]
+    room_file.write(mod / 'rooms' / f'{room}.glb', hide, meshes, small=True)
+    print(sum(len(mesh['faces']) for mesh in meshes), 'triangles in the', len(meshes), 'meshes of', room)
+    return facts['room_offset']
 
 
 def corridor_room(export, mod):
-    """The first corridor. Returns its place in the area."""
-    room, templates = corridor.ROOM, (CORRIDOR_LIT, CORRIDOR_UNLIT)
-    facts, original = room_file.read(export / f'{room}.glb')
-    flat = [part | dict(new=True) for part in corridor.ceiling() + corridor.cheeks()]
-    meshes = solid_meshes(carried.corridor() + flat, room, templates)
+    boxes, stand = corridor.housings(room_file.read(export / f'{corridor.ROOM}.glb')[1], [(side, a, b) for side in (-1, 1) for a, b in corridor.RIBS], (lambda p: p, lambda p: p))
+    flat = [part | dict(new=True) for part in corridor.ceiling() + corridor.cheeks() + corridor.hatch()]
     groups = [(corridor.walls() + corridor.ribs() + corridor.pipes(), corridor.turned)]
     groups += [(shapes, lambda mesh, turn=turn, shift=shift: corridor.moved(mesh, turn, shift)) for shapes, turn, shift in corridor.loose()]
-    soft = [way(wall.mesh(quarters.SHADOW, None)) for walls, way in groups for wall in walls if wall.uvs is not None]
-    meshes.append(joined(soft, name='side-rs_shadow', template=CORRIDOR_UNLIT, texture='rs_shadow', lightmap=None, uv2=None))
-    paints = PAINTS | {quarters.HULL: corridor.PLAIN, corridor.PERFORATED: 'rs_perforated', corridor.MAROON: 'rs_maroon'}
-    meshes += side_meshes([([wall for wall in walls if wall.uvs is None], way) for walls, way in groups], paints, room, CORRIDOR_LIT)
-    meshes = [lightmap.slim(mesh) for mesh in meshes]
-    hide = [mesh['kjk_index'] for mesh in original if mesh['kjk_index'] not in CORRIDOR_KEPT]
-    room_file.write(mod / 'rooms' / f'{room}.glb', hide, meshes)
-    print(sum(len(mesh['faces']) for mesh in meshes), 'triangles in the', len(meshes), 'meshes of the corridor')
-    return facts['room_offset']
+    return passage(export, mod, corridor.ROOM, (CORRIDOR_LIT, CORRIDOR_UNLIT), CORRIDOR_KEPT, corridor.on_ribs(carried.corridor(), stand) + boxes + flat, groups, corridor.SWAP)
+
+
+def crossing_deck(original):
+    """The deck keeps the flat faces of the original and takes the paint of the first corridor's deck, which has the same signs twice across."""
+    out = []
+    for number in CROSSING_DECK:
+        mesh = original[number]
+        out.append(dict(texture='h2_passdeck', lightmap=True, positions=np.asarray(mesh['points'], float), normals=np.asarray(mesh['normals'], float),
+                        uv=np.asarray(mesh['uv'], float) / 2, indices=np.asarray(mesh['faces']).reshape(-1, 3)))
+    return out
+
+
+def crossing_room(export, mod):
+    original = room_file.read(export / f'{crossing.ROOM}.glb')[1]
+    flat = [part | dict(new=True) for part in crossing.flat(original) + crossing_deck(original)]
+    return passage(export, mod, crossing.ROOM, (CROSSING_LIT, CROSSING_UNLIT), CROSSING_KEPT, carried.corridor('crossing') + flat, crossing.groups(), crossing.SWAP,
+                   limit=.001, edges=False)  # Otherwise the file is too large for a mod package.
 
 
 def build(export, mod):
     facts, original = room_file.read(export / f'{ROOM}.glb')
-    for name in ('rooms', 'models', 'override', 'lights'):  # Nothing of an older build stays.
+    for name in ('rooms', 'models', 'override', 'textures', 'lights'):  # Nothing of an older build stays.
         shutil.rmtree(mod / name, ignore_errors=True)
     parts, crown = solid_parts()
     walls = side_walls()
@@ -244,15 +282,16 @@ def build(export, mod):
     meshes += original_faces(original)
     meshes += side_meshes([([wall for wall in walls if wall.uvs is None], lambda mesh: mesh)], PAINTS)
     meshes = [lightmap.slim(mesh) for mesh in meshes]
-    room_file.write(mod / 'rooms' / f'{ROOM}.glb', HIDE, meshes)
+    room_file.write(mod / 'rooms' / f'{ROOM}.glb', HIDE, meshes, small=True)
     write_models(export, mod)
     write_paints(mod / 'override')
-    place = corridor_room(export, mod)
+    places = [(module, one(export, mod)) for module, one in ((corridor, corridor_room), (crossing, crossing_room))]
     lamps.light_file(mod / 'lights/end_m01aa.toml', facts['room_offset'],
-                     [(corridor.ROOM, corridor.LEVEL, place, corridor.lights(place), corridor.DARKENED)])
+                     [(module.ROOM, module.LEVEL, place, module.lights(place), module.DARKENED) for module, place in places])
     (mod / 'lighting').mkdir(exist_ok=True)
     shutil.copyfile(HERE / 'kinds.toml', mod / 'lighting/kinds.toml')
     (mod / 'mod.toml').write_text(MOD)
+    finish(mod)
     print(sum(len(mesh['faces']) for mesh in meshes), 'triangles in', len(meshes), 'meshes')
 
 

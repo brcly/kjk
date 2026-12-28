@@ -334,14 +334,14 @@ def joined(parts):
     return out
 
 
-LIGHT = {PALE: (.96, .90, .82), BEIGE: (.95, .86, .725)}
+LIGHT = {PALE: (.755, .735, .69), BEIGE: (.70, .665, .60)}
 
 
 def paints(folder):
     paint.enamel(folder, PALE, LIGHT[PALE], 91, stains=.45)
     paint.enamel(folder, BEIGE, LIGHT[BEIGE], 92, stains=.55)
-    paint.enamel(folder, RED, (.93, .47, .475), 93, stains=.35)
-    paint.enamel(folder, RED_UP, (.75, .345, .36), 93, stains=.35)
+    paint.enamel(folder, RED, (.68, .325, .345), 93, stains=.35)
+    paint.enamel(folder, RED_UP, (.62, .29, .31), 93, stains=.35)
     paint.enamel(folder, WINE, (.54, .215, .245), 94, stains=.35)
     paint.enamel(folder, DARK, (.075, .077, .082), 95, stains=.3)
     paint.enamel(folder, METAL, (.70, .72, .73), 96, stains=.4)

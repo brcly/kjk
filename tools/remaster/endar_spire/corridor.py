@@ -6,6 +6,7 @@ In that frame, `along` is minus the X of the room. Lengths are metres.
 """
 import numpy as np
 
+import carried
 import paint
 import trims
 from fittings import Door, louvred, service
@@ -15,6 +16,7 @@ from relief import Curve, Relief, Rim, lines, rounded, tube
 from trims import block
 
 ROOM = 'm01aa_02a'
+SWAP = {'rs_frame': 'rs_crimson', 'h2_claret': 'h2_crimson', 'h2_frame': 'h2_redwall'}  # The red is warmer and brighter here than in the crew quarters.
 MAROON = 8  # The dark red of the strips under the lamps.
 PERFORATED = 7  # The next number after the paints of quarters.py.
 # The profile of the right wall, as the distance from the middle and the height.
@@ -126,16 +128,23 @@ def near(table, x):
     return next((value for key, value in table.items() if abs(key - x) < .03), None)
 
 
+def sheet(side, a, b):
+    """The dark sheets behind the joints of a stretch of wall."""
+    dark = lambda s, v: np.full(np.broadcast(s, v).shape, DARK)
+    out = []
+    for line in (UPPER[:-1] + [(3.885, 1.41)] + SLOPE[1:], LOWER + STRIP[1:]):
+        curve = wall(line, side)
+        out.append(Relief(curve, -(a + b) / 2, lines(0, curve.length, .08), lines(-(b - a) / 2, (b - a) / 2, .3),
+                          lambda s, v: np.full(np.broadcast(s, v).shape, -.012), dark))
+    return out
+
+
 def walls():
     """All panels, on both sides."""
     out = []
-    dark = lambda s, v: np.full(np.broadcast(s, v).shape, DARK)
     for side in (-1, 1):
         for a, b, _ in bays():
-            for line in (UPPER[:-1] + [(3.885, 1.41)] + SLOPE[1:], LOWER + STRIP[1:]):
-                curve = wall(line, side)
-                out.append(Relief(curve, -(a + b) / 2, lines(0, curve.length, .08), lines(-(b - a) / 2, (b - a) / 2, .3),
-                                  lambda s, v: np.full(np.broadcast(s, v).shape, -.012), dark))
+            out += sheet(side, a, b)
         for x0, x1, n in panels():
             left = side > 0
             for table, profile, kind in ((GONE_UPPER, UPPER, service), (GONE_SLOPE, SLOPE, slatted)):
@@ -178,24 +187,139 @@ def fins(curve, a, b, count=5):
                   lambda s, v: np.broadcast_to(np.where(bar(v), HULL, DARK), np.broadcast(s, v).shape))
 
 
+def rib_foot(side, a, b, line=LOWER[:10]):
+    """The red stripe of a rib with its sunk fields. `line` runs from the red edge over the grate up to the slots under the lamp."""
+    curve = wall(line, side)
+    out = [plate(curve, a - .02, b + .02, -.006, -.006, RED, RED, -.06)]
+    y, long = -(a + b) / 2, curve.length
+    for n in range(4):
+        for v0, v1 in ((-.180, -.015), (.015, .180)):
+            line = rounded((n + .06) * long / 4, (n + .94) * long / 4, v0, v1, .02, 3, .1)
+            out.append(Rim(curve, y, line, [(.004, -.0065, RED), (0, -.002, RED), (-.010, .014, RED)], RED))
+    return out
+
+
+def rib(side, a, b, reach=(.30, .30)):
+    """The face of a rib. A red stripe with sunk fields runs up to the slots under the lamp, and fins run over the lamp to the ceiling.
+
+    `reach` says how far the dark sheet behind the joints goes on past each side."""
+    out = rib_foot(side, a, b)
+    # The fins stop under and over the housing of the lamp.
+    out.append(fins(wall(LOWER[9:11] + [(4.435, -.435)], side), a, b, 4))
+    out.append(fins(wall([(4.115, 1.274)] + UPPER[9:], side), a, b))
+    # The ground goes on a little behind the housing, so that no slit is left.
+    top, foot = [(4.215, 1.20), (4.115, 1.274)] + UPPER[9:-1] + [(3.885, 1.41)] + SLOPE[1:], LOWER[:11] + [(4.435, -.435), (4.50, -.37)]
+    behind = lambda line, x0, x1: out.append(plate(wall(line, side), x0, x1, -.065, -.065, DARK, DARK, -.07))
+    for line in (top, foot):                                                      # Behind the fins.
+        behind(line, a, b)
+    for line in (UPPER[:-1] + [(3.885, 1.41)] + SLOPE[1:], LOWER + STRIP[1:]):     # Behind the joints beside the rib.
+        behind(line, a - reach[0], a + .004)
+        behind(line, b - .004, b + reach[1])
+    out.append(fins(wall(SLOPE[2:], side), a, b))
+    return out
+
+
 def ribs():
-    """The faces of the ribs. A red stripe with sunk fields runs up to the slots under the lamp, and fins run over it to the ceiling."""
+    return [part for side in (-1, 1) for a, b in RIBS for part in rib(side, a, b)]
+
+
+HOOD = ('h2_iron', 'h2_belt')          # The dark box behind the tall lamps of the first version.
+BOX_FRONT = [(3.95, 1.43), (4.25, 1.24), (4.63, .90), (4.91, .46), (4.91, .15), (4.64, -.22), (4.44, -.47), (4.10, -.70)]  # Behind the wall.
+BOX_BACK = [(3.95, 1.43), (4.60, 1.45), (5.08, 1.05), (5.10, .5), (5.10, .1), (5.08, -.35), (4.70, -.62), (4.10, -.70)]
+LAMP = ('h2_ruby', 'h2_guide', 'h2_alloy', 'h2_belt')
+
+
+def dark_box(side, a, b):
+    """Closes the slits round the housing from behind. Its faces look to the housing."""
+    front, back = (np.array(line) * [side, 1] for line in (BOX_FRONT, BOX_BACK))
+    faces = [(np.array([(x, *p) for p in (front[n], front[n + 1], back[n + 1], back[n])]), np.array([way, 0, 0.0]))
+             for x, way in ((a - .015, 1), (b + .015, -1)) for n in range(len(front) - 1)]
+    middle = np.array([(a + b) / 2, side * 4.5, .4])
+    for one, other in zip(back[:-1], back[1:]):
+        corners = np.array([(x, *p) for x, p in ((a - .02, one), (b + .02, one), (b + .02, other), (a - .02, other))])
+        n = np.cross(corners[1] - corners[0], corners[2] - corners[0])
+        faces.append((corners, n / np.linalg.norm(n) * np.sign(n @ (middle - corners[0]))))
     out = []
-    for side in (-1, 1):
-        for a, b in RIBS:
-            low = LOWER[:10]
-            curve = wall(low, side)
-            out.append(plate(curve, a - .02, b + .02, -.006, -.006, RED, RED, -.06))
-            y, long = -(a + b) / 2, curve.length
-            for n in range(4):
-                for v0, v1 in ((-.180, -.015), (.015, .180)):
-                    line = rounded((n + .06) * long / 4, (n + .94) * long / 4, v0, v1, .02, 3, .1)
-                    out.append(Rim(curve, y, line, [(.004, -.0065, RED), (0, -.002, RED), (-.010, .014, RED)], RED))
-            out.append(fins(wall(LOWER[9:] + STRIP[1:3], side), a, b, 4))
-            out.append(fins(wall(UPPER, side), a, b))
-            for line in (UPPER[:-1] + [(3.885, 1.41)] + SLOPE[1:], LOWER + STRIP[1:]):     # Behind the joints beside the rib.
-                out.append(plate(wall(line, side), a - .30, b + .30, -.065, -.065, DARK, DARK, -.07))
-            out.append(fins(wall(SLOPE[2:], side), a, b))
+    for corners, n in faces:
+        order = np.array([[0, 1, 2], [0, 2, 3]])
+        if np.cross(corners[1] - corners[0], corners[2] - corners[0]) @ n + np.cross(corners[2] - corners[0], corners[3] - corners[0]) @ n < 0:
+            order = order[:, ::-1]
+        uv = corners[:, 1:] if abs(n[0]) > .5 else np.c_[corners[:, 0], corners[:, 1] + corners[:, 2]]
+        out.append(dict(texture='rs_iron', lightmap=True, positions=corners, normals=np.tile(n, (4, 1)), uv=uv, indices=order, new=True))
+    return out
+
+
+def housings(original, ribs, place):
+    """The pale housing of each tall lamp, with the flat faces of the original.
+
+    `original` holds the meshes of the room. `ribs` has the side and the ends of each rib. `place` turns points of the
+    room into the place along the wall, the distance from the middle and the height, and its second part turns them back.
+    Returns the parts, and for each rib its lens as (distance, height) of the lower and the upper end, and whether its frame is red.
+    """
+    there, back = place
+    out, stand = [], {}
+    for side, a, b in ribs:
+        lens, red = [], False
+        for mesh in original:
+            if mesh['texture'] not in ('lhr_wall01', 'lhr_trim02', 'lhr_red01', 'lhr_lit02') or not len(mesh['points']):
+                continue
+            corners = (there(np.asarray(mesh['points'], float)) * [1, side, 1])[np.asarray(mesh['faces']).reshape(-1, 3)]
+            low, high = corners.min(1), corners.max(1)
+            used = corners[(low[:, 0] > a - .02) & (high[:, 0] < b + .02) & (low[:, 1] > 4.05) & (high[:, 1] < 5.1) & (low[:, 2] > -.46) & (high[:, 2] < 1.31)]
+            if mesh['texture'] == 'lhr_lit02':
+                lens.append(used.reshape(-1, 3))
+            elif mesh['texture'] == 'lhr_red01':
+                red |= len(used) > 8
+            elif len(used):
+                points = back(used.reshape(-1, 3) * [1, side, 1])
+                q = points.reshape(-1, 3, 3)
+                n = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])
+                keep = np.linalg.norm(n, axis=1) > 1e-6
+                points, n = q[keep].reshape(-1, 3), np.repeat(n[keep] / np.linalg.norm(n[keep], axis=1, keepdims=True), 3, 0)
+                flat = np.where(abs(n[:, 2:]) > .7, points[:, :2], np.c_[points[:, 0] + points[:, 1], points[:, 2]])
+                out.append(dict(texture=PLAIN, lightmap=True, positions=points, normals=n, uv=flat, indices=np.arange(len(points)).reshape(-1, 3), new=True))
+        for part in dark_box(side, a, b):
+            shift = back(np.zeros((1, 3)))
+            out.append(part | dict(positions=back(part['positions']), normals=back(part['normals']) - shift))
+        lens = np.concatenate(lens)[:, 1:]
+        stand[side, a] = lens[lens[:, 1].argmin()], lens[lens[:, 1].argmax()], red
+    return out, stand
+
+
+def tilted(d, z, lens):
+    """Moves a point of an upright lamp to the place of the original's lens. Also returns the turn."""
+    foot, head = lens
+    way = (head - foot) / np.linalg.norm(head - foot)
+    across = np.array([way[1], -way[0]])
+    return foot[0] + (z + .15) * way[0] + (d - 4.59) * across[0], foot[1] + (z + .15) * way[1] + (d - 4.59) * across[1], (way, across)
+
+
+def on_ribs(parts, stand):
+    """The parts of the first version without the dark boxes, and with each lamp in its housing."""
+    out = []
+    for part in parts:
+        if part['texture'] not in HOOD + LAMP:
+            out.append(part)
+            continue
+        points, faces, normals = part['positions'].copy(), part['indices'], part['normals'].copy()
+        number, keep = carried.pieces(points, faces), np.ones(len(faces), bool)
+        for n in np.unique(number):
+            used = np.unique(faces[number == n])
+            p = points[used]
+            low, high = p.min(0), p.max(0)
+            rib = next(((a, b) for a, b in RIBS if a - .05 < low[0] and high[0] < b + .05), None)
+            if rib is None or abs(p[:, 1]).min() < 4.4 or low[2] < -.3 or high[2] > .9:
+                continue
+            side = 1 if low[1] > 0 else -1
+            lens = high[2] - low[2] > .9 and abs(p[:, 1]).max() < 4.62
+            if not lens:
+                keep[number == n] = part['texture'] not in HOOD
+                continue
+            d, z, (way, across) = tilted(p[:, 1] * side, p[:, 2], stand[side, rib[0]][:2])
+            points[used, 1], points[used, 2] = d * side, z
+            m = normals[used]
+            normals[used] = np.c_[m[:, 0], (m[:, 1] * side * across[0] + m[:, 2] * way[0]) * side, m[:, 1] * side * across[1] + m[:, 2] * way[1]]
+        out.append(part | dict(positions=points, normals=normals, indices=faces[keep]))
     return out
 
 
@@ -226,72 +350,160 @@ def cheeks():
     return out
 
 
+HATCH = -9.6545  # The middle of the round door to the crew quarters.
+
+
+# The edge of the opening on that side, as the height and the distance from the middle.
+OPENING = [(-1.275, 1.706), (-1.075, 2.015), (-.804, 2.323), (-.472, 2.528), (-.105, 2.631), (.275, 2.631), (.642, 2.528), (.974, 2.323), (1.245, 2.015), (1.445, 1.706)]
+
+
+def hatch():
+    """The ring of lamps round the door, once more on the side of the crew quarters. In the original both rings belong to the corridor.
+
+    The opening there is wider and has straight edges, and the ring follows them.
+    """
+    pieces = []
+    for part in carried.corridor():
+        points, faces = part['positions'], part['indices']
+        number = carried.pieces(points, faces)
+        for n in np.unique(number):
+            used, own = np.unique(faces[number == n], return_inverse=True)
+            p = points[used]
+            if p[:, 0].max() < -9.1 and np.hypot(p[:, 1] * .62, p[:, 2] - .09).max() < 2 and part['texture'] not in ('h2_hull', 'h2_pearl'):
+                if part['texture'] == 'h2_alloy' and abs(p[:, 2]).min() > 1.1 and np.ptp(p[:, 1]) < .3:
+                    continue  # The blocks at the corners do not fit the straight edges.
+                pieces.append((part, p, part['normals'][used], part['uv'][used], own.reshape(-1, 3)))
+    # The outer edge of the round ring at each height.
+    ring = np.concatenate([p for part, p, *_ in pieces if part['texture'] == 'h2_rim' and p[:, 1].min() > 1])
+    heights = np.linspace(ring[:, 2].min(), ring[:, 2].max(), 28)
+    step = heights[1] - heights[0]
+    edge = np.array([ring[abs(ring[:, 2] - z) < step, 1].max() for z in heights])
+    edge = np.polyval(np.polyfit(heights, edge ** 2, 2), heights) ** .5
+    out = []
+    for part, p, normals, uv, faces in pieces:
+        deep = np.interp(p[:, 0] - HATCH, [0, .19, .40, .47], [0, .17, .345, .36])  # The ring stands behind the pale edge of the opening.
+        wider = np.interp(p[:, 2], *np.transpose(OPENING)) - .006 - np.interp(p[:, 2], heights, edge)
+        across = p[:, 1] + wider * np.clip(p[:, 1] / 1.5, -1, 1)
+        out.append(part | dict(positions=np.c_[HATCH - deep, across, p[:, 2]], normals=normals * [-1, 1, 1], uv=uv, indices=faces[:, ::-1], new=True))
+    # The pale edge between the wall and the ring.
+    line = np.array([(y, z) for z, y in OPENING] + [(-y, z) for z, y in OPENING[::-1]])
+    for one, other in zip(line[:-1], line[1:]):
+        away = np.array([-(other - one)[1], (other - one)[0]]) / np.linalg.norm(other - one)
+        points = np.array([(HATCH - deep, *at) for at in (one, other) for deep in (.425, .17)])
+        out.append(dict(texture=PLAIN, lightmap=True, positions=points, normals=np.tile([0, *away], (4, 1)), uv=np.c_[points[:, 0], points[:, 1] + points[:, 2]],
+                        indices=np.array([[0, 1, 2], [2, 1, 3]]), new=True))
+    return out
+
+
+CHANNEL = ((1.53, .050), (1.67, .075), (1.84, .050), (1.98, .075), (2.15, .060), (2.31, .080), (2.48, .055))  # The pipes in the dark channel, as their place across and their radius.
+
+
+def pipe(rng, x0, x1, y, z, radius, kind):
+    """A pipe along the room, with sleeves at uneven steps."""
+    ends = np.linspace(-x0, -x1, 2 if x1 - x0 < 3 else 5)
+    out = [tube([(y, a, z) for a in ends], radius, kind, 12)]
+    for x in np.arange(x0 + rng.uniform(.2, .9), x1 - .1, 1.6 if x1 - x0 < 3 else 2.35):
+        out.append(tube([(y, -x + e, z) for e in (-.05, -.045, .045, .05)], [radius, radius * 1.18, radius * 1.18, radius], SHADE, 12))
+    return out
+
+
+def well_pipes(rng, a, b):
+    """The pipes over one opening of the ceiling."""
+    out, y = [], -.93
+    while y < .90:
+        radius = rng.choice([.028, .040, .055, .070])
+        z = 2.03 - radius * rng.uniform(.9, 1.4)
+        out += pipe(rng, a + .05, b - .05, y + radius, z, radius, rng.choice([SHADE, DARK], p=[.45, .55]))
+        y += 2 * radius + rng.uniform(.004, .022)
+    return out
+
+
 def pipes():
     """The pipes over the openings of the ceiling and in the two dark channels beside the lamps."""
     rng, out = np.random.default_rng(12), []
-
-    def pipe(x0, x1, y, z, radius, kind):
-        ends = np.linspace(-x0, -x1, 2 if x1 - x0 < 3 else 5)
-        out.append(tube([(y, a, z) for a in ends], radius, kind, 12))
-        # The sleeves, at uneven steps.
-        for x in np.arange(x0 + rng.uniform(.2, .9), x1 - .1, 1.6 if x1 - x0 < 3 else 2.35):
-            out.append(tube([(y, -x + e, z) for e in (-.05, -.045, .045, .05)], [radius, radius * 1.18, radius * 1.18, radius], SHADE, 12))
     for a, b in OPENINGS:
-        y = -.93
-        while y < .90:
-            radius = rng.choice([.028, .040, .055, .070])
-            pipe(a + .05, b - .05, y + radius, 2.03 - radius * rng.uniform(.9, 1.4), radius, rng.choice([SHADE, DARK], p=[.45, .55]))
-            y += 2 * radius + rng.uniform(.004, .022)
+        out += well_pipes(rng, a, b)
     for side in (-1, 1):
-        for y, radius, kind in ((1.53, .050, DARK), (1.67, .075, DARK), (1.84, .050, DARK), (1.98, .075, DARK), (2.15, .060, DARK), (2.31, .080, DARK), (2.48, .055, DARK)):
-            pipe(*ENDS, side * y, 2.35 - radius, radius, kind)
+        for y, radius in CHANNEL:
+            out += pipe(rng, *ENDS, side * y, 2.35 - radius, radius, DARK)
+    return out
+
+
+def down(texture, x0, x1, y0, y1, low, high, bevel=.006):
+    """A block of the ceiling whose clean face looks down."""
+    return block(texture, (x0, y0, low), (x1, y1, high), (2, -1), bevel)
+
+
+def red_plates(ends, openings):
+    """The red plates between the openings, with their bolts."""
+    out = []
+    edges = [ends[0]] + [x for hole in openings for x in hole] + [ends[1]]
+    for a, b in zip(edges[::2], edges[1::2]):
+        out.append(down('rs_frame', a, b, -1.14, 1.14, 1.70, 1.80, .012))
+        for x in (a + .10, b - .10):
+            for y in (-1.02, 1.02):
+                for e in (-.022, .022):
+                    out.append(down('rs_iron', x + e - .008, x + e + .008, y - .008, y + .008, 1.695, 1.705, .002))
+    return out
+
+
+def well(a, b):
+    """The frame of one opening, its dark back and the clamps that carry the pipes."""
+    out = []
+    for side in (-1, 1):
+        y0, y1 = sorted((side * .99, side * 1.14))
+        out.append(down(PLAIN, a, b, y0, y1, 1.67, 2.06, .02))
+    for x0, x1 in ((a, a + .14), (b - .14, b)):
+        out.append(down(PLAIN, x0, x1, -.99, .99, 1.67, 2.06, .02))
+    out.append(down('rs_iron', a, b, -1.0, 1.0, 2.045, 2.08))
+    return out + [down('rs_iron', x - .035, x + .035, -.99, .99, 1.895, 1.925) for x in (a + .85, b - .85)]
+
+
+def upright(side, texture, x0, x1, d0, d1, z0, z1, way, bevel=.005):
+    """A block that stands beside the walls. `way` is 1 if its clean face looks away from the middle of the room."""
+    return block(texture, (x0, min(side * d0, side * d1), z0), (x1, max(side * d0, side * d1), z1), (1, way * side), bevel)
+
+
+def channel(side, x0, x1, spans, low=lambda x: None):
+    """The dark channel on one side, with the edge of the line of light and the cornice. `spans` are the parts of the cornice, and `low` gives how far one hangs down."""
+    across = lambda a, b: sorted((side * a, side * b))
+    out = [down('rs_iron', x0, x1, *across(1.20, 2.72), 2.36, 2.40),
+           upright(side, PLAIN, x0, x1, 1.135, 1.165, 1.70, 1.80, 1),               # Low, so that the lamps can be seen from the deck.
+           upright(side, PLAIN, x0, x1, 1.085, 1.105, 1.79, 1.99, 1),
+           down('rs_shaded', x0, x1, *across(1.10, 1.44), 1.975, 2.00),             # Over the lines of light.
+           down('rs_iron', x0, x1, *across(2.10, 2.75), -1.40, -1.36),              # Under the grates.
+           upright(side, 'rs_frame', x0, x1, 2.63, 2.68, -1.38, -1.06, -1),         # Behind the red edge.
+           upright(side, 'rs_shaded', x0, x1, 1.405, 1.43, 1.945, 2.38, 1)]
+    for x in np.arange(x0 + 1.2, x1, 2.36):
+        out.append(down('rs_iron', x - .03, x + .03, *across(1.42, 2.62), 2.17, 2.20))
+    out.append(upright(side, 'rs_iron', x0, x1, 2.662, 2.70, 1.66, 2.38, -1))       # Behind the joints of the cornice.
+    for a, b in spans:
+        out += cornice(side, a, b, low(a) or 1.70)
+    return out
+
+
+def cornice(side, a, b, low=1.70):
+    """One pale block of the cornice, with its bolts."""
+    out = [upright(side, PLAIN, a + .004, b - .004, 2.61, 2.66, low, 2.38, -1, .010)]
+    for z in (low + .07, 2.12):
+        for x in (a + .09, b - .09):
+            for e in (-.022, .022):
+                out.append(upright(side, 'rs_iron', x + e - .008, x + e + .008, 2.606, 2.615, z - .008, z + .008, -1, .002))
     return out
 
 
 def ceiling():
     """The flat parts of the ceiling, in the room."""
-    out = []
-    down = lambda texture, x0, x1, y0, y1, low, high, bevel=.006: out.append(block(texture, (x0, y0, low), (x1, y1, high), (2, -1), bevel))
-    edges = [ENDS[0]] + [x for hole in OPENINGS for x in hole] + [ENDS[1]]
-    for a, b in zip(edges[::2], edges[1::2]):
-        down('rs_frame', a, b, -1.14, 1.14, 1.70, 1.80, .012)
-        for x in (a + .10, b - .10):
-            for y in (-1.02, 1.02):
-                for e in (-.022, .022):
-                    down('rs_iron', x + e - .008, x + e + .008, y - .008, y + .008, 1.695, 1.705, .002)
+    out = red_plates(ENDS, OPENINGS)
     for x0, x1 in ((ENDS[0] - .06, ENDS[0] + .035), (ENDS[1] - .035, ENDS[1] + .06)):         # Over the doors.
-        down(PLAIN, x0, x1, -2.66, 2.66, 1.635, 1.78)
+        out.append(down(PLAIN, x0, x1, -2.66, 2.66, 1.635, 1.78))
     for a, b in OPENINGS:
-        for side in (-1, 1):
-            y0, y1 = sorted((side * .99, side * 1.14))
-            down(PLAIN, a, b, y0, y1, 1.67, 2.06, .02)
-        for x0, x1 in ((a, a + .14), (b - .14, b)):
-            down(PLAIN, x0, x1, -.99, .99, 1.67, 2.06, .02)
-        down('rs_iron', a, b, -1.0, 1.0, 2.045, 2.08)
-        for x in (a + .85, b - .85):      # The clamps that carry the pipes.
-            down('rs_iron', x - .035, x + .035, -.99, .99, 1.895, 1.925)
+        out += well(a, b)
     for x0, x1 in ((ENDS[0] - .04, ENDS[0] + .02), (ENDS[1] - .02, ENDS[1] + .04)):         # The ends of the dark channels.
         out.append(block('rs_iron', (x0, -2.70, 1.95), (x1, 2.70, 2.42), (0, 1 if x0 < 0 else -1), .003))
+    spans = [(x0, x1) for x0, x1, _ in panels()] + RIBS
     for side in (-1, 1):
-        flat = lambda texture, x0, x1, d0, d1, z0, z1, way, bevel=.005: out.append(
-            block(texture, (x0, min(side * d0, side * d1), z0), (x1, max(side * d0, side * d1), z1), (1, way * side), bevel))
-        down('rs_iron', *ENDS, *sorted((side * 1.20, side * 2.72)), 2.36, 2.40)
-        flat(PLAIN, *ENDS, 1.135, 1.165, 1.72, 1.97, 1)
-        down('rs_shaded', *ENDS, *sorted((side * 1.10, side * 1.44)), 1.975, 2.00)      # Over the lines of light.
-        down('rs_iron', *ENDS, *sorted((side * 2.10, side * 2.75)), -1.40, -1.36)       # Under the grates.
-        flat('rs_frame', *ENDS, 2.63, 2.68, -1.38, -1.06, -1)                           # Behind the red edge.
-        flat('rs_shaded', *ENDS, 1.405, 1.43, 1.945, 2.38, 1)
-        for x in np.arange(ENDS[0] + 1.2, ENDS[1], 2.36):
-            down('rs_iron', x - .03, x + .03, *sorted((side * 1.42, side * 2.62)), 2.17, 2.20)
-        flat('rs_iron', *ENDS, 2.662, 2.70, 1.66, 2.38, -1)                             # Behind the joints of the cornice.
-        spans = [(x0, x1) for x0, x1, _ in panels()] + RIBS
-        for x0, x1 in spans:
-            low = (near(LOW_CORNICE, x0) if side > 0 else None) or 1.70
-            flat(PLAIN, x0 + .004, x1 - .004, 2.61, 2.66, low, 2.38, -1, .010)
-            for z in (low + .07, 2.12):
-                for x in (x0 + .09, x1 - .09):
-                    for e in (-.022, .022):
-                        flat('rs_iron', x + e - .008, x + e + .008, 2.606, 2.615, z - .008, z + .008, -1, .002)
+        out += channel(side, *ENDS, spans, lambda x: near(LOW_CORNICE, x) if side > 0 else None)
     return out
 
 
@@ -329,19 +541,21 @@ def lying(one, other):
     return Curve(line[:, [0, 2]], round_m=.04), wide, turn, middle[0]
 
 
+def cover(kind, one, other):
+    """A cover on the deck, as its shapes and the way to its place."""
+    curve, wide, turn, shift = lying(one, other)
+    half = wide / 2
+    shapes = door(slatted if kind == SLATS else service, curve, -half - JOINT / 2 + .004, half + JOINT / 2 - .004)
+    # The thick frame behind the cover, and its perforated back.
+    shapes.append(plate(curve, -half, half, .004, .004, HULL, PERFORATED, -.13))
+    behind = Curve((curve.q - curve.inside * .13)[::-1])
+    shapes.append(plate(behind, -half, half, .001, .001, PERFORATED, PERFORATED, 0))
+    return shapes, turn, shift
+
+
 def loose():
-    """The four covers on the deck, each as its shapes and the way to its place."""
-    out = []
-    for kind, one, other in LOOSE:
-        curve, wide, turn, shift = lying(one, other)
-        half = wide / 2
-        shapes = door(slatted if kind == SLATS else service, curve, -half - JOINT / 2 + .004, half + JOINT / 2 - .004)
-        # The thick frame behind the cover, and its perforated back.
-        shapes.append(plate(curve, -half, half, .004, .004, HULL, PERFORATED, -.13))
-        behind = Curve((curve.q - curve.inside * .13)[::-1])
-        shapes.append(plate(behind, -half, half, .001, .001, PERFORATED, PERFORATED, 0))
-        out.append((shapes, turn, shift))
-    return out
+    """The four covers on the deck."""
+    return [cover(*part) for part in LOOSE]
 
 
 def turned(mesh):
@@ -379,6 +593,10 @@ def lights(offset):
             x = (a + b) / 2
             lamp((x, side * 4.45, .32), WHITE * .75, 2.4, (0, -side, 0), UP, .45, air=.3)
             lamp((x, side * 3.62, 1.52), WHITE * .5, 2.2, (0, -side * .4, -.92), ALONG_X, .2)
+        # The ends of those lines shine on the door to the crossing.
+        lamp((8.1, side * 1.26, 1.80), WHITE * .55, 3.4, (.85, 0, -.53), (0, 1, 0), .3)
+        # The ring of lamps on the crew quarters' side of the round door.
+        lamp((HATCH - .28, side * 2.45, .1), WHITE * .45, 2.2, (0, -side, 0), UP, .5)
     return out
 
 
@@ -399,19 +617,19 @@ def perforated_paint(folder, side=1024):
                metal=.55 * (1 - hole), cavity=1 - .9 * hole, depth=.03)
 
 
-def maroon_paint(folder):
-    """The red paint of the frames, much darker."""
+def tinted(folder, source_name, name, colour):
+    """A paint again in another colour. `colour` is multiplied with the old one."""
     for part in ('_n', '_rm', '_h', ''):
-        source = folder / f'rs_frame{part}.tga'
+        source = folder / f'{source_name}{part}.tga'
         if source.exists():
             picture = paint.read(source).copy()
             if not part:
-                picture[..., :3] *= .50
-            paint.tga(folder / f'rs_maroon{part}.tga', picture)
+                picture[..., :3] = np.clip(picture[..., :3] * colour, 0, 1)
+            paint.tga(folder / f'{name}{part}.tga', picture)
     for part in ('.txi', '_h.txi'):
-        source = folder / f'rs_frame{part}'
+        source = folder / f'{source_name}{part}'
         if source.exists():
-            (folder / f'rs_maroon{part}').write_text(source.read_text().replace('rs_frame', 'rs_maroon'))
+            (folder / f'{name}{part}').write_text(source.read_text().replace(source_name, name))
 
 
 def paints(folder):
@@ -419,4 +637,7 @@ def paints(folder):
     trims.worn_paint(folder, name='rs_lilac', base=(.60, .59, .65))  # The pipes beside the droid.
     trims.worn_paint(folder, name='rs_lilacdark', base=(.25, .245, .28))
     perforated_paint(folder)
-    maroon_paint(folder)
+    tinted(folder, 'rs_frame', 'rs_maroon', .50)
+    tinted(folder, 'rs_frame', 'rs_crimson', (1.35, 1.6, 1.3))
+    tinted(folder, 'h2_frame', 'h2_redwall', (1.35, 1.59, 1.3))
+    tinted(folder, 'h2_claret', 'h2_crimson', (1.3, 1.47, 1.18))

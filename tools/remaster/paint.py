@@ -1,7 +1,10 @@
 """Painted and bare metal for remaster mods, as pictures that repeat without a seam."""
+import re
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 
 
 def noise(side, cells, seed, stretch=1):
@@ -110,3 +113,26 @@ def tile(folder, name, size, colour, height, rough, metal=0.0, coat=0.0, cavity=
     if depth:
         tga(f'{folder}/{name}_h.tga', np.repeat((.5 + h / depth / 2)[..., None], 3, -1))
         Path(f'{folder}/{name}_h.txi').write_text(f'parallax_depth {depth}\n')
+
+
+def pictures(source, folder, used):
+    """Writes the paints of `source` that the names in `used` need as PNG files, with their companion maps and settings.
+
+    kjk compresses the PNG files in a mod's `textures` folder when it loads the mod. It reads a PNG from the top, and
+    `tga` writes the row at V = 0 first, so the rows are turned over.
+    """
+    folder.mkdir(parents=True)
+
+    def one(path):
+        name = re.sub('_(n|rm|h|e)$', '', path.stem)
+        if path.stem not in used and name not in used:
+            return 0
+        if path.suffix == '.tga':
+            numbers = (read(path)[::-1] * 255 + .5).astype(np.uint8)
+            Image.fromarray(numbers).save(folder / f'{path.stem}.png', compress_level=4)
+        else:
+            (folder / path.name).write_bytes(path.read_bytes())
+        return 1
+
+    with ThreadPoolExecutor(8) as pool:
+        return sum(pool.map(one, sorted(source.iterdir())))

@@ -2,19 +2,21 @@
 # Takes pictures of an area without a window, and prints the folder that holds them.
 #   shoot.sh <module> <profile.toml|original> "<x> <y> <z> <direction> <tilt> <width>"...
 # It cannot say whether the game took the mod's rooms. `loaded.sh` says that.
-# LIGHTING is enhanced (default), baked or classic. SIZE is 1920x1080 when left out. GAME is k1 (default) or tsl.
+# LIGHTING is enhanced, baked or classic. It is classic for the original and enhanced for a mod when left out, because
+# only Classic lighting uses the light textures of the unchanged game. SIZE is 1920x1080 when left out. GAME is k1 (default) or tsl.
 # KJK_PREVIEW_RT=off takes them without ray tracing. KJK_EXE names another build of the game.
-[ $# -ge 3 ] || { sed -n '2,6p' "$0"; exit 2; }
+[ $# -ge 3 ] || { sed -n '2,7p' "$0"; exit 2; }
 root=$(cd "$(dirname "$0")/../.." && pwd)
 module=$1 profile=
-[ "$2" = original ] || profile="--profile=$(realpath "$2")" || exit 1
+usual=enhanced
+if [ "$2" = original ]; then usual=classic; else profile="--profile=$(realpath "$2")" || exit 1; fi
 shift 2
 cmds="wait 200f; " n=0
 for camera; do
   cmds="${cmds}camera $camera; wait 70f; screenshot view$n; wait 4f; "
   n=$((n + 1))
 done
-KJK_LIGHTING=${LIGHTING:-enhanced}
+KJK_LIGHTING=${LIGHTING:-$usual}
 KJK_PREVIEW_RT=${KJK_PREVIEW_RT:-full}
 export KJK_LIGHTING KJK_PREVIEW_RT
 log=$(mktemp) || exit 1

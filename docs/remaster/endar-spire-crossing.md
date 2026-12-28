@@ -1,0 +1,132 @@
+# The crossing of the Endar Spire
+
+This is the brief for the room `m01aa_03a` in the area `end_m01aa`. It lies behind the far door of the first corridor. It was written on 28 December 2026 from the original game without mods, before anything was built.
+
+## Place and moment
+
+The player and Trask step out of the first corridor into a longer one and meet the first Sith soldiers. A fight is going on. Two ways are blocked by wreckage and smoke, and the only way on is the round door at the north end.
+
+## What the original shows
+
+The main corridor runs from south to north and is about 45 metres long. A branch leaves it to the east and is 9 metres long. Both have the same section as the first corridor, with a deck 4.4 metres wide between curved walls. The room has 11,078 triangles in 67 meshes.
+
+These things must survive.
+
+1. **The view along the main corridor.** Nine ribs divide its west wall. The band of lamps and the dark channel overhead run towards the north door.
+2. **The two round corners.** The curved wall turns round its own back edge where the branch begins. The red edge, the grate, the cornice, the line of light and the dark channel turn with it.
+3. **The two wrecked ends.** The south end and the east branch are dark and full of smoke. Loose panels, torn frames and covers on the deck stand out against the dark.
+4. **The entry from the first corridor.** It is a deep opening with straight pale sides, a red frame, bright plates in its floor and slots in its ceiling.
+5. **The deck.** Pale fields, round pads and pressed lines run along the middle. Black scorch marks from the fight lie on it.
+
+These smaller things are easy to lose.
+
+- The wall between the second and the third rib north of the entry has a dark upright strip of fins in its middle. Its line of lamps is out.
+- The upper panel beside the southern corner is missing, and the perforated metal behind it shows.
+- Eight covers have fallen off the walls. Two lie beside the southern corner, three lie in the south end and three lie in the branch.
+- The large curved surfaces of the corners have no panels.
+
+## The first version of this room
+
+The first version is on the branch `kotor-remaster`. Its deck, its grates, its lamps and its round corners are smooth and have real depth. These parts differ from the original.
+
+| Difference | Correction |
+| --- | --- |
+| A large instrument stands on the west wall, where the original has the strip of fins. | Build the strip of fins. |
+| The wrecked ends are empty. Most of the original's loose panels are missing. | Build all panels of the original in their places. |
+| Black holes show in the ceiling where the branch begins. | Close the ceiling with the red plates of the original. |
+| The upper panels have wide slots and no outline. | Use the panels of the first corridor. |
+| The covers that lie on the deck are missing. | Build all eight. |
+| The corners have panels. | Leave the corners smooth. |
+
+## What makes the original look old
+
+| Fault | View that shows it | Change |
+| --- | --- | --- |
+| The round corners, the walls and the door ring have straight segments. | At the branch | Build smooth curves. |
+| Outlines, slats, fins and joints are only painted. | The strip of fins | Build them with real depth and soft shadows. |
+| The dark channel round the corner is a flat, blurred picture of pipes. | At the branch | Build pipes that follow the corner. |
+| The grates are a stretched picture of slats. | The deck | Give them real openings. |
+| The torn panels in the wrecked ends are flat sheets without a thickness. | The south end | Give them a frame and a thickness. |
+
+## What must keep working
+
+- The floor that the player can walk on does not change. The soldiers, the droids and the bodies keep their places and their paths.
+- Both round doors keep their movements.
+- The smoke at both wrecked ends stays, and so do the scorch marks.
+
+## How to judge it
+
+The crossing is wrong if one of these things happens.
+
+- A person who knows the game does not name the place at once from a small picture.
+- The wrecked ends are as bright as the rest, or they are so dark that the torn panels do not show.
+- The corners show segments, seams or a step in the line of light.
+- The way on is not clear. The north door must be the brightest goal.
+
+These are the fixed cameras. The numbers are x, y, z, the direction, the tilt and the width of the view.
+
+| View | Camera |
+| --- | --- |
+| Out of the first corridor | `42 20.7 .3 0 -3 75` |
+| Towards the north door | `46.5 14 .3 90 -3 75` |
+| Back from the north door | `46.5 47 .3 -90 -3 75` |
+| The branch | `47 36 .2 0 -5 75` |
+| The southern corner | `46.5 31 .3 -35 0 80` |
+| The south end | `46.5 16 .2 -90 -5 75` |
+| The strip of fins | `46.5 36 .3 180 0 70` |
+| The deck | `46.5 38 0 90 -35 90` |
+| Overhead | `46.5 20.7 0 0 50 95` |
+| The entry | `46.5 20.7 .2 180 -10 80` |
+
+## What was built
+
+The command `tools/remaster/endar_spire/build.sh <folder>` builds the crossing together with the crew quarters and the first corridor. The shapes of the crossing are in `crossing.py`, which uses the wall, rib, pipe and ceiling parts of `corridor.py`. The parts that came from the first version are in `carried/crossing.npz`.
+
+The grates and the walls and lamp rings round both doors came from the first version. The deck uses the original's flat faces and the paint of the first corridor's deck. The housings of the tall lamps use the original's flat faces too. The builder reads them from the player's own game. The lamps are copies of the first corridor's lamps and stand where the original has them. Two lamps in the branch lean, as in the original, and three lamps in the east wall have grey frames instead of red ones. The walls, the ribs, the strip of fins, the round corners, the ceiling, the pipes, the floor, sides and ceiling of the entry, the torn panels and the pieces on the deck are new. They follow the corner points of the original.
+
+## The light of the original
+
+Compare this room with the original in Classic lighting only. Classic lighting uses the light textures of the game. In Enhanced lighting and with baked light, the unchanged room has no light that fits it, and it looks flat and white. The first colours of this room were matched to that flat picture by mistake, and it was 40% to 60% too bright. They were corrected on 28 December 2026.
+
+This table compares the pictures from the fixed cameras. The first number in each pair is the new crossing, and the second is the original in Classic lighting. A pixel counts as dark if its brightness is below 60 of 255.
+
+| View | Mean brightness | Dark share of the picture |
+| --- | --- | --- |
+| Out of the first corridor | 92 and 86 | 29% and 34% |
+| Towards the north door | 108 and 99 | 28% and 25% |
+| Back from the north door | 111 and 103 | 25% and 23% |
+| The branch | 94 and 68 | 34% and 40% |
+| The southern corner | 103 and 89 | 35% and 33% |
+| The south end | 61 and 41 | 61% and 76% |
+| The strip of fins | 111 and 87 | 25% and 29% |
+| The deck | 97 and 95 | 14% and 11% |
+| Overhead | 77 and 70 | 59% and 55% |
+| The entry | 98 and 88 | 40% and 38% |
+
+This table compares the middle colour of the same spots. The three numbers are red, green and blue from 0 to 255.
+
+| Spot | New crossing | Original |
+| --- | --- | --- |
+| Red strip | 38, 18, 25 | 44, 29, 29 |
+| Red ceiling plate | 48, 25, 28 | 42, 27, 29 |
+| Deck | 77, 90, 90 | 86, 98, 98 |
+| Grate | 45, 57, 63 | 58, 66, 67 |
+| Door | 128, 146, 157 | 115, 116, 112 |
+| Wall panel beside the strip of fins | 123, 141, 145 | 67, 74, 72 |
+
+These checks were made at 1600 by 900 with ray tracing on.
+
+- The game holds 60 frames per second in the measured places.
+- The game uses 1568 MiB of video memory in this area with all three new rooms.
+- 18 of about 5.5 million test rays leave the main corridor through hairline slits at the round corners.
+- The player walks to the same places as in the original.
+- The door to the first corridor opens. The scene with the Sith troopers plays in the new room. Both were checked before the last change of the light and the lamps.
+- The north door is locked until that fight is won. It was not checked open.
+
+The room file has 31 MB and 1.21 million triangles. It holds 16-bit numbers, and `lightmap.slim` may move a surface by up to 1 mm. A `.kjkmod` package takes no file above 32 MB.
+
+These differences are left.
+
+- The wrecked ends and the wall opposite the branch are brighter than the original's.
+- The door to the first corridor is a little lighter and bluer than the original's on this side.
+- The big smooth panels at the round corners are plain, as in the original. They look empty beside the detailed panels.

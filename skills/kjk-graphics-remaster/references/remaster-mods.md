@@ -10,7 +10,7 @@ Every remastered place is an ordinary kjk mod. The game loads it from a mod fold
 | An object that stands in several rooms | `shared/<name>.glb`, placed by `rooms/<room>.toml` | `docs/SHARED-MODELS.md` |
 | Paint, dirt, bare metal, rust and dust on walls and metal | `[[built]]` materials in `surface/<area>.materials.toml` | `crates/game/src/surface_built.rs` |
 | Where one building is worn, dirty or dusty | A wear map in `override/`, named after the light texture with `_w` | `docs/TEXTURE-MAPS.md` |
-| Textures and their companion maps | `override/` | `docs/TEXTURE-MAPS.md` and the `kjk-texture-authoring` skill |
+| Textures and their companion maps | PNG files in `textures/` | `docs/modding-sdk/models-and-pictures.md`, `docs/TEXTURE-MAPS.md` and the `kjk-texture-authoring` skill |
 | Lamps and the sun | `areas/<module>.toml` | `docs/modding-sdk/tier1-spec.md`, section 12 |
 | Baked light | `bakes/<module>/` | `tools/remaster/bake.sh` |
 | Glow, relief, clear coat and reflections | `looks/<module>.toml` and `env/<module>.png` | `docs/TEXTURE-MAPS.md` |
@@ -30,6 +30,13 @@ engine_api = "0.4"
 [capabilities]
 lighting = true
 ```
+
+## Size and packages
+
+- Put textures into `textures/` as PNG files. kjk compresses them when it loads the mod. Uncompressed TGA files in `override/` are about five times as large in memory. With this change the Endar Spire mod went from 909 MB to 286 MB, and the game's video memory went from 2848 MiB to 1568 MiB.
+- kjk reads a PNG from the top. `paint.tga` writes the row at V = 0 first. `paint.pictures` turns the rows over and leaves out paints that no room uses.
+- `kjk mod pack <mod folder>` makes one `.kjkmod` file. It may have at most 128 MB, its files at most 256 MB together, and one file at most 32 MB. Three rooms of the Endar Spire take 118 MB, so one mod cannot hold a whole planet.
+- Write room files with `small=True` in `room_file.write`. It halves their size.
 
 ## Rules for a room file
 

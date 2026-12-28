@@ -28,6 +28,8 @@ tools/remaster/shoot.sh end_m01aa original '15.36 18.29 .23 89 1 65'
 tools/remaster/shoot.sh end_m01aa /path/to/profile.toml '15.36 18.29 .23 89 1 65'
 ```
 
+Take every picture of the original in Classic lighting. Only Classic lighting uses the light textures of the game. In the other modes an unchanged room is often flat and white, and colours that match it are wrong. `shoot.sh` does this by itself for `original`.
+
 The six camera numbers are x, y, z, the direction, the tilt and the width of the view. Write the cameras of each place into its brief in `docs/remaster/`, and use the same cameras for the whole job.
 
 ## Graphics settings

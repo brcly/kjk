@@ -34,8 +34,11 @@ def load(path):
         a = head['accessors'][number]
         view = head['bufferViews'][a['bufferView']]
         width = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3}[a['type']]
-        kind = {5126: '<f4', 5125: '<u4', 5123: '<u2'}[a['componentType']]
-        return np.frombuffer(body, kind, a['count'] * width, view.get('byteOffset', 0) + a.get('byteOffset', 0)).reshape(-1, width)
+        kind = np.dtype({5126: '<f4', 5125: '<u4', 5123: '<u2', 5122: '<i2', 5120: 'i1'}[a['componentType']])
+        step = view.get('byteStride', width * kind.itemsize)
+        start = view.get('byteOffset', 0) + a.get('byteOffset', 0)
+        out = np.ndarray((a['count'], width), kind, body, start, (step, kind.itemsize))
+        return out / np.iinfo(kind).max if a.get('normalized') else out
 
     points, normals, faces, names, first = [], [], [], [], 0
     for node in head['nodes']:
@@ -43,7 +46,8 @@ def load(path):
         # Soft shadows lie on other surfaces on purpose.
         if not part or 'shadow' in head['meshes'][node['mesh']]['name'] or not head['accessors'][part['indices']]['count']:
             continue
-        p, f = values(part['attributes']['POSITION']), values(part['indices']).reshape(-1, 3)
+        p, f = values(part['attributes']['POSITION']), values(part['indices']).reshape(-1, 3).astype(int)
+        p = p * node.get('scale', [1, 1, 1]) + node.get('translation', [0, 0, 0])
         n = values(part['attributes']['NORMAL'])
         points.append(p)
         normals.append(n[f].mean(1))

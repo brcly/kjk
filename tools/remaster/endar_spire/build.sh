@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the crew quarters and the first corridor of the Endar Spire as a mod, and bakes its light.
+# Builds the crew quarters, the first corridor and the crossing of the Endar Spire as a mod, and bakes its light.
 #   build.sh <folder> [nobake]
 # The folder gets `original`, which is the export of the original rooms, `mod` and `profile.toml`.
 # With `nobake` the old light stays, which is enough to look at a changed shape.
@@ -14,9 +14,10 @@ mkdir -p "$1/original" "$1/mod"
 out=$(realpath "$1")
 export KJK_EXE="${KJK_EXE:-$root/target/release/kjk}"
 
+for room in m01aa_01a m01aa_02a m01aa_03a; do
+  [ -f "$out/original/$room.glb" ] || "$KJK_EXE" export-room --game k1 end_m01aa "$room" --out "$out/original"
+done
 if [ ! -f "$out/original/plc_pwrcond.glb" ]; then
-  "$KJK_EXE" export-room --game k1 end_m01aa m01aa_01a --out "$out/original"
-  "$KJK_EXE" export-room --game k1 end_m01aa m01aa_02a --out "$out/original"
   "$KJK_EXE" export-model --game k1 --module end_m01aa plc_chair2 plc_footlker dor_lhr01 plc_pwrcond --out "$out/original"
 fi
 cat > "$out/profile.toml" <<P
@@ -33,5 +34,5 @@ python3 -B "$here/build.py" "$out/original" "$out/mod"
 "$KJK_EXE" mod check "$out/mod"
 [ "$2" = nobake ] && exit 0
 # The fine light texture is only for these rooms. Their narrow parts would smear on the usual one.
-KJK_BAKE_TEXEL=0.035 KJK_BAKE_TEXEL_ROOM=m01aa_01a,m01aa_02a sh "$here/../bake.sh" "$out/profile.toml" "$out/mod" end_m01aa
+KJK_BAKE_TEXEL=0.035 KJK_BAKE_TEXEL_ROOM=m01aa_01a,m01aa_02a,m01aa_03a sh "$here/../bake.sh" "$out/profile.toml" "$out/mod" end_m01aa
 sh "$here/../loaded.sh" "$out/profile.toml" end_m01aa
