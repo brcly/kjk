@@ -161,6 +161,10 @@ pub fn light(
     if lit.is_empty() {
         return found;
     }
+    // One tree serves every mesh of the room. A remastered room has 339,000
+    // lightmapped triangles and 86 meshes without a lightmap, and a tree for
+    // each of them took 9 seconds.
+    let near = Tree::new(lit.iter().collect());
     for (index, part) in draw.iter().enumerate() {
         if !is_room_flat(ir, part) || part.positions.is_empty() {
             continue;
@@ -169,22 +173,6 @@ pub fn light(
         let points: Vec<Vec3> = (part.positions.iter())
             .map(|p| Vec3::from_array(transform_point(&m, *p)))
             .collect();
-        // Only the triangles within reach of the mesh's box are read, so a
-        // room's load does not pass over all its lightmapped triangles for
-        // every vertex.
-        let (low, high) = points.iter().fold(
-            (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
-            |(low, high), p| (low.min(*p), high.max(*p)),
-        );
-        let (low, high) = (low - REACH, high + REACH);
-        let near: Vec<&Lit> = (lit.iter())
-            .filter(|tri| {
-                let tri_low = tri.corners[0].min(tri.corners[1]).min(tri.corners[2]);
-                let tri_high = tri.corners[0].max(tri.corners[1]).max(tri.corners[2]);
-                tri_low.cmple(high).all() && tri_high.cmpge(low).all()
-            })
-            .collect();
-        let near = Tree::new(near);
         let mut light: Vec<Option<[f32; 3]>> = Vec::with_capacity(points.len());
         for (k, at) in points.iter().enumerate() {
             let normal = part
@@ -208,6 +196,9 @@ pub fn light(
 
 /// The most triangles in a leaf of the tree.
 const LEAF: usize = 4;
+/// The most that the normals of a node may differ on an axis before the node is
+/// parted by its place and no longer by its normals.
+const ONE_WAY: f32 = 0.1;
 /// Slack for the rounding of a node's bounds, so that they leave no triangle
 /// out that the exact tests would take.
 const SLACK: f32 = 1e-3;
@@ -310,13 +301,19 @@ fn build(lit: &mut [(u32, &Lit)], node: usize, nodes: &mut Vec<Bounds>) {
     if lit.len() <= LEAF {
         return;
     }
-    let size = bounds.high - bounds.low;
-    let axis = size.max_position();
     let half = lit.len() / 2;
-    lit.select_nth_unstable_by(half, |a, b| {
+    // The triangles are parted by the way they face first. A node whose
+    // triangles face one way has a thin slab of planes, so `may_hold` rules
+    // most of them out. After that they are parted by their place.
+    let ways = bounds.normal_high - bounds.normal_low;
+    if ways.max_element() > ONE_WAY {
+        let axis = ways.max_position();
+        lit.select_nth_unstable_by(half, |a, b| a.1.normal[axis].total_cmp(&b.1.normal[axis]));
+    } else {
+        let axis = (bounds.high - bounds.low).max_position();
         let middle = |tri: &Lit| tri.corners[0][axis] + tri.corners[1][axis] + tri.corners[2][axis];
-        middle(a.1).total_cmp(&middle(b.1))
-    });
+        lit.select_nth_unstable_by(half, |a, b| middle(a.1).total_cmp(&middle(b.1)));
+    }
     let (left, right) = lit.split_at_mut(half);
     build(left, 2 * node + 1, nodes);
     build(right, 2 * node + 2, nodes);
