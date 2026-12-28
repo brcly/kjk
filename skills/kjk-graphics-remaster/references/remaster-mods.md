@@ -33,10 +33,18 @@ lighting = true
 
 ## Size and packages
 
-- Put textures into `textures/` as PNG files. kjk compresses them when it loads the mod. Uncompressed TGA files in `override/` are about five times as large in memory. With this change the Endar Spire mod went from 909 MB to 286 MB, and the game's video memory went from 2848 MiB to 1568 MiB.
+- Put textures into `textures/` as PNG files. kjk compresses them when it loads the mod. Uncompressed TGA files in `override/` are about five times as large in memory. With this change the Endar Spire mod went from 909 MB to 286 MB (before the finer light textures), and the game's video memory went from 2848 MiB to 1568 MiB.
 - kjk reads a PNG from the top. `paint.tga` writes the row at V = 0 first. `paint.pictures` turns the rows over and leaves out paints that no room uses.
-- `kjk mod pack <mod folder>` makes one `.kjkmod` file. It may have at most 128 MB, its files at most 256 MB together, and one file at most 32 MB. Three rooms of the Endar Spire take 118 MB, so one mod cannot hold a whole planet.
+- `kjk mod pack <mod folder>` makes one `.kjkmod` file. It may have at most 128 MB, its files at most 256 MB together, and one file at most 32 MB. The three finished rooms of the Endar Spire are already over this limit. Share a larger mod as a folder or as a `.zip` file.
 - Write room files with `small=True` in `room_file.write`. It halves their size.
+
+## One mod for each place
+
+- Every place has a mod of its own, such as the Endar Spire, the Taris apartment or Dantooine. A player can then take one place without the others.
+- One area, such as `end_m01aa`, belongs to one mod only. When two mods have a bake for the same area, the game takes the bake of the later mod and ignores the other.
+- The builder of a place is in `tools/remaster/<place>/`. Its folder `mod` holds `mod.toml`, `README.md` and `CHANGELOG.md`. The builder copies them into the mod. Change them there when the mod does something new.
+- The user chooses the licence of a mod and the names in `authors`. Leave both empty until the user has decided.
+- `kjk mod init` writes these files for a mod in the folder My mods. It refuses other folders when an AI runs it.
 
 ## Rules for a room file
 

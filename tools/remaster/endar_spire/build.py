@@ -41,17 +41,6 @@ CORRIDOR_KEPT = (2, 3, 45, 47)
 CROSSING_LIT, CROSSING_UNLIT = 41, 4
 CROSSING_KEPT = (2, 7, 63, 64, 66)
 CROSSING_DECK = (55, 56)
-MOD = '''[mod]
-id = "endar_spire_remaster"
-name = "Endar Spire Remaster"
-version = "0.1.0"
-game = "k1"
-engine_api = "0.4"
-
-[capabilities]
-lighting = true
-assets = true
-'''
 PAINTS = {quarters.RED: 'rs_frame', quarters.PALE: 'rs_baypale', quarters.DARK: 'rs_iron',
           quarters.HULL: 'rs_worn', quarters.STEEL: 'rs_rim', quarters.SHADE: 'rs_shaded'}
 
@@ -290,7 +279,7 @@ def build(export, mod):
                      [(module.ROOM, module.LEVEL, place, module.lights(place), module.DARKENED) for module, place in places])
     (mod / 'lighting').mkdir(exist_ok=True)
     shutil.copyfile(HERE / 'kinds.toml', mod / 'lighting/kinds.toml')
-    (mod / 'mod.toml').write_text(MOD)
+    shutil.copytree(HERE / 'mod', mod, dirs_exist_ok=True)  # The description of the mod, its page and its list of changes.
     finish(mod)
     print(sum(len(mesh['faces']) for mesh in meshes), 'triangles in', len(meshes), 'meshes')
 

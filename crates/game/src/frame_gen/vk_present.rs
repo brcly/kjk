@@ -104,7 +104,9 @@ pub(crate) struct VkPresentEngine {
     ring: Vec<CmdSlot>,
     ring_cursor: usize,
     swapchain: Option<OwnedSwapchain>,
-    surface: Option<vk::SurfaceKHR>,
+    /// The surface of `swapchain`. It must outlive the swapchain. Bevy drops
+    /// its own handle first when the game quits.
+    surface: Option<Arc<wgpu::Surface<'static>>>,
     sync: Arc<VkPresentSync>,
     has_nv_latency: bool,
     has_present_id: bool,
@@ -263,7 +265,7 @@ impl VkPresentEngine {
 
     pub(crate) fn configure(
         &mut self,
-        surface: &wgpu::Surface<'static>,
+        surface: &Arc<wgpu::Surface<'static>>,
         config: &wgpu::SurfaceConfiguration,
     ) -> Result<(), String> {
         let raw_surface = unsafe { surface.as_hal::<wgpu::hal::api::Vulkan>() }
@@ -402,7 +404,7 @@ impl VkPresentEngine {
         );
 
         crate::latency::set_override_swapchain(Some(raw));
-        self.surface = Some(raw_surface);
+        self.surface = Some(Arc::clone(surface));
         self.swapchain = Some(OwnedSwapchain {
             raw,
             images,

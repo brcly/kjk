@@ -1,0 +1,12 @@
+[mod]
+id = "endar_spire_remaster"
+name = "Endar Spire Remaster"
+version = "0.1.0"
+game = "k1"
+engine_api = "0.4"
+description = "New rooms, materials and baked light for the start of the Endar Spire. It changes only what the player sees."
+redistributable = false
+
+[capabilities]
+lighting = true
+assets = true

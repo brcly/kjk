@@ -125,6 +125,10 @@ These checks were made at 1600 by 900 with ray tracing on.
 
 The room file has 31 MB and 1.21 million triangles. It holds 16-bit numbers, and `lightmap.slim` may move a surface by up to 1 mm. A `.kjkmod` package takes no file above 32 MB.
 
+## After the merge with the newest remaster branch
+
+The newest work of the kjk team was merged on 28 December 2026, and the light was baked again. The light textures of the three rooms are now 1024 pixels wide instead of 512, because the new bake needs less memory on the graphics card. The mean brightness of all ten views changed by at most 3 of 255. The sizes in this file are from before the merge, and `skills/kjk-graphics-remaster/references/remaster-mods.md` has the size of the mod.
+
 These differences are left.
 
 - The wrecked ends and the wall opposite the branch are brighter than the original's.

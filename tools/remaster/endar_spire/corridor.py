@@ -16,7 +16,8 @@ from relief import Curve, Relief, Rim, lines, rounded, tube
 from trims import block
 
 ROOM = 'm01aa_02a'
-SWAP = {'rs_frame': 'rs_crimson', 'h2_claret': 'h2_crimson', 'h2_frame': 'h2_redwall'}  # The red is warmer and brighter here than in the crew quarters.
+SWAP = {'rs_frame': 'rs_crimson', 'h2_claret': 'h2_crimson', 'h2_frame': 'h2_redwall',  # The red is warmer and brighter here than in the crew quarters.
+        'h2_seal': 'rs_seal', 'h2_oxide': 'rs_oxide', 'h2_hull': 'rs_hull'}  # These are the same pictures under two names.
 MAROON = 8  # The dark red of the strips under the lamps.
 PERFORATED = 7  # The next number after the paints of quarters.py.
 # The profile of the right wall, as the distance from the middle and the height.
