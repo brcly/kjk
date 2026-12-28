@@ -1,0 +1,233 @@
+"""Builds the crew quarters of the Endar Spire as a mod.
+
+    build.py <export of the original> <mod folder>
+
+`build.sh` in this folder makes the export, runs this file and bakes the light. The export holds the room
+`m01aa_01a.glb` and the models of the door, the footlocker and the chair. Lengths are metres.
+"""
+import shutil
+import sys
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE.parent), str(HERE)]
+import bays  # noqa: E402
+import bedwall  # noqa: E402
+import carried  # noqa: E402
+import deskwall  # noqa: E402
+import door  # noqa: E402
+import fittings  # noqa: E402
+import furnishings  # noqa: E402
+import lamps  # noqa: E402
+import lightmap  # noqa: E402
+import quarters  # noqa: E402
+import room_file  # noqa: E402
+import trims  # noqa: E402
+from relief import Curve, Relief, box, layout, lines  # noqa: E402
+
+ROOM = quarters.ROOM
+LIT, UNLIT = 59, 14  # The original meshes whose settings the new ones take, with and without baked light.
+# The new room replaces every original mesh except number 0.
+HIDE = list(range(1, 61))
+MOD = '''[mod]
+id = "endar_spire_remaster"
+name = "Endar Spire Remaster"
+version = "0.1.0"
+game = "k1"
+engine_api = "0.4"
+
+[capabilities]
+lighting = true
+assets = true
+'''
+PAINTS = {quarters.RED: 'rs_frame', quarters.PALE: 'rs_baypale', quarters.DARK: 'rs_iron',
+          quarters.HULL: 'rs_worn', quarters.STEEL: 'rs_rim', quarters.SHADE: 'rs_shaded'}
+
+
+def joined(meshes, **facts):
+    """Several meshes as one."""
+    first = np.cumsum([0] + [len(m['points']) for m in meshes])
+    keys = [k for k in ('points', 'normals', 'uv', 'uv2') if meshes[0].get(k) is not None]
+    return dict(uv2=None) | {k: np.concatenate([m[k] for m in meshes]) for k in keys} | facts | dict(
+        faces=np.concatenate([m['faces'] + n for m, n in zip(meshes, first)]))
+
+
+def flat_uv(points, normals, size=2):
+    """A picture of `size` metres, laid on each face along its two longest directions."""
+    way = abs(normals).argmax(1)[:, None]
+    return np.where(way == 1, points[:, [0, 2]], np.where(way == 0, points[:, 1:], points[:, :2])) / size
+
+
+def solid_parts():
+    """The furniture, the arches, the walls behind the beds and the desks, and everything carried over."""
+    early, late = carried.room()
+    crown = corners_of(early + late, 'rs_crown')
+    new = furnishings.both(*(carried.HERE / f'bed-{side}.npz' for side in ('right', 'left')))
+    new += bedwall.wall() + deskwall.arches() + deskwall.wall() + deskwall.reveals() + deskwall.panes()
+    new += bays.joints(crown) + bays.cheeks('rs_baydark', 'rs_cheek') + bays.bands() + bays.slats() + trims.beam() + bays.shell() + trims.strips()
+    for part in new:
+        if part['texture'] == 'rs_tube' and part['positions'][:, 1].max() < -6:  # The tubes behind the beds light the room less.
+            part.update(texture='rs_tubesoft', uv=.03 + .44 * np.asarray(part['uv']))
+        if part['texture'] in ('rs_tube', 'rs_tubesoft'):  # Glass is drawn from its outside only.
+            corners = part['positions'][part['indices']]
+            inward = (lightmap.cross(corners) * part['normals'][part['indices']].mean(1)).sum(1) < 0
+            part['indices'][inward] = part['indices'][inward][:, ::-1]
+    return early + new + late, crown
+
+
+def corners_of(parts, texture):
+    return np.concatenate([part['positions'][part['indices']] for part in parts if part['texture'] == texture])
+
+
+def solid_meshes(parts):
+    """One mesh for each part that was carried over. New parts of one material are one mesh."""
+    lit = [part for part in parts if part.get('lightmap')]
+    lightmap.unwrap(lit)
+    meshes, groups = [], {}
+    for part in parts:
+        light = bool(part.get('lightmap'))
+        corner = part['corner'] if light else np.arange(len(part['positions']))
+        normals = part['normals'][corner]
+        long = np.linalg.norm(normals, axis=1, keepdims=True)
+        mesh = dict(points=part['positions'][corner], normals=np.where(long > 1e-6, normals / np.maximum(long, 1e-6), [0, 0, 1]),
+                    uv=part['uv'][corner], uv2=part['uv2'] if light else None, faces=part['faces'] if light else part['indices'])
+        if 'own' in part:
+            groups.setdefault((part['texture'], light), []).append(mesh)
+        else:
+            meshes.append((part['texture'], light, mesh))
+    meshes += [(texture, light, joined(group)) for (texture, light), group in groups.items()]
+    return [mesh | dict(name=f'cab-{n}-{texture}', template=LIT if light else UNLIT, texture=texture, lightmap=f'{ROOM}_cab' if light else None)
+            for n, (texture, light, mesh) in enumerate(meshes)]
+
+
+def side_walls():
+    """The lockers, doors and windows along both sides of the room."""
+    # The wall between the round door and the beds is flat, with three doors above and three below.
+    bay = (-7.05, -4.50)
+    at = [float(x) for x in np.linspace(*bay, 4)]
+    out = quarters.upper_wall(Curve([(4.99, 1.70), (4.99, -.19)]), bay, [('door', .50, 1.67, a + .012, b - .012) for a, b in zip(at, at[1:])], at)
+    out += quarters.lockers(Curve([(4.99, -.17), (4.99, -1.10)]), bay, 3, .03, 'louvred')
+    # The strip of ceiling over it, with two joints.
+    top, half = Curve([(3.60, 1.70), (4.99, 1.70)]), (bay[1] - bay[0]) / 2
+    seams = [(x - .006, x + .006) for x in (-half / 3, half / 3)]
+    out.append(Relief(top, sum(bay) / 2, lines(0, top.length, .1, (.79, .80), (.812, .822)), lines(-half, half, .1, *seams),
+                      lambda s, v: -.014 * np.maximum(sum(box(v, a, b, .005) for a, b in seams), box(s, .80, .812, .005)),
+                      lambda s, v: np.full(np.broadcast(s, v).shape, quarters.PALE)))
+    # The window alcove beside the left bed.
+    bay = quarters.SIDES[0]
+    middle = sum(bay) / 2
+    at = [float(x) for x in np.linspace(*bay, 5)]
+    windows = [('window', .57, 1.60, bay[0] + .09, middle - .10), ('window', .57, 1.60, middle + .10, bay[1] - .09)]
+    out += quarters.upper_wall(Curve([(x - .85, z) for x, z in quarters.WALL], round_m=.03), bay, windows, at)
+    out += quarters.lockers(Curve(quarters.LOCKERS, round_m=.03), bay, 4, .03, 'louvred')
+    return out + bays.bays() + fittings.red_strips()
+
+
+def side_meshes(walls):
+    """One mesh for each paint. All walls share a light texture."""
+    own = [wall for wall in walls if wall.host is None]
+    places = dict(zip(map(id, own), layout([wall.size for wall in own], .09)))
+    for wall in walls:
+        if wall.host is not None:  # A small part shares the place of the door on which it sits.
+            places[id(wall)] = lambda s, v, p=places[id(wall.host)], d=wall.low - wall.host.low: p(s + d[0], v + d[1])
+    # The first triangle on a texel gives it its light. The uppermost parts come first, or the hidden metal under
+    # them would make the texel black.
+    walls = [wall for wall in walls if wall.host is not None][::-1] + own
+    out = []
+    for number, texture in PAINTS.items():
+        meshes = [mesh for wall in walls if (mesh := wall.mesh(number, places[id(wall)], tile_m=1.0))]
+        if meshes:
+            out.append(joined(meshes, name=f'side-{texture}', template=LIT, texture=texture, lightmap=f'{ROOM}_side'))
+    return out
+
+
+def shadows(soft, crown):
+    """The soft shadows that the original paints round its panels, and the one on the ceiling before the bed wall."""
+    meshes = [part.mesh(quarters.SHADOW, None) for part in soft] + [bays.ceiling_shade(crown)]
+    return joined(meshes, name='side-rs_shadow', template=UNLIT, texture='rs_shadow', lightmap=None, uv2=None)
+
+
+def original_faces(original):
+    """Flat faces of the original that keep their shape and take a new paint. They are read from the player's game."""
+    alcove = lambda low, high: low[0] < -4.4 and high[1] < -3.5
+    beside_door = lambda low, high: low[0] > 3.87 and low[1] > 1.40 and high[1] < 1.50
+    out = []
+    for number, texture, test in (
+            (57, 'rs_alloy', lambda low, high: alcove(low, high) and low[2] < 1.5),
+            (51, 'rs_alloy', alcove), (31, 'rs_alloy', alcove), (23, 'rs_alloy', alcove),
+            (58, 'rs_alloy', lambda low, high: alcove(low, high) and high[2] < -1.0),
+            (49, 'rs_alloy', lambda low, high: high[0] < -4.4),
+            (58, 'rs_alloy', lambda low, high: low[0] > 4.95 and low[1] > -4.51 and high[1] < 1.47),
+            (53, 'rs_frame', lambda low, high: low[0] > 3.5 and low[1] > -4.51 and high[1] < 1.47),
+            (31, 'rs_iron', lambda low, high: low[0] > 3.85 and low[1] > -4.51 and high[1] < 1.6),
+            (57, 'rs_alloy', beside_door), (19, 'rs_alloy', beside_door)):
+        mesh = quarters.kept(original[number], f'kept-{number}-{len(out)}', test, single=True)
+        corners = mesh['points'][mesh['faces']]
+        if corners[:, :, 0].max() < 0 or corners[:, :, 1].min() > 1.4:  # New walls stand at the ends of the alcove and beside the door.
+            mesh['faces'] = mesh['faces'][np.ptp(corners[:, :, 1], axis=1) >= .05]
+        if not len(mesh['faces']):
+            continue
+        if test is beside_door:  # In front of the cut edge of the arch.
+            mesh['points'] = mesh['points'] - np.array([0, .012, 0], 'f4')
+        if texture == 'rs_alloy' and mesh['points'][:, 0].max() < 0:
+            texture = 'rs_archpale'
+        out.append(mesh | dict(texture=texture, uv=flat_uv(mesh['points'], mesh['normals'])))
+    return out
+
+
+def write_models(export, mod):
+    """The door has new faces. The footlocker, the chair and the lamps of the door were carried over."""
+    leaves = door.leaves()
+    for model, nodes in carried.models().items():
+        if model == 'dor_lhr01':
+            nodes = {node: door.surfaces(node) + nodes.get(node, []) for node in sorted(leaves)} | {
+                node: parts for node, parts in nodes.items() if node not in leaves}
+        _, original = room_file.read(export / f'{model}.glb')
+        number = {mesh['node'].lower(): mesh['kjk_index'] for mesh in original}
+        meshes = []
+        for node, parts in nodes.items():
+            for n, part in enumerate(parts):
+                meshes.append(dict(name=f'{node}-{n}', template=number[node], texture=part['texture'], points=part['positions'],
+                                   normals=part['normals'], uv=part['uv'], faces=part['indices']))
+        room_file.write(mod / 'models' / f'{model}.glb', [number[node] for node in nodes], meshes)
+
+
+def write_paints(folder):
+    folder.mkdir(parents=True)
+    carried.paints(folder)
+    trims.paints(folder)
+    furnishings.paints(folder)
+    for side in ('left', 'right'):
+        furnishings.fold_paint(folder, f'rs_wool{side}', carried.HERE / f'bed-{side}.npz')
+    bedwall.paints(folder)
+    deskwall.paints(folder)
+    door.paints(folder)
+
+
+def build(export, mod):
+    facts, original = room_file.read(export / f'{ROOM}.glb')
+    for name in ('rooms', 'models', 'override', 'lights'):  # Nothing of an older build stays.
+        shutil.rmtree(mod / name, ignore_errors=True)
+    parts, crown = solid_parts()
+    walls = side_walls()
+    meshes = solid_meshes(parts)
+    meshes.append(shadows([wall for wall in walls if wall.uvs is not None], crown))
+    meshes += original_faces(original)
+    meshes += side_meshes([wall for wall in walls if wall.uvs is None])
+    meshes = [lightmap.slim(mesh) for mesh in meshes]
+    room_file.write(mod / 'rooms' / f'{ROOM}.glb', HIDE, meshes)
+    write_models(export, mod)
+    write_paints(mod / 'override')
+    lamps.light_file(mod / 'lights/end_m01aa.toml', facts['room_offset'])
+    (mod / 'lighting').mkdir(exist_ok=True)
+    shutil.copyfile(HERE / 'kinds.toml', mod / 'lighting/kinds.toml')
+    (mod / 'mod.toml').write_text(MOD)
+    print(sum(len(mesh['faces']) for mesh in meshes), 'triangles in', len(meshes), 'meshes')
+
+
+if __name__ == '__main__':
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    build(Path(sys.argv[1]), Path(sys.argv[2]))

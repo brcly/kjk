@@ -70,6 +70,7 @@ Bake again after every change to a shape, a lamp or the sky. The game compares a
 
 **Light**
 - The original's mood is often painted into its light textures. The crew quarters of the Endar Spire are blue for this reason. The first bake with the area's own lamps turned the room grey. Compare the colours of every bake with the original, and give the mod its own lamps when the mood is lost.
+- The game stores baked light in blocks of 4 by 4 texels, which are the dots of the light texture. Two surfaces that share a block tint each other. In the crew quarters a bright rail left a pale spot on a dark plate in this way. `unwrap` in `tools/remaster/lightmap.py` gives every surface blocks of its own.
 - An original light texture outdoors already holds the sunlight. A real sun on top of it lights the place twice.
 - Do not let small locks and buttons light the room.
 

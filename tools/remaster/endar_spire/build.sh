@@ -1,0 +1,36 @@
+#!/bin/sh
+# Builds the crew quarters of the Endar Spire as a mod, and bakes its light.
+#   build.sh <folder> [nobake]
+# The folder gets `original`, which is the export of the original room, `mod` and `profile.toml`.
+# With `nobake` the old light stays, which is enough to look at a changed shape.
+#
+# KJK_KOTOR1 names the game folder. KJK_EXE names a build of the game, or else target/release/kjk is used.
+# Python needs numpy, Pillow and meshoptimizer.
+[ $# -ge 1 ] && [ $# -le 2 ] || { sed -n '2,8p' "$0"; exit 2; }
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../../.." && pwd)
+mkdir -p "$1/original" "$1/mod"
+out=$(realpath "$1")
+export KJK_EXE="${KJK_EXE:-$root/target/release/kjk}"
+
+if [ ! -f "$out/original/dor_lhr01.glb" ]; then
+  "$KJK_EXE" export-room --game k1 end_m01aa m01aa_01a --out "$out/original"
+  "$KJK_EXE" export-model --game k1 --module end_m01aa plc_chair2 plc_footlker dor_lhr01 --out "$out/original"
+fi
+cat > "$out/profile.toml" <<P
+name = "endar-spire"
+game = "k1"
+
+[[layers]]
+name = "endar_spire_remaster"
+kind = "mod_folder"
+path = "$out/mod"
+enabled = true
+P
+python3 -B "$here/build.py" "$out/original" "$out/mod"
+"$KJK_EXE" mod check "$out/mod"
+[ "$2" = nobake ] && exit 0
+# The fine light texture is only for this room. Its narrow parts would smear on the usual one.
+KJK_BAKE_TEXEL=0.035 KJK_BAKE_TEXEL_ROOM=m01aa_01a sh "$here/../bake.sh" "$out/profile.toml" "$out/mod" end_m01aa
+sh "$here/../loaded.sh" "$out/profile.toml" end_m01aa

@@ -80,3 +80,50 @@ These are the fixed cameras. The numbers are x, y, z, the direction, the tilt an
 4. Build the door and the footlocker with their original movements.
 5. Paint the final materials and signs of use.
 6. Do all checks and the independent review.
+
+## How to build it
+
+One command makes the whole mod. It exports the original room from the player's own game, builds the new shapes, paints the pictures, bakes the light and checks that the game loads the result. It needs a release build of kjk, and Python with NumPy, Pillow and meshoptimizer.
+
+```sh
+tools/remaster/endar_spire/build.sh <folder>
+kjk --profile=<folder>/profile.toml play --stage end_m01aa --walk --lighting baked
+```
+
+`KJK_KOTOR1` names the folder of the game. Add `nobake` to the first command to look at a changed shape without waiting for the light.
+
+| File in `tools/remaster/endar_spire/` | What it makes |
+| --- | --- |
+| `build.py` | Puts all parts together and writes the mod. |
+| `quarters.py` | The measurements of the room, the shape of an arch, the lockers and the wall doors. |
+| `bays.py` | The windows, the shelves, the floor beside the walls and the joints of the ceiling. |
+| `fittings.py` | The doors of the lockers with their slats, boxes and soft shadows, and the red strips under the shelves. |
+| `bedwall.py`, `deskwall.py` | The walls at both ends of the room. `deskwall.py` also places the arches. |
+| `furnishings.py` | The beds, the bedding and the sofas. `bedding_sim.py` drapes the cloth in Blender. |
+| `door.py` | The round door. |
+| `trims.py` | Small blocks that close joints, and three paints. |
+| `lamps.py`, `kinds.toml` | The lamps of the room, and the lamps of the rest of the ship. |
+| `carried.py`, `carried/` | The parts of the first version that this room keeps. |
+
+These parts in `carried/` come from the first version on the branch `kotor-remaster`. They are the floor, the covers of the ceiling, the frames of the beds, the desks, the control panels, the pipes, the chair, the footlocker and the lamps of the door. The user preferred that version of the room, and these parts passed the later checks. They were all made for the remaster, and none of them comes from the game's files. The folder holds 12 MB. The scripts that first made them are on the old branch.
+
+## Checks
+
+These are the results of 28 December 2026.
+
+| Check | Result |
+| --- | --- |
+| Size | 695,761 triangles in 138 meshes. The room file has 30.6 MB, and the game accepts up to 33.5 MB. |
+| Rays through gaps, from places where the player can look | 0 of 3,807,000 |
+| Rays through gaps, from places close to the walls | 4 of 3,888,000 |
+| Loading, with and without ray tracing | The game starts, and it draws the room, the door, the footlocker and the chair from the mod. |
+| Playing | The player can talk to Trask, open the footlocker and reach the door. The round door opens. |
+
+These differences from the original are left.
+
+- The upper lockers beside the round door are 13% darker.
+- The view of the left bed is 10% darker, and the view towards the round door is 6% brighter.
+- The middle of the ceiling over the beds is bluer and darker.
+- The original's shadow on the ceiling before the bed wall has a harder edge.
+
+The independent review has not been done yet.
