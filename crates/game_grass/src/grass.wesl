@@ -139,6 +139,10 @@ struct ProbeHead {
     mode: u32,
     lamps_off: u32,
     sun_way: vec4<f32>,
+    sun_colour: vec4<f32>,
+    sun_curve: vec4<f32>,
+    sun2_way: vec4<f32>,
+    sun2_colour: vec4<f32>,
 }
 @group(constants::MATERIAL_BIND_GROUP) @binding(6) var<storage, read> probes: ProbeHead;
 
@@ -164,6 +168,68 @@ struct LightList {
     lights: array<GpuLight, 32>,
 }
 @group(constants::MATERIAL_BIND_GROUP) @binding(7) var<storage, read> lights: LightList;
+
+@if(GRASS_BOUNCE) {
+// The suns' reach over the view (`RtDirectGrid` in `rt_direct.wesl`), as far
+// as the plants read it.
+struct TracedSuns {
+    dims_flags: vec4<u32>,
+    vp_bounds: vec4<f32>,
+    unread: array<vec4<f32>, 2>,
+    texels: array<vec4<u32>>,
+}
+@group(constants::MATERIAL_BIND_GROUP) @binding(14) var<storage, read> traced: TracedSuns;
+}
+
+// `render_options.rs`: the ray-traced direct light is on, and the area has a
+// split bake, which leaves the suns' direct light out.
+const RT_DIRECT_BIT: u32 = 128u;
+const SPLIT_LIGHT_BIT: u32 = 2048u;
+
+/// The share of each sun that reaches the plant at `pixel`: traced, or where
+/// nothing is, `baked`, the share that the lightmap holds of both.
+fn suns_reach(pixel: vec2<f32>, baked: f32) -> vec2<f32> {
+    var reach = vec2<f32>(baked);
+@if(GRASS_BOUNCE) {
+    let flags = traced.dims_flags.z;
+    let dims = max(traced.dims_flags.xy, vec2<u32>(1u));
+    let place = (pixel - traced.vp_bounds.xy) / max(traced.vp_bounds.zw, vec2<f32>(1.0));
+    let at = min(vec2<u32>(max(place, vec2<f32>(0.0)) * vec2<f32>(dims)), dims - vec2<u32>(1u));
+    let tile = (at.y >> 3u) * ((dims.x + 7u) >> 3u) + (at.x >> 3u);
+    let index = (tile << 6u) | ((at.y & 7u) << 3u) | (at.x & 7u);
+    let texel = traced.texels[min(index, max(arrayLength(&traced.texels), 1u) - 1u)];
+    let suns = vec2<f32>(f32((texel.w >> 16u) & 0xffu), f32(texel.w >> 24u)) * (1.0 / 255.0);
+    reach = select(reach, suns, (lights.enhanced & RT_DIRECT_BIT) != 0u && (flags & 1u) != 0u);
+}
+    return reach;
+}
+
+@if(CLOUD_SHADE) {
+@group(constants::MATERIAL_BIND_GROUP) @binding(15) var cloud_shade_texture: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(16) var cloud_shade_sampler: sampler;
+
+/// What the clouds let through of a sun at `position`
+/// (`odyssey_cloud_shade.wesl`).
+fn clouds_let(position: vec3<f32>, way: vec3<f32>) -> vec2<f32> {
+    let uv = (position.xz - way.xz * (position.y / max(way.y, 0.05))) / 4096.0 + 0.5;
+    return textureSampleLevel(cloud_shade_texture, cloud_shade_sampler, uv, 0.0).xy;
+}
+}
+
+/// The light of the lightmap's texel under a plant, with the suns' direct
+/// light on the ground there where the bake leaves it out. The ground faces
+/// `up`. Everything that shades a plant works on this light, so a plant looks
+/// the same whichever way the area holds its suns.
+fn ground_light(mapped: vec4<f32>, up: vec3<f32>, pixel: vec2<f32>, position: vec3<f32>) -> vec3<f32> {
+    var reach = suns_reach(pixel, mapped.a);
+@if(CLOUD_SHADE) {
+    reach *= vec2<f32>(clouds_let(position, probes.sun_way.xyz).x, clouds_let(position, probes.sun2_way.xyz).y);
+}
+    let first = probes.sun_colour.rgb * (max(dot(up, probes.sun_way.xyz), 0.0) * reach.x * step(0.5, probes.sun_way.w));
+    let second = probes.sun2_colour.rgb * (max(dot(up, probes.sun2_way.xyz), 0.0) * reach.y * step(0.5, probes.sun2_way.w));
+    let live = select(0.0, 1.0, (lights.enhanced & SPLIT_LIGHT_BIT) != 0u);
+    return mapped.rgb + (first + second) * live;
+}
 
 @if(GRASS_BOUNCE) {
 // The bounce light's probe volume (`rt_gi.rs`), read as `odyssey.wesl`'s
@@ -308,6 +374,8 @@ struct Vertex {
     base: vec3<f32>,
     color: vec4<f32>,
     ground: vec3<f32>,
+    // The way the ground under a shaped tuft faces, in the tuft's space.
+    up: vec3<f32>,
     // A shaped tuft's colour (`grass_blades`), 1 otherwise.
     tint: vec3<f32>,
     // A shaped tuft's kind of plant.
@@ -863,6 +931,7 @@ fn vertex_of(a: Attributes) -> Vertex {
         // A sheet's cells keep a texel clear at their edges.
         v.uv = (clamp(v.uv, vec2<f32>(0.004), vec2<f32>(0.996)) + cell) / f32(columns);
     }
+    v.up = vec3<f32>(slope, level);
     v.kind = variant;
     v.uv_b = tuft.place.xy;
     v.base = tuft.base_yaw.xyz;
@@ -895,8 +964,8 @@ fn art_at(uv: vec2<f32>) -> vec4<f32> {
 
 // The prepass and the main pass must place every texel at the same depth:
 // the main pass draws only where its depth is at least the prepass's, and
-// the flora's main pass on the Ultra path only where it is equal
-// (`GRASS_DEPTH_EQUAL`). Without `@invariant` the two pipelines may compute the position with
+// the main pass of the flora and of the hanging plants on the Ultra path
+// only where it is equal (`GRASS_DEPTH_EQUAL`). Without `@invariant` the two pipelines may compute the position with
 // different rounding, and whole tufts then went missing from the main pass,
 // showing the clear colour.
 @if(!GRASS_STRAND && !GRASS_HANG_LEAF) {
@@ -927,7 +996,8 @@ struct Varyings {
     @if(GRASS_SHAPED) @location(12) floor: vec4<f32>,
     @if(GRASS_SHAPED) @location(13) rounded: vec3<f32>,
     @if(GRASS_SHAPED) @location(14) @interpolate(flat) light_way: vec3<f32>,
-    @if(GRASS_SHAPED) @location(15) @interpolate(flat) change: f32,
+    // The far card's change, and the way the ground faces: its X and its Z.
+    @if(GRASS_SHAPED) @location(15) @interpolate(flat) change_up: vec3<f32>,
 }
 }
 }
@@ -1252,10 +1322,20 @@ fn kept(alpha: f32, fade: f32, change: f32, pixel: vec2<f32>) -> bool {
 /// other plant and for KOTOR's own grass.
 fn change_in(in: Varyings) -> f32 {
     var change = -1.0;
-@if(GRASS_SHAPED) {
+@if(GRASS_SHAPED && PREPASS_PIPELINE) {
     change = in.change;
 }
+@if(GRASS_SHAPED && !PREPASS_PIPELINE) {
+    change = in.change_up.x;
+}
     return change;
+}
+}
+
+@if(GRASS_STRAND || GRASS_HANG_LEAF) {
+/// How much of a hanging plant `dist` metres from the eye is left.
+fn hang_fade(dist: f32) -> f32 {
+    return 1.0 - smoothstep(sqrt(grass.shape.z), sqrt(grass.shape.y), dist);
 }
 }
 
@@ -1296,6 +1376,8 @@ struct Varyings {
     @location(6) color: vec3<f32>,
     @location(7) @interpolate(flat) origin: vec3<f32>,
     @location(8) info: vec4<f32>,
+    // The way the wall behind it faces.
+    @location(9) host: vec3<f32>,
 }
 }
 
@@ -1341,7 +1423,7 @@ fn strand_ribbon(world_from_local: mat4x4<f32>, a: Attributes, eye: vec3<f32>, s
     let half_w = max(abs(a.rock_radius.w) * taper, min_px);
     let edge_sign = select(-1.0, 1.0, a.rock_radius.w >= 0.0);
     let world = center + side * (edge_sign * half_w);
-    let fade = 1.0 - smoothstep(38.0, 52.0, dist);
+    let fade = hang_fade(dist);
     return StrandRibbon(world, side, front, fade);
 }
 }
@@ -1393,10 +1475,14 @@ struct Varyings {
     @location(5) @interpolate(flat) origin: vec3<f32>,
     @location(6) @interpolate(flat) pack: vec4<f32>,
     @location(7) shade_along: vec2<f32>,
+    // The way the wall behind it faces.
+    @location(8) @interpolate(flat) host: vec3<f32>,
 }
 }
 
 struct HangLeafPos {
+    // In the scene root's space.
+    local: vec3<f32>,
     world: vec3<f32>,
     normal: vec3<f32>,
     uv: vec2<f32>,
@@ -1407,6 +1493,7 @@ struct HangLeafPos {
     seed: f32,
     touching: f32,
     fade: f32,
+    host: vec3<f32>,
 }
 
 /// A leaf chunk's corner: its vertex counted from the chunk mesh's first
@@ -1416,15 +1503,14 @@ fn leaf_corner_of(a: Attributes) -> u32 {
     return a.vertex_index - mesh_bindings::mesh[a.instance_index].first_vertex_index;
 }
 
-fn hang_leaf_eval(world_from_local: mat4x4<f32>, vertex_index: u32, eye: vec3<f32>, seconds: f32) -> HangLeafPos {
-    let _unused_t = seconds;
+fn hang_leaf_eval(world_from_local: mat4x4<f32>, vertex_index: u32) -> HangLeafPos {
     let max_c = max(hang_leaf_shapes.counts.x, 1u);
     let inst_idx = vertex_index / max_c;
     let corner = vertex_index - inst_idx * max_c;
     // The piece's mesh is drawn for its size class, so corners past its own
     // clusters collapse to degenerate zero triangles (`leaf_size_class`).
     if inst_idx >= arrayLength(&hang_leaves) {
-        return HangLeafPos(vec3<f32>(0.0), vec3<f32>(0.0, 1.0, 0.0), vec2<f32>(0.0), vec2<f32>(0.0), 1.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        return HangLeafPos(vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0, 1.0, 0.0), vec2<f32>(0.0), vec2<f32>(0.0), 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, vec3<f32>(0.0, 1.0, 0.0));
     }
     let inst = hang_leaves[inst_idx];
     let variant = min(u32(floor(inst.pack.w)), max(hang_leaf_shapes.counts.y, 1u) - 1u);
@@ -1432,7 +1518,7 @@ fn hang_leaf_eval(world_from_local: mat4x4<f32>, vertex_index: u32, eye: vec3<f3
 
     // Trailing padded corners of shorter variants collapse to degenerate zero triangles.
     if dot(v.norm_shade.xyz, v.norm_shade.xyz) < 1e-6 {
-        return HangLeafPos(vec3<f32>(0.0), vec3<f32>(0.0, 1.0, 0.0), vec2<f32>(0.0), vec2<f32>(0.0), 1.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        return HangLeafPos(vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0, 1.0, 0.0), vec2<f32>(0.0), vec2<f32>(0.0), 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, vec3<f32>(0.0, 1.0, 0.0));
     }
 
     let y_dir = normalize(inst.y_along.xyz);
@@ -1448,10 +1534,11 @@ fn hang_leaf_eval(world_from_local: mat4x4<f32>, vertex_index: u32, eye: vec3<f3
         vec4<f32>(local_pos, 1.0),
     ).xyz;
     let world_n = normalize((world_from_local * vec4<f32>(local_n, 0.0)).xyz);
-    let dist = length(eye - world);
-    let fade = 1.0 - smoothstep(38.0, 52.0, dist);
+    let dist = length(view.world_position - world);
+    let fade = hang_fade(dist);
     let sky = fract(inst.pack.w);
     return HangLeafPos(
+        local_pos,
         world,
         world_n,
         v.uv_pad.xy,
@@ -1462,6 +1549,7 @@ fn hang_leaf_eval(world_from_local: mat4x4<f32>, vertex_index: u32, eye: vec3<f3
         inst.pack.z,
         inst.z_touch.w,
         fade,
+        inst.rock_len.xyz,
     );
 }
 }
@@ -1524,6 +1612,7 @@ fn covered(in: Varyings) -> bool {
 
 @if(MOTION_VECTOR_PREPASS) {
 struct Motion {
+    @if(NORMAL_PREPASS) @location(0) normal: vec4<f32>,
     @location(1) motion_vector: vec2<f32>,
 }
 
@@ -1539,6 +1628,11 @@ fn fragment(in: Varyings) -> Motion {
     let then = previous_view_uniforms.unjittered_clip_from_world * vec4<f32>(in.previous_world_position, 1.0);
     var out: Motion;
     out.motion_vector = (now.xy / now.w - then.xy / then.w) * vec2<f32>(0.5, -0.5);
+@if(NORMAL_PREPASS) {
+    // Only the alpha is written. It marks the pixel as a plant's, and
+    // `rt_direct.wesl` then traces the suns' rays from the plant.
+    out.normal = vec4<f32>(0.0);
+}
     return out;
 }
 } @else {
@@ -1578,6 +1672,7 @@ fn vertex(attributes: Attributes) -> Varyings {
 
 @if(MOTION_VECTOR_PREPASS) {
 struct Motion {
+    @if(NORMAL_PREPASS) @location(0) normal: vec4<f32>,
     @location(1) motion_vector: vec2<f32>,
 }
 
@@ -1590,6 +1685,11 @@ fn fragment(in: Varyings) -> Motion {
     let then = previous_view_uniforms.unjittered_clip_from_world * vec4<f32>(in.previous_world_position, 1.0);
     var out: Motion;
     out.motion_vector = (now.xy / now.w - then.xy / then.w) * vec2<f32>(0.5, -0.5);
+@if(NORMAL_PREPASS) {
+    // Only the alpha is written. It marks the pixel as a plant's, and
+    // `rt_direct.wesl` then traces the suns' rays from the plant.
+    out.normal = vec4<f32>(0.0);
+}
     return out;
 }
 } @else {
@@ -1607,8 +1707,7 @@ fn fragment(in: Varyings) {
 fn vertex(attributes: Attributes) -> Varyings {
     let v_idx = leaf_corner_of(attributes);
     let world_from_local = mesh_functions::get_world_from_local(attributes.instance_index);
-    let eye = select(view.world_position, clock_list.eye.xyz, clock_list.eye.w > 0.5);
-    let h = hang_leaf_eval(world_from_local, v_idx, eye, clock_list.now.x);
+    let h = hang_leaf_eval(world_from_local, v_idx);
     var out: Varyings;
     if h.fade <= 0.0 {
         out.position = vec4<f32>(0.0, 0.0, 0.0, 1.0);
@@ -1620,17 +1719,18 @@ fn vertex(attributes: Attributes) -> Varyings {
 @if(MOTION_VECTOR_PREPASS) {
     out.world_position = h.world;
     let previous_from_local = mesh_functions::get_previous_world_from_local(attributes.instance_index);
-    let last_view = previous_view_uniforms.view_from_world;
-    let turn = mat3x3<f32>(last_view[0].xyz, last_view[1].xyz, last_view[2].xyz);
-    let last_eye = -(transpose(turn) * last_view[3].xyz);
-    let prev = hang_leaf_eval(previous_from_local, v_idx, last_eye, clock_list.now.y);
-    out.previous_world_position = prev.world;
+    // The leaf holds still, but the scene's root may move.
+    out.previous_world_position = mesh_functions::mesh_position_local_to_world(
+        previous_from_local,
+        vec4<f32>(h.local, 1.0),
+    ).xyz;
 }
     return out;
 }
 
 @if(MOTION_VECTOR_PREPASS) {
 struct Motion {
+    @if(NORMAL_PREPASS) @location(0) normal: vec4<f32>,
     @location(1) motion_vector: vec2<f32>,
 }
 
@@ -1645,6 +1745,11 @@ fn fragment(in: Varyings) -> Motion {
     let then = previous_view_uniforms.unjittered_clip_from_world * vec4<f32>(in.previous_world_position, 1.0);
     var out: Motion;
     out.motion_vector = (now.xy / now.w - then.xy / then.w) * vec2<f32>(0.5, -0.5);
+@if(NORMAL_PREPASS) {
+    // Only the alpha is written. It marks the pixel as a plant's, and
+    // `rt_direct.wesl` then traces the suns' rays from the plant.
+    out.normal = vec4<f32>(0.0);
+}
     return out;
 }
 } @else {
@@ -1694,7 +1799,8 @@ fn vertex(attributes: Attributes) -> Varyings {
     out.floor = vertex.floor;
     out.rounded = (world_from_local * vec4<f32>(vertex.rounded, 0.0)).xyz;
     out.light_way = vertex.light_way;
-    out.change = card_change(vertex, base);
+    let up = normalize((world_from_local * vec4<f32>(vertex.up, 0.0)).xyz);
+    out.change_up = vec3<f32>(card_change(vertex, base), up.x, up.z);
 }
 @if(GRASS_CONTACT) {
     out.sway = vertex.sway;
@@ -2151,7 +2257,12 @@ fn fragment(in: Varyings) -> @location(0) vec4<f32> {
 }
     var mapped = vec3<f32>(1.0);
     if has_lightmap {
-        mapped = textureSampleLevel(lightmap_texture, lightmap_sampler, in.uv_b, 0.0).rgb;
+        var up = vec3<f32>(0.0, 1.0, 0.0);
+@if(GRASS_SHAPED) {
+        let across = in.change_up.yz;
+        up = vec3<f32>(across.x, sqrt(max(1.0 - dot(across, across), 0.0)), across.y);
+}
+        mapped = ground_light(textureSampleLevel(lightmap_texture, lightmap_sampler, in.uv_b, 0.0), up, in.position.xy, in.world_position);
     }
     let is_linear_lightmap = has_lightmap && (flags & LINEAR_LIGHTMAP) != 0u;
     let linear_main = clock_list.now.z > 0.5;
@@ -2406,6 +2517,7 @@ fn vertex(attributes: Attributes) -> Varyings {
         vec4<f32>(grass.origin.xyz, 1.0),
     ).xyz;
     out.info = attributes.info;
+    out.host = (world_from_local * vec4<f32>(attributes.rock_radius.xyz, 0.0)).xyz;
     return out;
 }
 
@@ -2418,9 +2530,11 @@ fn hidden(attributes: Attributes) -> Varyings {
 
 @fragment
 fn fragment(in: Varyings) -> @location(0) vec4<f32> {
+@if(!GRASS_DEPTH_EQUAL) {
     if !kept(1.0, in.fade, -1.0, in.position.xy) {
         discard;
     }
+}
     let flags = u32(grass.shape.w);
     let has_lightmap = (flags & LIGHTMAPPED) != 0u;
     let is_linear_lightmap = has_lightmap && (flags & LINEAR_LIGHTMAP) != 0u;
@@ -2474,7 +2588,7 @@ fn fragment(in: Varyings) -> @location(0) vec4<f32> {
 
     var mapped = vec3<f32>(0.35);
     if has_lightmap {
-        mapped = textureSampleLevel(lightmap_texture, lightmap_sampler, in.uv_b, 0.0).rgb;
+        mapped = ground_light(textureSampleLevel(lightmap_texture, lightmap_sampler, in.uv_b, 0.0), normalize(in.host), in.position.xy, in.world_position);
     }
     var lit = vec3<f32>(0.0);
     if grass.flash_at.w > 0.0 {
@@ -2558,8 +2672,7 @@ fn fragment(in: Varyings) -> @location(0) vec4<f32> {
 fn vertex(attributes: Attributes) -> Varyings {
     let v_idx = leaf_corner_of(attributes);
     let world_from_local = mesh_functions::get_world_from_local(attributes.instance_index);
-    let eye = select(view.world_position, clock_list.eye.xyz, clock_list.eye.w > 0.5);
-    let h = hang_leaf_eval(world_from_local, v_idx, eye, clock_list.now.x);
+    let h = hang_leaf_eval(world_from_local, v_idx);
     var out: Varyings;
     if h.fade <= 0.0 {
         out.position = vec4<f32>(0.0, 0.0, 0.0, 1.0);
@@ -2577,6 +2690,7 @@ fn vertex(attributes: Attributes) -> Varyings {
     ).xyz;
     out.pack = vec4<f32>(h.seed, h.sky, f32(v_idx / max(hang_leaf_shapes.counts.x, 1u)), h.touching);
     out.shade_along = vec2<f32>(h.shade, h.along);
+    out.host = (world_from_local * vec4<f32>(h.host, 0.0)).xyz;
     return out;
 }
 
@@ -2597,9 +2711,11 @@ fn fragment(in: Varyings, @builtin(front_facing) front_facing: bool) -> @locatio
         textureSampleBias(art_texture, art_sampler, in.uv, view.mip_bias),
         has_art,
     );
+@if(!GRASS_DEPTH_EQUAL) {
     if !kept(tex.a, in.fade, -1.0, in.position.xy) {
         discard;
     }
+}
 
     let has_lightmap = (flags & LIGHTMAPPED) != 0u;
     let is_linear_lightmap = has_lightmap && (flags & LINEAR_LIGHTMAP) != 0u;
@@ -2673,7 +2789,7 @@ fn fragment(in: Varyings, @builtin(front_facing) front_facing: bool) -> @locatio
 
     var mapped = vec3<f32>(0.35);
     if has_lightmap {
-        mapped = textureSampleLevel(lightmap_texture, lightmap_sampler, in.uv_b, 0.0).rgb;
+        mapped = ground_light(textureSampleLevel(lightmap_texture, lightmap_sampler, in.uv_b, 0.0), normalize(in.host), in.position.xy, in.world_position);
     }
     var lit = vec3<f32>(0.0);
     if grass.flash_at.w > 0.0 {

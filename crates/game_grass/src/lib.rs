@@ -563,10 +563,17 @@ pub struct GrassBound {
     /// not read.
     #[texture(13)]
     leaf_maps: Option<Handle<Image>>,
+    /// The shade of the clouds (`kjk_game::cloud_shade`), which only the
+    /// shaders of an area with clouds read.
+    #[texture(15, visibility(fragment))]
+    #[sampler(16, visibility(fragment))]
+    cloud_shade: Handle<Image>,
 }
 
 /// The binding of the bounce light's probe volume (`grass.wesl`'s `ddgi`).
 const DDGI_BINDING: u32 = 8;
+/// The binding of the suns' traced reach (`grass.wesl`'s `traced`).
+const TRACED_BINDING: u32 = 14;
 
 impl GrassMaterial {
     fn bound(&self) -> GrassBound {
@@ -582,6 +589,7 @@ impl GrassMaterial {
             rain_map_params: game_render::rain::RAIN_MAP_PARAMS,
             relief: self.relief.clone(),
             leaf_maps: self.leaf_maps.clone(),
+            cloud_shade: kjk_game::cloud_shade::CLOUD_SHADE,
         }
     }
 }
@@ -591,6 +599,7 @@ impl AsBindGroup for GrassMaterial {
     type Param = (
         <GrassBound as AsBindGroup>::Param,
         Option<SRes<game_render::rt_gi::RtGiResources>>,
+        Option<SRes<game_render::rt_direct::RtDirectResources>>,
     );
 
     fn label() -> &'static str {
@@ -645,12 +654,16 @@ impl AsBindGroup for GrassMaterial {
             })
             .collect();
         if kjk_game::render_options::available() {
-            let Some(rt_gi) = param.1.as_ref() else {
+            let (Some(rt_gi), Some(rt_direct)) = (param.1.as_ref(), param.2.as_ref()) else {
                 return Err(AsBindGroupError::RetryNextUpdate);
             };
             entries.push(BindGroupEntry {
                 binding: DDGI_BINDING,
                 resource: rt_gi.volume().as_entire_binding(),
+            });
+            entries.push(BindGroupEntry {
+                binding: TRACED_BINDING,
+                resource: rt_direct.output().as_entire_binding(),
             });
         }
         let bind_group = device.create_bind_group(Self::label(), &layout, &entries);
@@ -667,8 +680,8 @@ impl AsBindGroup for GrassMaterial {
     ) -> Vec<BindGroupLayoutEntry> {
         let mut entries = GrassBound::bind_group_layout_entries(device, force_no_bindless);
         if kjk_game::render_options::available() {
-            entries.push(BindGroupLayoutEntry {
-                binding: DDGI_BINDING,
+            entries.extend([DDGI_BINDING, TRACED_BINDING].map(|binding| BindGroupLayoutEntry {
+                binding,
                 visibility: ShaderStages::FRAGMENT,
                 ty: BindingType::Buffer {
                     ty: BufferBindingType::Storage { read_only: true },
@@ -676,7 +689,7 @@ impl AsBindGroup for GrassMaterial {
                     min_binding_size: None,
                 },
                 count: None,
-            });
+            }));
         }
         entries
     }
@@ -700,6 +713,8 @@ pub struct GrassKey {
     contact: bool,
     shaped: bool,
     strand: u8,
+    /// Clouds shade the land (`CLOUD_SHADE`).
+    cloud_shade: bool,
 }
 
 impl From<&GrassMaterial> for GrassKey {
@@ -710,6 +725,7 @@ impl From<&GrassMaterial> for GrassKey {
             contact: material.contact,
             shaped: material.shaped.is_some() && material.strand == 0,
             strand: material.strand,
+            cloud_shade: kjk_game::light_mode::cloud_shade_in_shaders(),
         }
     }
 }
@@ -847,6 +863,11 @@ impl Material for GrassMaterial {
                 BASE.at_shader_location(4),
             ]
         };
+        if key.bind_group_data.cloud_shade
+            && let Some(fragment) = descriptor.fragment.as_mut()
+        {
+            fragment.shader_defs.push("CLOUD_SHADE".into());
+        }
         // A warm-up stand-in remembered from before the attribute has none.
         if shaped {
             descriptor.vertex.shader_defs.push("GRASS_GROUND".into());
@@ -904,15 +925,15 @@ impl Material for GrassMaterial {
             let entry = if hidden { "hidden" } else { "vertex" };
             descriptor.vertex.entry_point = Some(entry.into());
         }
-        // On the Ultra path the flora's prepass has already chosen every
-        // plant pixel: the alpha test and the fade's dither, and its depth.
-        // So a view with a depth prepass draws the flora's main pass on that
-        // depth (`Equal`), with no alpha test and no discard
+        // On the Ultra path the prepass of the flora and of the hanging
+        // plants has already chosen every plant pixel: the alpha test and
+        // the fade's dither, and its depth. So a view with a depth prepass
+        // draws their main pass on that depth (`Equal`), with no alpha test and no discard
         // (`GRASS_DEPTH_EQUAL`). The GPU then shades only the pixels the
         // prepass kept, and Apple's hidden-surface removal works in that
         // pass. Both passes work out the position with the same math, and
         // it is `@invariant`, so the two depths are the same to the bit.
-        let depth_equal = shaped
+        let depth_equal = (shaped || strand != 0)
             && !prepass
             && !hidden
             && key.bind_group_data.contact
@@ -963,13 +984,15 @@ impl Material for GrassMaterial {
         }
         // The grass writes no normal into a normal prepass (ambient
         // occlusion's): the blades there keep the normal of what is behind
-        // them.
+        // them. Beside the motion it marks its pixels in the alpha
+        // (`is_plant` in `rt_direct.wesl`).
         if let Some(fragment) = descriptor.fragment.as_mut()
             && prepass
             && fragment.shader_defs.contains(&"NORMAL_PREPASS".into())
             && let Some(Some(normal)) = fragment.targets.first_mut()
         {
-            normal.write_mask = ColorWrites::empty();
+            let marks = (fragment.shader_defs).contains(&"MOTION_VECTOR_PREPASS".into());
+            normal.write_mask = if marks { ColorWrites::ALPHA } else { ColorWrites::empty() };
         }
         if let Some(depth) = descriptor.depth_stencil.as_mut() {
             depth.depth_write_enabled = Some(if prepass {
@@ -1298,11 +1321,11 @@ fn square_of(tuft: &Tuft, side: f32) -> (i32, i32) {
 }
 
 /// How far a camera can be from the middle of a chunk's box before none of
-/// its tufts is within `FAR_M`, where the shader has faded them out. A
+/// its plants is within `far`, where the shader has faded them out. A
 /// chunk farther away than that is not drawn (`VisibilityRange`), which
 /// leaves the picture as it was.
-fn chunk_range(bounds: &Aabb) -> VisibilityRange {
-    let end = FAR_M + Vec3::from(bounds.half_extents).length();
+fn chunk_range(bounds: &Aabb, far: f32) -> VisibilityRange {
+    let end = far + Vec3::from(bounds.half_extents).length();
     VisibilityRange {
         start_margin: 0.0..0.0,
         end_margin: end..end,
@@ -1703,7 +1726,7 @@ fn spawn(
                     initial_visibility,
                     (&mut meshes, &material),
                 );
-                let range = chunk_range(&bundle.3);
+                let range = chunk_range(&bundle.3, FAR_M);
                 let entity = commands.spawn((bundle, range, CellMember(cell))).id();
                 if !is_active {
                     commands.entity(entity).insert(DormantCell);
@@ -2250,6 +2273,10 @@ pub fn culling_probes() -> Checks {
         ),
         ("grass_no_auto_aabb_keeps_sway_margin", kept_bounds_probe()),
         ("grass_distance_cull_respects_far_m", far_range_probe()),
+        (
+            "hanging_boxes_hold_every_corner",
+            hanging_strands::boxes_probe(),
+        ),
         ("grass_mips_use_040_cutoff_and_restore_classic", art_probe()),
         ("flora_cull_lists_hold_every_plant", cull_lists_probe()),
         (
@@ -2431,7 +2458,7 @@ fn kept_bounds_probe() -> Result<String, String> {
         )
     });
     let wanted = bundle.3;
-    let range = chunk_range(&wanted);
+    let range = chunk_range(&wanted, FAR_M);
     let chunk = world.spawn((bundle, range.clone())).id();
     app.update();
     app.update();
@@ -2475,7 +2502,7 @@ fn far_range_probe() -> Result<String, String> {
     for square in chunks(&tufts, CHUNK_M) {
         let mine: Vec<Tuft> = square.iter().map(|&index| tufts[index]).collect();
         let bounds = bounds(&mine, 1.0, 1.5);
-        let range = chunk_range(&bounds);
+        let range = chunk_range(&bounds, FAR_M);
         ends.push(range.end_margin.end);
         let middle = Vec3::from(bounds.center);
         for tuft in &mine {

@@ -1,10 +1,12 @@
 // The calculated sky as it is seen (`lib.rs`): one read of the view's table
-// for each pixel that nothing else covers, and the suns' own discs.
+// for each pixel that nothing else covers, the suns' own discs, and the
+// moons and planets that are only seen.
 
 import bevy_pbr::render::mesh_view_bindings::view;
 import bevy_pbr::render::view_transformations::position_world_to_clip;
 import kjk::tone::encode_22;
 import kjk::sky_air::view_uv;
+@if(SKY_CLOUDS) import kjk::sky_clouds::{clouds_now, thick_clouds, thick_light, thin_clouds, z_up};
 
 struct Dome {
     // The way toward each sun (Bevy space), w the cosine of half its width.
@@ -25,9 +27,40 @@ struct Dome {
     stars: vec4<f32>,
 }
 
+struct Body {
+    // The way toward it (Bevy space), w half its width (radians), 0 for none.
+    way: vec4<f32>,
+    // rgb its light where it is lit squarely, w the share its dark side shows.
+    light: vec4<f32>,
+    // The way toward what lights it, w how evenly its lit side shines
+    // (`moonshine`).
+    lit: vec4<f32>,
+    // The way to the right on its face, w the layer of its face in `faces`.
+    right: vec4<f32>,
+    // rgb the light of its dark plains, against `light`.
+    plain: vec4<f32>,
+}
+
+// What a full slope and a full brightness of a face stand for (`surface.rs`).
+const SLOPE: f32 = 1.0;
+const BRIGHTEST: f32 = 2.0;
+
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> dome: Dome;
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var sky_tex: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var sky_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(3) var<storage, read> bodies: array<Body>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(4) var faces: texture_2d_array<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(5) var face_sampler: sampler;
+@if(SKY_CLOUDS) {
+// The clouds (`clouds.rs`).
+@group(constants::MATERIAL_BIND_GROUP) @binding(6) var cloud_lights: texture_2d_array<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(7) var cloud_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(8) var cloud_mores: texture_2d_array<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(9) var cloud_near: texture_2d_array<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(10) var thin_tex: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(11) var thin_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(12) var cloud_now: texture_2d<f32>;
+}
 
 struct Varyings {
     @builtin(position) position: vec4<f32>,
@@ -123,14 +156,68 @@ fn sun_light(way: vec3<f32>, sun: vec4<f32>, disc: vec4<f32>, glare: vec4<f32>, 
     return disc.rgb * (inside * limb + halo + glow);
 }
 
+/// The light of ground covered in dust, 1 where it is lit and seen squarely.
+/// `even` is 1 for the flat look of a full moon and 0 for a plain matt ball
+/// (McEwen's lunar-Lambert law).
+fn moonshine(to_light: f32, to_eye: f32, even: f32) -> f32 {
+    return mix(to_light, 2.0 * to_light / max(to_light + to_eye, 1e-3), even);
+}
+
+/// The bodies' light over `behind`, which they hide. The air in front of them
+/// is the sky's own light, so a dark side has the sky's colour.
+fn over_bodies(way: vec3<f32>, behind: vec3<f32>) -> vec3<f32> {
+    let pixel = length(fwidth(way));
+    let risen = smoothstep(-pixel, pixel, way.y);
+    var light = behind;
+    for (var i = 0u; i < arrayLength(&bodies); i++) {
+        let body = bodies[min(i, arrayLength(&bodies) - 1u)];
+        let toward = body.way.xyz;
+        let half_width = body.way.w;
+        let across = 2.0 * asin(min(0.5 * length(way - toward), 1.0)) / max(half_width, 1e-5);
+        let edge = max(pixel / max(half_width, 1e-5), 1e-4);
+        if half_width <= 0.0 || across >= 1.0 + edge {
+            continue;
+        }
+        let inside = (1.0 - smoothstep(1.0 - edge, 1.0 + edge, across)) * risen;
+        let flat_way = (way - toward * dot(way, toward)) / sin(half_width);
+        let ball = normalize(flat_way - toward * sqrt(max(1.0 - across * across, 0.0)));
+        let right = body.right.xyz;
+        let up = cross(right, toward);
+        let at = vec2<f32>(dot(flat_way, right), -dot(flat_way, up)) * 0.5 + 0.5;
+        // `pixel` is about 1.4 times as wide as a pixel.
+        let texels = 0.35 * f32(textureDimensions(faces).x) * pixel / sin(half_width);
+        let face = textureSampleLevel(faces, face_sampler, at, i32(body.right.w), log2(max(texels, 1.0)));
+        let slope = (face.x * 2.0 - 1.0) * SLOPE * right + (face.y * 2.0 - 1.0) * SLOPE * up;
+        let ground = normalize(ball - slope + ball * dot(ball, slope));
+        // High ground catches the light a little way into the night.
+        let day = smoothstep(-0.10, 0.04, dot(ball, body.lit.xyz));
+        let shine = moonshine(max(dot(ground, body.lit.xyz), 0.0) * day, max(dot(ground, -toward), 0.05), body.lit.w);
+        let bright = face.z * BRIGHTEST * mix(vec3<f32>(1.0), body.plain.rgb, face.w);
+        let lit = mix(body.light.w, 1.0, shine);
+        light = mix(light, body.light.rgb * bright * lit, inside);
+    }
+    return light;
+}
+
 @fragment
 fn fragment(in: Varyings) -> @location(0) vec4<f32> {
     let way = normalize(in.way);
     // Level 0, as the turn jumps from 1 to 0 at one side of the sky.
-    var light = textureSampleLevel(sky_tex, sky_sampler, view_uv(way), 0.0).rgb;
+    let air = textureSampleLevel(sky_tex, sky_sampler, view_uv(way), 0.0).rgb;
+    var light = air;
     light += sun_light(way, dome.way1, dome.disc1, dome.glare1, dome.more.x, dome.more.w == 1.0 || dome.more.w == 3.0);
     light += sun_light(way, dome.way2, dome.disc2, dome.glare2, dome.more.y, dome.more.w >= 2.0);
-    light += star_light(way);
+    light += over_bodies(way, star_light(way));
+@if(SKY_CLOUDS) {
+    // The clouds stand in front of the suns, the moons and the stars.
+    let up = z_up(way);
+    if up.z > 0.0 {
+        let now = clouds_now(cloud_now);
+        let veil = thin_clouds(now, thin_tex, thin_sampler, up, air);
+        let thick = thick_clouds(now, cloud_lights, cloud_mores, cloud_near, cloud_sampler, up);
+        light = (light * veil.a + veil.rgb) * thick.light.w + thick_light(now, thick, air);
+    }
+}
     if dome.more.z < 0.5 {
         light = encode_22(min(light, vec3<f32>(1.0)));
     }

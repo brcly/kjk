@@ -390,7 +390,8 @@ pub fn compose(
         Vec::new(),
         body.notes.clone(),
     );
-    let (mut fog, mut cameras, mut cutscene_models) = (None, Vec::new(), BTreeMap::new());
+    let (mut fog, mut cameras, mut cutscene_models, mut stunt_placeables) =
+        (None, Vec::new(), BTreeMap::new(), Default::default());
     let mut instance_models = BTreeMap::new();
     let mut lamps = Vec::new();
     let mut sun = None;
@@ -410,11 +411,14 @@ pub fn compose(
     let mut sky = Default::default();
     let (mut lightmaps, mut baked, mut dark_unlit, mut indirect_bake) = (false, false, false, false);
     let mut stored_lightmaps = BTreeMap::new();
+    let mut relight = None;
     let mut ground = None;
     let mut creature_files = Default::default();
     let mut walls = None;
     let mut floor_shapes = None;
     let mut hanging = None;
+    let mut unlit_lightmaps = std::collections::BTreeSet::new();
+    let mut unlit_room_meshes = BTreeMap::new();
     let (mut water_sdf, mut surroundings, mut look) = (None, None, None);
     let mut builds = crate::area_builds::AreaBuilds::default();
     let mut name = body.label.clone();
@@ -430,6 +434,7 @@ pub fn compose(
         fog = module.fog;
         cameras = module.cameras;
         cutscene_models = module.cutscene_models;
+        stunt_placeables = module.stunt_placeables;
         lit = module.lit;
         rooms = module.rooms;
         own_fx = module.own_fx;
@@ -466,6 +471,9 @@ pub fn compose(
         dark_unlit = module.dark_unlit;
         indirect_bake = module.indirect_bake;
         stored_lightmaps = module.stored_lightmaps;
+        relight = module.relight;
+        unlit_lightmaps = module.unlit_lightmaps;
+        unlit_room_meshes = module.unlit_room_meshes;
         water_sdf = module.water_sdf;
         surroundings = module.surroundings;
         ground = module.ground;
@@ -540,6 +548,9 @@ pub fn compose(
         dark_unlit,
         indirect_bake,
         stored_lightmaps,
+        relight,
+        unlit_lightmaps,
+        unlit_room_meshes,
         water_sdf,
         surroundings,
         ground,
@@ -564,6 +575,7 @@ pub fn compose(
         pull_backs,
         map,
         cutscene_models,
+        stunt_placeables,
         lit,
         blades,
         shown: Vec::new(),

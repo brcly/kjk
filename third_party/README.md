@@ -144,6 +144,11 @@ The copies are `bevy_render` 0.20.1 and `bevy_shader` 0.20.1 from crates.io
      commands, before and after it presents the primary window, and before
      and after it configures the primary window's surface. kjk uses these
      calls to time each frame and to send NVIDIA's latency markers.
+     `prepare_windows` also calls the last two when it configures an outdated
+     surface again. Without them the latency code kept the destroyed
+     swapchain and passed it to the driver, which crashed the game
+     (issue 1373). If the surface is still outdated after that, the next
+     frame asks the surface again what it can do.
 4. `bevy_render/src/renderer/mod.rs`: the raw Vulkan instance is made only
    when the allowed backends include Vulkan, so `WGPU_BACKEND=dx12` still
    picks DX12. When a Vulkan driver loads but offers no usable adapter, the
@@ -241,8 +246,10 @@ The copies are `bevy_render` 0.20.1 and `bevy_shader` 0.20.1 from crates.io
    - On macOS, Bevy creates every pipeline on the render thread, inside
      one frame. A pipeline that keeps its last one is now created on a
      worker thread when `compile_reloads_off_thread` is on, which kjk does
-     when it reads its shaders from disk. New pipelines are created as
-     before, so the start and kjk's warm-up do not change.
+     when it reads its shaders from disk. While `compile_new_off_thread` is
+     on, every pipeline is created on the worker threads. kjk turns that on
+     while a warm-up runs, whose pipelines the loading screen waits for. Any
+     other new pipeline is created as before.
 9. `bevy_shader/src/shader_cache.rs` and `bevy_shader/src/declarations.rs`
    (new): a shader edit queues again only the pipelines whose variant used
    a declaration that changed. Each linked WESL variant keeps the names of
@@ -411,6 +418,8 @@ The copies are `bevy_render` 0.20.1 and `bevy_shader` 0.20.1 from crates.io
     and smaller encoders are finished as before. A pending buffer that is
     dropped, as after a panic, waits for its thread first. A panic while
     finishing is raised again on the render thread.
+    `KJK_FINISH_EARLY=0` turns this off, to test whether these threads cause a
+    lost device.
 
 15. `bevy_render/src/render_resource/pipeline_cache.rs`:
     `PipelineCache::read_render_pipeline_descriptor` reads the descriptor of
@@ -552,6 +561,11 @@ sections are removed from `Cargo.toml`, because the examples are not copied.
      `Surface::unconfigure_native(&Device)` tears down wgpu's native swapchain
      when kjk's dedicated present queue takes direct ownership of the surface's
      swapchain for Frame Generation.
+2. `src/vulkan/mod.rs`: `get_unexpected_err` logs the name of the Vulkan error,
+   and for the first error the calls that led to it. Upstream drops both and
+   returns `DeviceError::Unexpected`. A lost device becomes
+   `DeviceError::Lost` from every call. Upstream does this only for the calls
+   whose documentation lists the error.
 
 2. `src/tally.rs`, `src/lib.rs` and `src/metal/device.rs`: a tally of the
    graphics card's memory by label. When the environment variable
@@ -571,12 +585,18 @@ sections are removed from `Cargo.toml`, because the examples are not copied.
    kjk's main shader. The library logs an error when none of the first 30 such
    shaders holds a named function, except for the names that only some of
    these shaders hold (`in_some`).
+4. `src/metal/mod.rs` and `src/metal/command.rs`: a command buffer that Metal
+   stopped is reported. Upstream takes it as finished, and its missing work
+   shows nowhere. A command buffer also keeps the residency sets it was
+   submitted with until it is done. Light bakes on a Mac still lose work now
+   and then ("Caused GPU Hang Error"), and the cause is not known.
 
 The first change can be removed once upstream `wgpu-hal` lets an application
 extend swapchain creation, queue submits, and presents, or exposes dedicated
 present queue ownership. The second can be removed if wgpu gains its own
 memory report on Metal. The third can be removed once Apple's shader compiler
-no longer crashes on the shaders in docs/MAIN-SHADER.md, "On a Mac".
+no longer crashes on the shaders in docs/MAIN-SHADER.md, "On a Mac". The
+fourth can be removed once upstream reports such command buffers itself.
 
 kjk also works around a fault of `wgpu-hal` 30, which kjk does not change.
 Its Metal backend hands a merged acceleration structure's transform buffer

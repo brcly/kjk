@@ -82,6 +82,7 @@ pub mod character;
 pub mod clip_events;
 pub mod combat_modes;
 pub mod cloth_wind;
+pub mod cloud_shade;
 pub mod console_view;
 pub mod course;
 pub mod crash;
@@ -127,6 +128,8 @@ pub mod fp_tune;
 pub mod frame_gen;
 mod frames_in_flight;
 mod fsr_pass;
+#[cfg(feature = "probes")]
+pub use fsr_pass::release_probes as fsr_release_probes;
 pub mod fx_model;
 mod gait;
 #[cfg(feature = "probes")]
@@ -281,6 +284,7 @@ pub mod surroundings;
 pub mod systems;
 pub mod teardown;
 pub mod tone;
+pub mod unlit_lightmap;
 pub mod view_mods;
 pub mod water_field;
 pub mod water_files;
@@ -356,6 +360,7 @@ pub mod skeleton;
 pub mod distance_file;
 pub mod sky_file;
 pub mod sky_now;
+pub mod split_light;
 pub mod solo;
 pub mod stim_fx;
 #[cfg(feature = "probes")]

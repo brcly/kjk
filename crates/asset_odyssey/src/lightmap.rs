@@ -310,7 +310,7 @@ pub fn encode_klm_at(
             "invalid klm dimensions or pixel buffer length",
         ));
     }
-    let mut level_pixels = pixels.to_vec();
+    let mut level_pixels = std::borrow::Cow::Borrowed(pixels);
     if let Some(mask) = valid {
         if mask.len() != w * h {
             return Err(io::Error::new(
@@ -319,10 +319,10 @@ pub fn encode_klm_at(
             ));
         }
         let mut level_mask = mask.to_vec();
-        dilate_invalid(&mut level_pixels, &mut level_mask, w, h, 8);
+        dilate_invalid(level_pixels.to_mut(), &mut level_mask, w, h, 8);
     }
     let mut raw = Vec::with_capacity(w * h * 8);
-    for &px in &level_pixels {
+    for &px in level_pixels.iter() {
         raw.extend_from_slice(&pack_texel(px));
     }
     encode_klm_mip0_bytes_at(width, height, &raw, level)
@@ -348,22 +348,36 @@ pub fn decode_rgba16f_f32(data: &[u8], width: usize, height: usize) -> Option<Ve
 /// Decodes raw `Rgba16Float` bytes into 8-bit gamma-encoded RGBA bytes for CPU
 /// consumers that only accept `u8` RGBA (clamping HDR highlights above 1.0).
 pub fn decode_rgba16f(data: &[u8], width: usize, height: usize) -> Option<Vec<u8>> {
-    let texels = decode_rgba16f_f32(data, width, height)?;
-    let mut out = Vec::with_capacity(texels.len() * 4);
-    for [r, g, b, a] in texels {
-        for ch in [r, g, b] {
-            let x = ch.clamp(0.0, 1.0);
-            let r4 = x.sqrt().sqrt();
-            let r8 = r4.sqrt();
-            let r16 = r8.sqrt();
-            let r64 = r16.sqrt().sqrt();
-            let gamma = r4 * r8 * r16 * r64;
-            out.push((gamma * 255.0).round().clamp(0.0, 255.0) as u8);
-        }
-        out.push((a.clamp(0.0, 1.0) * 255.0).round().clamp(0.0, 255.0) as u8);
+    let expected = width.checked_mul(height)?.checked_mul(8)?;
+    if data.len() < expected || width == 0 || height == 0 {
+        return None;
+    }
+    let [colour, alpha] = &*LEVEL_OF_HALF;
+    let mut out = Vec::with_capacity(expected / 2);
+    for texel in data[..expected].as_chunks::<8>().0 {
+        let half = |k: usize| usize::from(u16::from_le_bytes([texel[k], texel[k + 1]]));
+        out.extend_from_slice(&[colour[half(0)], colour[half(2)], colour[half(4)], alpha[half(6)]]);
     }
     Some(out)
 }
+
+/// The 8-bit level of every half float, as a colour and as an alpha.
+static LEVEL_OF_HALF: std::sync::LazyLock<[Vec<u8>; 2]> = std::sync::LazyLock::new(|| {
+    let colour = |half: u16| {
+        let r4 = f16_to_f32(half).clamp(0.0, 1.0).sqrt().sqrt();
+        let r8 = r4.sqrt();
+        let r16 = r8.sqrt();
+        let r64 = r16.sqrt().sqrt();
+        let gamma = r4 * r8 * r16 * r64;
+        (gamma * 255.0).round().clamp(0.0, 255.0) as u8
+    };
+    let alpha =
+        |half: u16| (f16_to_f32(half).clamp(0.0, 1.0) * 255.0).round().clamp(0.0, 255.0) as u8;
+    [
+        (0..=u16::MAX).map(colour).collect(),
+        (0..=u16::MAX).map(alpha).collect(),
+    ]
+});
 
 /// Halves raw `Rgba16Float` bytes by box-filtering 2x2 blocks in linear `f32`
 /// directly from the source byte slice without allocating an intermediate `f32` buffer.
@@ -419,6 +433,43 @@ const KLM_MAX_SIDE: u32 = 4096;
 /// be valid. The decoder rejects it before it allocates the output.
 const LZ4_MAX_RATIO: usize = 255;
 
+/// The width, the height and the whole size's `Rgba16Float` texels of a `KJK2`
+/// `.klm` file. `None` for any other file and for a malformed one.
+pub fn decode_klm_level0(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+    if bytes.get(..4)? != KLM_MAGIC_V2 {
+        return None;
+    }
+    let number = |at: usize| -> Option<u32> {
+        Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?))
+    };
+    let (width, height, flags) = (number(4)?, number(8)?, number(12)?);
+    let sides = 1..=KLM_MAX_SIDE;
+    if flags != 0 || !sides.contains(&width) || !sides.contains(&height) {
+        return None;
+    }
+    let expected = width as usize * height as usize * 8;
+    let payload = bytes.get(16..).filter(|payload| !payload.is_empty())?;
+    let inflated = miniz_oxide::inflate::decompress_to_vec_with_limit(payload, expected).ok()?;
+    (inflated.len() == expected).then(|| (width, height, unshuffle_delta_8(&inflated)))
+}
+
+/// Every mip level of the `Rgba16Float` texels `level0`, the whole size first.
+pub fn with_mips_rgba16f(level0: Vec<u8>, width: u32, height: u32) -> Option<Vec<Vec<u8>>> {
+    let levels = (width.max(height).max(1).ilog2() + 1) as usize;
+    let (mut w, mut h) = (width as usize, height as usize);
+    let mut mips = Vec::with_capacity(levels);
+    mips.push(level0);
+    for _ in 1..levels {
+        let next = halve_rgba16f(mips.last()?, w, h);
+        if next.is_empty() {
+            return None;
+        }
+        (w, h) = ((w / 2).max(1), (h / 2).max(1));
+        mips.push(next);
+    }
+    Some(mips)
+}
+
 /// Decodes a `.klm` file buffer (`KJK2` mip-0 byte-shuffled deflate or legacy
 /// `KJK1` per-mip LZ4) into a `TextureIr` (`Encoding::Rgba16Float`) with a full
 /// mipmap chain. The buffer is untrusted, so every size is checked before
@@ -442,38 +493,8 @@ pub fn decode_klm(bytes: &[u8]) -> Option<TextureIr> {
     let max_mips = (width.max(height).ilog2() + 1) as usize;
 
     let mips = if magic == KLM_MAGIC_V2 {
-        let flags = read_u32(12)?;
-        if flags != 0 {
-            return None;
-        }
-        let expected_raw = (width as usize)
-            .checked_mul(height as usize)?
-            .checked_mul(8)?;
-        let payload = bytes.get(16..)?;
-        if payload.is_empty() {
-            return None;
-        }
-        let inflated =
-            miniz_oxide::inflate::decompress_to_vec_with_limit(payload, expected_raw).ok()?;
-        if inflated.len() != expected_raw {
-            return None;
-        }
-        let mip0 = unshuffle_delta_8(&inflated);
-        drop(inflated);
-        let mut mips = Vec::with_capacity(max_mips);
-        mips.push(mip0);
-        let mut mw = width as usize;
-        let mut mh = height as usize;
-        for _ in 1..max_mips {
-            let next = halve_rgba16f(mips.last()?, mw, mh);
-            if next.is_empty() {
-                return None;
-            }
-            mw = (mw / 2).max(1);
-            mh = (mh / 2).max(1);
-            mips.push(next);
-        }
-        mips
+        let (_, _, level0) = decode_klm_level0(bytes)?;
+        with_mips_rgba16f(level0, width, height)?
     } else if magic == KLM_MAGIC {
         let mip_count = read_u32(12)? as usize;
         if mip_count == 0 || mip_count > max_mips {
@@ -1007,4 +1028,28 @@ pub fn probes() -> Vec<(&'static str, bool)> {
     results.push(("kjp1 decoder rejects malformed files", kjp_malformed_ok));
 
     results
+}
+
+#[cfg(test)]
+mod level_tests {
+    use super::*;
+
+    #[test]
+    fn every_half_float_has_the_level_its_light_gives() {
+        let data: Vec<u8> = (0..=u16::MAX)
+            .flat_map(|half| [half, half, half, half])
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        let levels = decode_rgba16f(&data, 256, 256).expect("levels");
+        let lights = decode_rgba16f_f32(&data, 256, 256).expect("lights");
+        for (level, light) in levels.as_chunks::<4>().0.iter().zip(lights) {
+            let r4 = light[0].clamp(0.0, 1.0).sqrt().sqrt();
+            let (r8, r16) = (r4.sqrt(), r4.sqrt().sqrt());
+            let gamma = r4 * r8 * r16 * r16.sqrt().sqrt();
+            assert_eq!(level[0], (gamma * 255.0).round() as u8, "{light:?}");
+            assert_eq!(level[0], level[1]);
+            assert_eq!(level[0], level[2]);
+            assert_eq!(level[3], (light[3].clamp(0.0, 1.0) * 255.0).round() as u8);
+        }
+    }
 }

@@ -371,7 +371,7 @@ const LINEAR_LIGHTMAP: u32 = 1 << 24;
 /// A non-water diffuse texture carries a grayscale height bump map (`bumpmaptexture`).
 const HAS_BUMPMAP: u32 = 1 << 25;
 /// A non-water diffuse texture carries an RGB tangent-space normal map (`_n` or tangent-encoded `bumpmaptexture`).
-const HAS_NORMAL_MAP: u32 = 1 << 26;
+pub(crate) const HAS_NORMAL_MAP: u32 = 1 << 26;
 /// A companion PBR roughness/metalness/cavity texture (`<diffuse>_rm`) is bound.
 const HAS_PBR_RM: u32 = 1 << 27;
 /// A companion baked directional GI lightmap (`<lightmap>.dir.png`) is bound.
@@ -564,6 +564,10 @@ impl Plugin for OdysseyMaterialPlugin {
             .world_mut()
             .resource_mut::<Assets<Image>>()
             .insert(&crate::hiz::HIZ, crate::hiz::image());
+        let _ = app.world_mut().resource_mut::<Assets<Image>>().insert(
+            &kjk_game::cloud_shade::CLOUD_SHADE,
+            kjk_game::cloud_shade::image(),
+        );
         // The rain map a material of an area with weather binds
         // (`WeatherBound`), empty until such an area loads.
         let _ = app
@@ -983,6 +987,12 @@ pub struct OdysseyBound {
     /// reflections through (`odyssey_water_reflect.wesl`).
     #[texture(70, filterable = false, visibility(fragment))]
     hiz: Handle<Image>,
+    /// The shade of the clouds (`kjk_game::cloud_shade`), which only the
+    /// shaders of an area with clouds read. Sampled with
+    /// `water_sdf_sampler`: a stage may have 16 samplers, and the ground's
+    /// materials have them all.
+    #[texture(88, visibility(fragment))]
+    cloud_shade: Handle<Image>,
     /// In a look-dev build, the look-dev values: the spare values, then the
     /// numbers of the armed functions (`lookdev::VALUES`).
     #[cfg(feature = "disk-shaders")]
@@ -1672,6 +1682,7 @@ impl OdysseyMaterial {
             water_waves: kjk_game::water_field::WATER_WAVES,
             water_params: kjk_game::water_field::WATER_PARAMS,
             hiz: crate::hiz::HIZ,
+            cloud_shade: kjk_game::cloud_shade::CLOUD_SHADE,
             #[cfg(feature = "disk-shaders")]
             lookdev_values: crate::lookdev::VALUES,
             #[cfg(feature = "disk-shaders")]
@@ -2809,6 +2820,12 @@ impl OdysseyMaterial {
             rock_wall: ground && self.wall,
             own_surface: ground && self.wall && self.own_surface,
             bark: ground && self.wall && self.bark,
+            fall: self.fall,
+            fall_feet: self.fall_feet,
+            water_wet: !particles && self.water_wet,
+            liquid_surface: !particles && self.liquid_surface,
+            liquid_solid: !particles && self.liquid_solid,
+            river_surface: !particles && self.river_surface,
         }
     }
 
@@ -2939,6 +2956,12 @@ impl OdysseyMaterial {
         mat.wall = spec.rock_wall;
         mat.own_surface = spec.own_surface;
         mat.bark = spec.bark;
+        mat.fall = spec.fall;
+        mat.fall_feet = spec.fall_feet;
+        mat.water_wet = spec.water_wet;
+        mat.liquid_surface = spec.liquid_surface;
+        mat.liquid_solid = spec.liquid_solid;
+        mat.river_surface = spec.river_surface;
         mat
     }
 
@@ -3554,6 +3577,30 @@ fn stand_in_keys() -> Result<String, String> {
         (
             "an added glow with an env map",
             made(Surface::Additive, &creature, false, true),
+        ),
+        (
+            "rock that the water wets",
+            made(Surface::Opaque, &lighting(true, false), true, false).water_wet(true),
+        ),
+        (
+            "a river",
+            made(Surface::Blend, &lighting(true, false), true, false).river_surface(true),
+        ),
+        (
+            "the last layer of a fall",
+            made(Surface::Blend, &lighting(true, false), false, false).fall_layer(Some(14)),
+        ),
+        (
+            "water with a fall's foot",
+            made(Surface::Blend, &lighting(true, false), false, false).fall_feet(true),
+        ),
+        (
+            "a liquid",
+            made(Surface::Blend, &lighting(true, false), false, false).liquid_surface(true),
+        ),
+        (
+            "a solid liquid",
+            made(Surface::Opaque, &lighting(true, false), false, false).liquid_solid(true),
         ),
     ];
     let wrong: Vec<&str> = cases
@@ -4438,6 +4485,13 @@ pub(crate) struct WarmupSpec {
     pub own_surface: bool,
     /// The material's rock is the area's bark (`OdysseyMaterial::bark`).
     pub bark: bool,
+    /// `OdysseyMaterial::fall`, at most 15.
+    pub fall: u8,
+    pub fall_feet: bool,
+    pub water_wet: bool,
+    pub liquid_surface: bool,
+    pub liquid_solid: bool,
+    pub river_surface: bool,
 }
 
 /// `params.diffuse.w` of a creature's hide, whose skin map holds its
@@ -4502,6 +4556,12 @@ impl WarmupSpec {
             weather: false,
             wet: false,
             built: false,
+            fall: 0,
+            fall_feet: false,
+            water_wet: false,
+            liquid_surface: false,
+            liquid_solid: false,
+            river_surface: false,
             ..self
         }
     }
@@ -4535,6 +4595,8 @@ pub struct OdysseyKey {
     fitted: bool,
     /// The first sun shines through a stencil (`SUN_STENCIL`).
     sun_stencil: bool,
+    /// Clouds shade the land (`CLOUD_SHADE`).
+    cloud_shade: bool,
     /// Enhanced lighting is active (`rolloff::enhanced_in_shaders`), gating
     /// the ray-query shader variant so Classic + TAA stays on the main shader.
     enhanced: bool,
@@ -4694,6 +4756,7 @@ impl OdysseyKey {
             ocean_shore: material.params.flags & (OPAQUE_WATER | SHORE_WATER) != 0,
             fitted: kjk_game::light_mode::in_shaders(),
             sun_stencil: enhanced && !particles && kjk_game::light_mode::sun_stencil_in_shaders(),
+            cloud_shade: enhanced && !particles && kjk_game::light_mode::cloud_shade_in_shaders(),
             enhanced,
             traced: kjk_game::render_options::traced_in_shaders(),
             rt_direct: kjk_game::render_options::rt_direct_in_shaders()
@@ -5444,8 +5507,16 @@ impl Material for OdysseyMaterial {
             if key.sun_stencil {
                 fragment.shader_defs.push("SUN_STENCIL".into());
             }
+            if key.cloud_shade {
+                fragment.shader_defs.push("CLOUD_SHADE".into());
+            }
             if use_rays && key.rt_direct && !key.non_room && !key.particles {
                 fragment.shader_defs.push("RT_DIRECT_SHADING".into());
+                // A blended surface writes no depth before the main pass, so
+                // `rt_direct.wesl` can have no light for it.
+                if key.blend.is_some() {
+                    fragment.shader_defs.push("SKIPS_PREPASS".into());
+                }
             }
             if shadow_debug_in_shaders() {
                 fragment.shader_defs.push("SHADOW_DEBUG".into());

@@ -54,6 +54,7 @@ pub struct CameraPipelineKey {
     fitted_in_shaders: bool,
     traced_in_shaders: bool,
     sun_stencil_in_shaders: bool,
+    cloud_shade_in_shaders: bool,
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
@@ -260,6 +261,7 @@ impl SceneCameraFeatures<'_> {
             fitted_in_shaders: crate::light_mode::in_shaders(),
             traced_in_shaders: crate::render_options::traced_in_shaders(),
             sun_stencil_in_shaders: crate::light_mode::sun_stencil_in_shaders(),
+            cloud_shade_in_shaders: crate::light_mode::cloud_shade_in_shaders(),
         }
     }
 }

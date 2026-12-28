@@ -46,6 +46,20 @@ pub const KEPT: &[&str] = &[LIGHTING, SYNCED_MODS];
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Key(String);
 
+/// A number that stands for the content of the store's file `path`, from its
+/// key. `None` for a path that no key names. The modified time of a stored
+/// file changes each time it is read (`mark_used`), so a cache that tells
+/// changed files by their times takes this number for a stored one.
+/// Otherwise it would miss at every start.
+pub fn content_number(path: &Path) -> Option<u128> {
+    let key = path.file_name()?.to_str()?;
+    let folder = path.parent()?.file_name()?.to_str()?;
+    let keyed = key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit());
+    (keyed && folder == key.get(..2)?)
+        .then(|| u128::from_str_radix(key.get(..32)?, 16).ok())
+        .flatten()
+}
+
 impl Key {
     /// The key of the file `format` (the maker's name and version, bumped
     /// when its output changes) makes from `inputs`.
@@ -211,6 +225,16 @@ impl Store {
         Ok(path)
     }
 
+    /// Removes `kind`'s file `key` if it exists.
+    pub fn remove(&self, kind: &str, key: &Key) -> io::Result<()> {
+        let path = self.path(kind, key);
+        match fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(err) => Err(err),
+        }
+    }
+
     /// `kind`'s file `key`: the one there, else what `make` makes, put.
     /// A store that cannot be written still answers with what `make` made.
     pub fn get_or_make<E>(
@@ -225,6 +249,33 @@ impl Store {
         let bytes = make()?;
         let _ = self.put(kind, key, &bytes);
         Ok(bytes)
+    }
+
+    /// `kind`'s file `key`, validated by `validate`. If the cached file fails
+    /// `validate`, `on_corrupt` receives its path and error, the corrupt file
+    /// is removed, `make` rebuilds it, and the validated output is stored back.
+    /// Returns `(made, value)`.
+    pub fn get_or_make_valid<T, E>(
+        &self,
+        kind: &str,
+        key: &Key,
+        mut validate: impl FnMut(&[u8]) -> Result<T, E>,
+        on_corrupt: impl FnOnce(&Path, &E),
+        make: impl FnOnce() -> Result<Vec<u8>, E>,
+    ) -> Result<(bool, T), E> {
+        if let Some(bytes) = self.get(kind, key) {
+            match validate(&bytes) {
+                Ok(value) => return Ok((false, value)),
+                Err(err) => {
+                    on_corrupt(&self.path(kind, key), &err);
+                    let _ = self.remove(kind, key);
+                }
+            }
+        }
+        let bytes = make()?;
+        let value = validate(&bytes)?;
+        let _ = self.put(kind, key, &bytes);
+        Ok((true, value))
     }
 
     /// A file of `kind` named `name` (not content-addressed: an index the
@@ -552,9 +603,13 @@ pub fn write_atomically_with(
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
-    // The file is closed before it gets its name.
+    // Flush file data to disk and close the handle before renaming into place,
+    // so an unclean shutdown cannot leave a zero-filled file at `path`.
     fs::File::create(&temporary)
-        .and_then(|mut file| write(&mut file))
+        .and_then(|mut file| {
+            write(&mut file)?;
+            file.sync_data()
+        })
         .and_then(|()| fs::rename(&temporary, path))
         .inspect_err(|_| {
             let _ = fs::remove_file(&temporary);
@@ -584,5 +639,28 @@ pub fn set_aside(path: &Path) -> io::Result<PathBuf> {
 fn mark_used(path: &Path) {
     if let Ok(file) = fs::File::options().append(true).open(path) {
         let _ = file.set_modified(SystemTime::now());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stored_file_keeps_its_number_when_it_is_read() {
+        let root = std::env::temp_dir().join(format!("kjk-content-number-{}", std::process::id()));
+        let store = Store::at(&root);
+        let (one, two) = (Key::of("test-v1", &[b"one"]), Key::of("test-v1", &[b"two"]));
+        let path = store.put("test-v1", &one, b"bytes").unwrap();
+        let old = SystemTime::now() - Duration::from_secs(60);
+        let file = fs::File::options().append(true).open(&path).unwrap();
+        file.set_modified(old).unwrap();
+        let number = content_number(&path).expect("a stored file has a number");
+        store.get("test-v1", &one).unwrap();
+        assert_ne!(fs::metadata(&path).unwrap().modified().unwrap(), old);
+        assert_eq!(content_number(&path), Some(number));
+        assert_ne!(content_number(&store.path("test-v1", &two)), Some(number));
+        assert_eq!(content_number(&root.join("mod/rooms/m14aa_01f.glb")), None);
+        let _ = fs::remove_dir_all(&root);
     }
 }

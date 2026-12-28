@@ -106,7 +106,7 @@ fn one_texel(level: u8) -> TextureIr {
 /// when the sun's share in its alpha is not kept.
 fn filled(baked: u8, stored: u8, fill: f32, floor: bool) -> Result<u8, String> {
     let mut picture = image::RgbaImage::from_pixel(1, 1, image::Rgba([baked, baked, baked, 77]));
-    add_stored_fill(&mut picture, &one_texel(stored), fill, floor);
+    add_stored_fill(&mut picture, &one_texel(stored), &[], fill, floor);
     let pixel = picture.get_pixel(0, 0);
     check(
         pixel[0] == pixel[1],
@@ -206,6 +206,7 @@ fn folder_of(pngs: &[&str], stored: &[&str]) -> BakeFolder {
         indirect: false,
         stored: stored.iter().map(|name| (*name).to_string()).collect(),
         stamp: None,
+        split: None,
         source: crate::level_data::BakeSource::Dir(path),
     }
 }

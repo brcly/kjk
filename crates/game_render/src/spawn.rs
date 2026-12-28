@@ -46,8 +46,9 @@ use kjk_game::scene::{
     SceneLights, SceneModel, SceneRoot, SceneSpawn, SharedImages, TEXTURE_SIDE, TeardownPolicy,
     VariantImages, add_cut_culling, animate, animation_seconds, animator, blade_mesh,
     cell_root_xform, cull_rooms, fill_variant, find_controlled, first_pose, flipbook_images, fly,
-    game_to_bevy, join, local_bounds, local_triangles, material_image, mesh_bounds, minimized_frame, odyssey_mesh,
-    placement, primary_scene_changed, reserve_variant, room_at, to_game_world, to_mat4, within,
+    game_to_bevy, join, local_bounds, local_triangles, material_image, material_image_named,
+    mesh_bounds, minimized_frame, odyssey_mesh, placement, primary_scene_changed, reserve_variant,
+    room_at, to_game_world, to_mat4, within,
 };
 use kjk_game::surface::Surface;
 use kjk_game::viewer::{LoadedScene, Placed};
@@ -145,7 +146,10 @@ impl Plugin for ScenePlugin {
                 kjk_game::shadows::ShadowsPlugin,
                 crate::shadow_tiles::ShadowTilesPlugin,
             ))
-            .add_plugins(crate::shader_clock::ShaderClockPlugin)
+            .add_plugins((
+                crate::shader_clock::ShaderClockPlugin,
+                crate::split_light::SplitLightPlugin,
+            ))
             .add_plugins((
                 kjk_game::light_probes::LightProbesPlugin,
                 crate::saber_capsule::SaberCapsulePlugin,
@@ -732,6 +736,10 @@ struct PendingStaticPart {
     ray_tris: Option<Vec<crate::ray_structures::RayTriLocal>>,
 }
 
+/// The least alpha of a leaf's texel in the outline of its sheet
+/// (`leaf_outline`), as the bake takes it (`stops_light` in `kjk`'s baker).
+const LEAF_CUT: u8 = 128;
+
 /// Decoded small mip (`<= 64 px`) of a diffuse texture for fast per-triangle
 /// UV sampling when building `RayTriSurface` metadata at scene spawn.
 struct SmallTex {
@@ -771,19 +779,29 @@ impl SmallTex {
         })
     }
 
-    fn sample_srgb(&self, uv: [f32; 2]) -> [f32; 3] {
-        let u = uv[0].rem_euclid(1.0);
-        let v = uv[1].rem_euclid(1.0);
-        let x = ((u * self.width as f32).floor() as usize).min(self.width - 1);
-        let y = ((v * self.height as f32).floor() as usize).min(self.height - 1);
+    /// The colour levels at `uv`, from 0 to 255.
+    fn sample(&self, uv: [f32; 2]) -> [u8; 3] {
+        let u = wrapped(uv[0]);
+        let v = wrapped(uv[1]);
+        let x = ((u * self.width as f32) as usize).min(self.width - 1);
+        let y = ((v * self.height as f32) as usize).min(self.height - 1);
         let o = (y * self.width + x) * 4;
-        [
-            f32::from(self.rgba[o]) / 255.0,
-            f32::from(self.rgba[o + 1]) / 255.0,
-            f32::from(self.rgba[o + 2]) / 255.0,
-        ]
+        [self.rgba[o], self.rgba[o + 1], self.rgba[o + 2]]
     }
 }
+
+/// `x.rem_euclid(1.0)`. The remainder is a call into the C library, which is
+/// slow on Windows, and a scene's rooms ask for tens of millions.
+fn wrapped(x: f32) -> f32 {
+    // Past 2^23 a number has no fraction, and a cast is no call either.
+    let whole = if x.abs() < 8_388_608.0 { x as i32 as f32 } else { x };
+    let r = x - whole;
+    if r < 0.0 { r + 1.0 } else { r }
+}
+
+/// The linear light of each colour level from 0 to 255.
+static LINEAR_OF_LEVEL: std::sync::LazyLock<[f32; 256]> =
+    std::sync::LazyLock::new(|| std::array::from_fn(|level| (level as f32 / 255.0).powf(2.2)));
 
 /// A lightmap at a small mip (`<= 256 px`) in linear light, for the light at
 /// the corners of a room's triangles (`RayTriLocal::corner_light`).
@@ -838,9 +856,11 @@ impl LightTex {
 
     /// The light at `uv`, filtered between the four nearest texels.
     fn sample(&self, uv: [f32; 2]) -> [f32; 3] {
-        let x = uv[0].rem_euclid(1.0) * self.width as f32 - 0.5;
-        let y = uv[1].rem_euclid(1.0) * self.height as f32 - 0.5;
-        let (x0, y0) = (x.floor(), y.floor());
+        let x = wrapped(uv[0]) * self.width as f32 - 0.5;
+        let y = wrapped(uv[1]) * self.height as f32 - 0.5;
+        // Neither is under -0.5.
+        let floor = |v: f32| if v < 0.0 { -1.0 } else { v as i32 as f32 };
+        let (x0, y0) = (floor(x), floor(y));
         let (fx, fy) = (x - x0, y - y0);
         let at = |dx: f32, dy: f32| {
             let px = ((x0 + dx).max(0.0) as usize).min(self.width - 1);
@@ -856,7 +876,7 @@ impl LightTex {
 
 /// Fewest triangles of a slice that `build_ray_tris` gives a thread. A mesh
 /// of fewer than twice as many stays on the calling thread.
-const RAY_TRIS_SLICE: usize = 4096;
+const RAY_TRIS_SLICE: usize = 1024;
 
 /// Builds per-triangle local-space surface metadata (`RayTriLocal`) for a
 /// room mesh part. Each triangle's record depends on that triangle alone, so
@@ -927,6 +947,7 @@ fn ray_tris_of(
         self_illum[2].max(0.0).powf(2.2),
     ];
     let has_glow = glow_lin[0].max(glow_lin[1]).max(glow_lin[2]) > 0.005;
+    let linear = &*LINEAR_OF_LEVEL;
     let mut out = Vec::with_capacity(triangles.len());
     for &[a, b, c] in triangles {
         let (Some(pa), Some(pb), Some(pc)) = (
@@ -966,17 +987,17 @@ fn ray_tris_of(
                 ],
             ];
             let mut sum_lin = [0.0f32; 3];
-            let mut max_s = 0.0f32;
+            let mut brightest = 0;
             for uv in taps {
-                let s = tex.sample_srgb(uv);
-                max_s = max_s.max(s[0].max(s[1]).max(s[2]));
-                sum_lin[0] += s[0].powf(2.2);
-                sum_lin[1] += s[1].powf(2.2);
-                sum_lin[2] += s[2].powf(2.2);
+                let levels = tex.sample(uv);
+                for (sum, level) in sum_lin.iter_mut().zip(levels) {
+                    brightest = brightest.max(level);
+                    *sum += linear[usize::from(level)];
+                }
             }
             (
                 [sum_lin[0] * 0.25, sum_lin[1] * 0.25, sum_lin[2] * 0.25],
-                max_s,
+                f32::from(brightest) / 255.0,
             )
         } else {
             let d = [
@@ -1305,6 +1326,11 @@ pub(crate) struct Spawner<'t> {
     /// The stored lightmaps that baked ones replace in `irs`
     /// (`LoadedScene::stored_lightmaps`). Empty but for an area's scene.
     stored: &'t BTreeMap<String, TextureIr>,
+    /// Synthesized unlit room lightmap names loaded from `unlit_maps.txt`.
+    unlit_lightmaps: &'t BTreeSet<String>,
+    /// Room meshes with synthesized unlit lightmap coordinates applied, keyed
+    /// by model index in `LoadedScene::models`.
+    unlit_room_meshes: &'t BTreeMap<usize, Arc<Vec<asset_odyssey::model::MeshIr>>>,
     /// One image per frame for each flip-book diffuse, and its rate.
     frames: BTreeMap<&'t str, (Vec<Handle<Image>>, f32)>,
     area: AreaLight,
@@ -1328,6 +1354,12 @@ pub(crate) struct Spawner<'t> {
     /// structure, which stops a fight's light under Ultra
     /// (`ray_structures::RayRoom`).
     pub walled: bool,
+    /// The room spawned now takes part in a split bake's light
+    /// (`split_light`): the live sun is stopped by what stopped the sun in
+    /// the bake, and by leaves. These are the meshes with a lightmap of a
+    /// room without walkable ground, and the outlines of see-through sheets
+    /// (`leaf_outline`).
+    pub casts_live: bool,
     /// The room spawned now is one of the area's sky rooms
     /// (`look_file::Look::sky_rooms`), drawn with the bake's sky.
     pub sky_room: bool,
@@ -1469,26 +1501,18 @@ fn build_cutouts(scenes: Option<Res<ActiveScenes>>, mut images: ResMut<Assets<Im
         // The thread that makes a cell's entities builds these images too
         // (`parted_spawn`).
         if !matches!(entry.state, CellRenderState::PendingSpawn { .. }) {
-            fill_cutouts(&entry.scene.images, &mut *images);
+            entry.scene.images.fill_cutouts(&mut *images);
         }
-    }
-}
-
-/// Builds the cut-out images that wait in `shared`.
-pub(crate) fn fill_cutouts(shared: &SharedImages, images: &mut dyn Shelf<Image>) {
-    let jobs = std::mem::take(
-        &mut *shared
-            .cutout_jobs
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner),
-    );
-    for (texture, handles) in jobs {
-        fill_variant(&texture, true, &handles, images);
     }
 }
 
 /// No stored lightmap, for a scene that shows no bake.
 static NO_STORED: BTreeMap<String, TextureIr> = BTreeMap::new();
+/// No synthesized unlit room lightmap names.
+static NO_UNLIT_LIGHTMAPS: BTreeSet<String> = BTreeSet::new();
+/// No synthesized unlit room mesh overrides.
+static NO_UNLIT_ROOM_MESHES: BTreeMap<usize, Arc<Vec<asset_odyssey::model::MeshIr>>> =
+    BTreeMap::new();
 
 /// The cut-out textures of one spawn whose mips are rescaled for Enhanced
 /// lighting (`rescaled_cutout_ir`). They are found only under Enhanced
@@ -1620,13 +1644,18 @@ impl<'t> Spawner<'t> {
     ) -> Spawner<'t> {
         let handles = textures
             .iter()
-            .map(|(name, texture)| (name.as_str(), images.add(material_image(texture))))
+            .map(|(name, texture)| {
+                (
+                    name.as_str(),
+                    images.add(material_image_named(name, texture)),
+                )
+            })
             .collect();
         Self::with_images(textures, handles, area, images, None)
     }
 
-    /// `new`, taking each texture's image from the area's `shared` images
-    /// when one of that name is still loaded.
+    /// `new`, taking each texture's image (and flip-book frames) from the
+    /// area's `shared` images when still loaded.
     pub fn sharing(
         textures: &'t BTreeMap<String, TextureIr>,
         area: AreaLight,
@@ -1637,7 +1666,17 @@ impl<'t> Spawner<'t> {
             .iter()
             .map(|(name, texture)| (name.as_str(), shared.image(name, texture, images)))
             .collect();
-        let mut spawner = Self::with_images(textures, handles, area, images, Some(shared));
+        let frames = textures
+            .iter()
+            .filter_map(|(name, texture)| {
+                Some((
+                    name.as_str(),
+                    shared.flipbook_images(name, texture, images)?,
+                ))
+            })
+            .collect();
+        let mut spawner =
+            Self::with_images_and_frames(textures, handles, frames, area, images, Some(shared));
         spawner.maps = shared
             .maps
             .lock()
@@ -1759,6 +1798,8 @@ impl<'t> Spawner<'t> {
             small_tex: BTreeMap::new(),
             light_tex: BTreeMap::new(),
             stored: &NO_STORED,
+            unlit_lightmaps: &NO_UNLIT_LIGHTMAPS,
+            unlit_room_meshes: &NO_UNLIT_ROOM_MESHES,
             frames,
             area,
             cache: BTreeMap::new(),
@@ -1770,6 +1811,7 @@ impl<'t> Spawner<'t> {
             room: None,
             modded_bounds: BTreeMap::new(),
             walled: false,
+            casts_live: false,
             sky_room: false,
             sky_unlit: false,
             no_glow: Vec::new(),
@@ -1837,10 +1879,13 @@ impl<'t> Spawner<'t> {
                 == asset_odyssey::texture::Blending::PunchThrough
                 || (kjk_game::render_options::binary_cutout_enabled()
                     && texture.facts.binary_alpha);
-            if !candidate
-                || !texture.can_rescale_alpha_mips()
-                || self.cutouts.images.contains_key(name.as_str())
-            {
+            if !candidate || self.cutouts.images.contains_key(name.as_str()) {
+                continue;
+            }
+            let already_loaded = self
+                .shared
+                .is_some_and(|shared| shared.has_loaded_variant(name, 1, texture, images));
+            if !already_loaded && !texture.can_rescale_alpha_mips() {
                 continue;
             }
             let (handles, pending) = reserve_variant(self.shared, (name, texture), 1, images);
@@ -2143,27 +2188,39 @@ impl<'t> Spawner<'t> {
         let mut pending_merges: BTreeMap<StaticMergeKey, Vec<PendingStaticPart>> = BTreeMap::new();
         let mut parts = Vec::new();
         // A mod's replacement of the room or the model (`replacement`), drawn
-        // only. A room whose replacement gives its meshes new lightmaps is
-        // drawn replaced only under a bake, the one thing that can light
-        // them. A room's parts apply only under a bake.
-        let replaced = (self.area_data.as_deref())
-            .filter(|area_data| area_data.has_replacements())
-            .and_then(|area_data| {
-            let drawn = if self.area.baked {
-                kjk_game::replacement::draw_meshes(area_data, &placed.ir, is_room)
-            } else {
-                kjk_game::replacement::unbaked_meshes(area_data, &placed.ir, is_room)
-            }?;
-            (!is_room
-                || self.area.baked
-                || kjk_game::replacement::new_lightmaps(&placed.ir, &drawn).is_empty())
-            .then_some(drawn)
+        // only. When an accepted bake supplies synthesized lightmaps for unlit
+        // room meshes (`unlit_maps.txt`), those patched meshes already sit on
+        // top of any room replacement. A room whose replacement gives its
+        // meshes new lightmaps is drawn replaced only under a bake, the one
+        // thing that can light them. A room's parts apply only under a bake.
+        let unlit = (is_room && self.area.baked)
+            .then(|| self.unlit_room_meshes.get(&index).cloned())
+            .flatten();
+        let has_unlit = unlit.is_some();
+        let replaced = unlit.or_else(|| {
+            (self.area_data.as_deref())
+                .filter(|area_data| area_data.has_replacements())
+                .and_then(|area_data| {
+                    let drawn = if self.area.baked {
+                        kjk_game::replacement::draw_meshes(area_data, &placed.ir, is_room)
+                    } else {
+                        kjk_game::replacement::unbaked_meshes(area_data, &placed.ir, is_room)
+                    }?;
+                    (!is_room
+                        || self.area.baked
+                        || kjk_game::replacement::new_lightmaps(&placed.ir, &drawn).is_empty())
+                    .then_some(drawn)
+                })
         });
         // The lighter versions of its meshes, for a camera far away
-        // (`room_lods`).
+        // (`room_lods`). They have no synthesized lightmaps, so a room that
+        // shows those has no lighter version.
         let lighter = (self.area_data.as_deref())
             .filter(|_| {
-                is_room && replaced.is_some() && kjk_game::render_options::room_lods_enabled()
+                is_room
+                    && replaced.is_some()
+                    && !has_unlit
+                    && kjk_game::render_options::room_lods_enabled()
             })
             .and_then(|area_data| {
                 kjk_game::replacement::lighter_meshes(area_data, &placed.ir, true, self.area.baked)
@@ -2334,6 +2391,8 @@ impl<'t> Spawner<'t> {
             self.wind_part = (winds.as_ref())
                 .filter(|_| blown > 0.0)
                 .and_then(|winds| winds.get(part_index)?.clone())
+                // A synthesized lightmap splits its mesh's vertices, which the wind does not know.
+                .filter(|wind| wind.reach.len() == part.positions.len())
                 .map(|wind| (wind, blown));
             self.move_part = (moving.as_ref())
                 .and_then(|moving| moving.get(part_index)?.clone())
@@ -2787,7 +2846,7 @@ impl<'t> Spawner<'t> {
                     let envmap = diffuse.and_then(|facts| facts.envmap.as_deref());
                     envmap
                         .and_then(|name| self.irs.get(name))
-                        .is_some_and(|texture| texture.faces.len() == 6)
+                        .is_some_and(TextureIr::is_cube)
                 })
                 .map(|(alpha, bump)| {
                     let bump = textures.get_key_value(bump).map(|(name, _)| *name);
@@ -2833,9 +2892,13 @@ impl<'t> Spawner<'t> {
         let culled = fall_body || !facts.iter().all(|facts| facts.decal || facts.two_sided);
         // Under the fitted lights' trial a room's lamp that the files do
         // not set to glow glows by how lit its stored lightmap shows it.
+        // Synthesized unlit room lightmaps have no vanilla stored lightmap.
         let switched = if is_room {
             crate::fitted_lights::switched_on(part, self.area.fitted, || {
                 let name = part.lightmap.as_deref()?;
+                if self.unlit_lightmaps.contains(&name.to_ascii_lowercase()) {
+                    return None;
+                }
                 kjk_game::viewer::stored_or_drawn(self.stored, self.irs, name).cloned()
             })
         } else {
@@ -2943,7 +3006,7 @@ impl<'t> Spawner<'t> {
                 }
             });
         let envmap = envmap_name.and_then(|name| self.irs.get_key_value(name));
-        let sphere = envmap.is_some_and(|(_, texture)| texture.faces.len() != 6);
+        let sphere = envmap.is_some_and(|(_, texture)| !texture.is_cube());
         let envmap = envmap.map(|(name, _)| name.as_str());
         let kind = match (envmap_name, sphere) {
             (None, _) => None,
@@ -3370,6 +3433,63 @@ impl<'t> Spawner<'t> {
             skin.vertex_joints.len() == part.positions.len()
                 && skin.vertex_weights.len() == part.positions.len()
         });
+        // A see-through sheet stands in the ray structures as its outline. The
+        // bake's rule says which one does (`LAYER_ALPHA` in `kjk`'s baker): a
+        // sheet with a lightmap is a layer on the ground, such as wet sand. A
+        // crown that sways throws the shadow it has at rest, as in the bake.
+        let sheet = self.casts_live
+            && lightmap.is_none()
+            && matches!(surface, Surface::Cutout | Surface::OpaqueAlpha)
+            && skinned.is_none()
+            && self.move_part.is_none()
+            && water.is_none()
+            && part.alpha >= 0.99
+            && diffuse.is_some_and(|facts| facts.alpha && facts.envmap.is_none() && facts.bumpmap.is_none());
+        let outline = texture.filter(|_| sheet).and_then(|name| {
+            let small = (self.small_tex.entry(name))
+                .or_insert_with(|| self.irs.get(name).and_then(SmallTex::from_ir))
+                .as_ref()?;
+            let alpha = |texel: usize| small.rgba[4 * texel + 3];
+            let sheet = (&part.positions[..], &part.uv1[..], &part.indices[..]);
+            let size = (small.width, small.height);
+            let (width, height, texels, cut) = crate::leaf_outline::coarse(size, alpha, LEAF_CUT, sheet)?;
+            let solid = crate::leaf_outline::Solid::of(width, height, |texel| texels[texel], cut)?;
+            let mesh = solid.cut_out(sheet);
+            bevy::log::info!(
+                "leaves: {name} stands in the rays' structures as {} triangles for its {}, {width} by {height} texels",
+                mesh.2.len() / 3,
+                part.indices.len() / 3,
+            );
+            let light = lighting.self_illum;
+            let tris = build_ray_tris(
+                &mesh.0, &mesh.1, &mesh.2, Mat4::IDENTITY, Some(small), None, light, part.diffuse, false,
+            );
+            (!mesh.2.is_empty()).then_some((mesh, tris))
+        });
+        let outlined = outline.is_some();
+        if let (Some(room), Some(((positions, _, indices), tris))) = (self.room, outline) {
+            let mesh = Mesh::new(
+                bevy::mesh::PrimitiveTopology::TriangleList,
+                bevy::asset::RenderAssetUsages::RENDER_WORLD,
+            )
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+            .with_inserted_indices(Indices::U32(indices));
+            let (parent, place) = node_parent(model_root, nodes, rest_xforms, part.node);
+            let child = commands
+                .spawn((
+                    Mesh3d(stores.meshes.add(mesh)),
+                    place,
+                    room_tag(room),
+                    crate::ray_structures::RayRoom(room),
+                    crate::ray_structures::RayTriSurface(Arc::new(tris)),
+                ))
+                .id();
+            if let Some(slot) = self.ray_slot {
+                commands.entity(child).insert(crate::ray_structures::RaySlot(slot));
+            }
+            self.join_cell(commands, child);
+            commands.entity(parent).add_child(child);
+        }
         if let Some(merge) = merge
             && !strip
             && !merge.dynamic.get(part.node).copied().unwrap_or(true)
@@ -3402,9 +3522,10 @@ impl<'t> Spawner<'t> {
                 (0, 0)
             };
             let has_normals = part.normals.len() == count;
-            let ray_room = self.room.is_some() && self.walled && surface != Surface::Cutout;
+            let walled = self.walled || (self.casts_live && lightmap.is_some());
+            let ray_room = self.room.is_some() && walled && surface != Surface::Cutout;
             let colors = if let Some(light) = &light {
-                tally.vertex_lit += 1;
+                self.tally.vertex_lit += 1;
                 light.iter().map(|[r, g, b]| [*r, *g, *b, 1.0]).collect()
             } else {
                 vec![[1.0f32; 4]; count]
@@ -3476,7 +3597,7 @@ impl<'t> Spawner<'t> {
             if self.area.shadowed && !is_room && surface.is_opaque() {
                 self.solid = true;
             }
-            tally.drawn += 1;
+            self.tally.drawn += 1;
             return Vec::new();
         }
         // A room's see-through surfaces are sorted among everything else
@@ -3543,10 +3664,10 @@ impl<'t> Spawner<'t> {
                     }
                     commands.entity(parent_entity).add_child(child);
                 }
-                tally.drawn += 1;
-                tally.vertex_lit += usize::from(light.is_some());
-                tally.split[0] += 1;
-                tally.split[1] += pieces.len();
+                self.tally.drawn += 1;
+                self.tally.vertex_lit += usize::from(light.is_some());
+                self.tally.split[0] += 1;
+                self.tally.split[1] += pieces.len();
                 return Vec::new();
             }
         }
@@ -3569,7 +3690,7 @@ impl<'t> Spawner<'t> {
         if let Some(light) = &light {
             let colours: Vec<[f32; 4]> = light.iter().map(|[r, g, b]| [*r, *g, *b, 1.0]).collect();
             base_mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colours);
-            tally.vertex_lit += 1;
+            self.tally.vertex_lit += 1;
         }
         if self.pack_part && light.is_none() && contact.is_none() && skinned.is_none() {
             base_mesh = packed(base_mesh);
@@ -3610,14 +3731,14 @@ impl<'t> Spawner<'t> {
                 .vertex_weights
                 .iter()
                 .all(|w| (w.iter().sum::<f32>() - 1.0).abs() < WHOLE_WEIGHT);
-            tally.skinned_meshes += 1;
+            self.tally.skinned_meshes += 1;
             let unweighted = skin
                 .vertex_weights
                 .iter()
                 .filter(|w| w.iter().sum::<f32>() < 0.5)
                 .count();
             if unweighted > 0 {
-                tally.unweighted_skins.push(format!(
+                self.tally.unweighted_skins.push(format!(
                     "{}/{}: {unweighted} of {}",
                     placed.ir.name,
                     placed.ir.nodes[part.node].name,
@@ -3695,9 +3816,10 @@ impl<'t> Spawner<'t> {
                 // whole mesh. A mesh that a skin or its dangles move, or that
                 // moves by itself, is left out, as its structure would not
                 // follow it.
-                if self.walled
+                if (self.walled || (self.casts_live && lightmap.is_some()))
                     && material::writes_depth(surface)
                     && surface != Surface::Cutout
+                    && !outlined
                     && skinned.is_none()
                     && part.dangly.is_none()
                     && swept.is_none()
@@ -3994,6 +4116,7 @@ impl<'t> Spawner<'t> {
                             .spawn((
                                 Mesh3d(mesh.clone()),
                                 MeshMaterial3d(material.clone()),
+                                crate::saber_capsule::guard_tag(spec.guard),
                                 Transform::IDENTITY,
                                 Visibility::Hidden,
                                 UNIT_BOX,
@@ -4140,8 +4263,8 @@ pub struct BakedLightMeshes {
 
 /// Present when the meshes that carry the bake's light of a placeable keep
 /// their data in main memory, so a new bake can be put in their vertices'
-/// colours (`bake_swap`). kjk Studio asks for it. The game does not, and
-/// those meshes keep their data on the graphics card only.
+/// colours (`bake_swap`). kjk Studio asks for it. In the game only an area
+/// with a split bake keeps them (`split_light`).
 #[derive(Resource, Default)]
 pub struct KeepBakeLitMeshes;
 
@@ -4414,7 +4537,7 @@ pub(crate) fn spawn_cells(
                 root_xform,
                 enhanced,
                 bypass_pool,
-                keep_lit: keep_lit.is_some(),
+                keep_lit: keep_lit.is_some() || loaded.relight.is_some(),
             };
             let pool = streaming.pool.as_deref_mut();
             if let Some(jobs) = &mut in_parts {
@@ -4688,6 +4811,8 @@ pub(crate) fn build_cell(
     spawner.default_envmap = loaded.default_envmap.as_deref();
     spawner.prepare_enhanced(site.enhanced, images);
     spawner.stored = &loaded.stored_lightmaps;
+    spawner.unlit_lightmaps = &loaded.unlit_lightmaps;
+    spawner.unlit_room_meshes = &loaded.unlit_room_meshes;
     spawner.render_cell = cell;
     spawner.dormant = hidden;
     spawner.ray_slot = Some(slot);
@@ -4887,11 +5012,24 @@ pub(crate) fn build_cell(
                     .any(|sky| name.starts_with(sky.as_str()))
             })
         });
+        spawner.casts_live = loaded.relight.is_some()
+            && !spawner.sky_room
+            && room.is_some_and(|room| {
+                let name = &loaded.rooms[room].name;
+                let replaced = |sky: &kjk_game::sky_file::Sky| {
+                    sky.replaces.iter().any(|sky| sky.eq_ignore_ascii_case(name))
+                };
+                !loaded.sky.file.as_deref().is_some_and(replaced)
+                    && (spawner.walled || placed.ir.meshes.iter().any(|mesh| mesh.lightmap.is_some()))
+            });
         spawner.sky_unlit =
             spawner.sky_room && spawner.look.as_deref().is_some_and(|look| look.sky_unlit);
         spawner.solid = false;
         spawner.bakes = !is_room && !placeables.contains(&index) && !doors.contains(&index);
-        spawner.merge_prop = !is_room && placeables.contains(&index) && !doors.contains(&index);
+        spawner.merge_prop = !is_room
+            && placeables.contains(&index)
+            && !doors.contains(&index)
+            && !loaded.stunt_placeables.contains(&index);
         spawner.room_referenced = referenced_models.contains(&index);
         spawner.vertex_light = loaded.probes.placeables.get(&index).cloned();
         spawner.light_model = index;
@@ -5705,6 +5843,8 @@ pub(crate) fn activate_area(
         kjk_game::light_mode::note_scene_mode(loaded.lighting_mode);
         let stencil_before = kjk_game::light_mode::sun_stencil_in_shaders();
         kjk_game::light_mode::note_sun_stencil(loaded.sky.stencil().is_some());
+        let clouds_before = kjk_game::light_mode::cloud_shade_in_shaders();
+        kjk_game::light_mode::note_cloud_shade(loaded.sky.cloud_shade());
         if let Some(lighting) = state.lighting_mode.as_deref() {
             let traced = state.ray_queries.as_deref().is_some_and(|q| q.traced);
             let active_visual = kjk_game::visual_settings::active(state.visual_settings.as_deref());
@@ -5733,6 +5873,7 @@ pub(crate) fn activate_area(
         }
         if kjk_game::light_mode::in_shaders() != fitted_before
             || kjk_game::light_mode::sun_stencil_in_shaders() != stencil_before
+            || kjk_game::light_mode::cloud_shade_in_shaders() != clouds_before
             || kjk_game::render_options::rt_direct_in_shaders() != rt_direct_before
             || kjk_game::render_options::compute_shadow_rays_in_shaders() != compute_shadows_before
         {
@@ -6393,9 +6534,7 @@ fn sync_lighting_mode_materials(
             if let Some((ref name, ref fallback)) = entry.rescaled_diffuse {
                 let stock = cell_scene
                     .and_then(|s| s.textures.get(name))
-                    .filter(|t| {
-                        !t.mips.is_empty() || !t.faces.is_empty() || !t.frame_mips.is_empty()
-                    })
+                    .filter(|t| t.has_pixels())
                     .or(fallback.as_deref());
                 if let Some(stock) = stock {
                     let (handles, _) =
@@ -9393,4 +9532,260 @@ pub fn verify_pruning_invariants() -> Result<String, String> {
         return Err("KeepSceneTexturePixels failed to preserve Studio pixels".into());
     }
     Ok("rooms pruned, grass/lightmaps/own_fx emitters retained, 1x1 fallback valid, Studio opt-out preserved".into())
+}
+
+/// End-to-end Bevy verification that a standalone view (`gui_scene`-style
+/// `view_shared` with `RenderCell::NONE`) spawning a model from a scene whose
+/// CPU pixels were stripped by `forget_scene_textures` reuses live GPU images
+/// with `upload_fallback_count == 0`, preserves cubemap envmap & tangent normal
+/// classification, and tags no `CellMember`.
+#[cfg(feature = "probes")]
+pub fn verify_post_strip_sharing_invariants() -> Result<String, String> {
+    use asset_odyssey::model::{MeshIr, ModelIr, NodeIr};
+    use asset_odyssey::texture::TextureFacts;
+    use bevy::ecs::system::SystemState;
+
+    fn solid_tex(side: u32, px: [u8; 4]) -> TextureIr {
+        let mut data = Vec::with_capacity((side * side * 4) as usize);
+        for _ in 0..(side * side) {
+            data.extend_from_slice(&px);
+        }
+        TextureIr {
+            width: side,
+            height: side,
+            encoding: Encoding::Rgba8,
+            mips: vec![data],
+            cube: false,
+            frames: 1,
+            facts: TextureFacts::default(),
+            faces: Vec::new(),
+            frame_mips: Vec::new(),
+        }
+    }
+
+    let mut diffuse = solid_tex(4, [210, 180, 140, 255]);
+    diffuse.facts.envmap = Some("cm_hero".into());
+    diffuse.facts.bumpmap = Some("hero_n".into());
+    let mut bump = solid_tex(4, [128, 128, 255, 255]);
+    bump.cache_tangent_normal();
+    let face = vec![vec![190u8; 4 * 4 * 4]];
+    let env_cube = TextureIr {
+        width: 4,
+        height: 4,
+        encoding: Encoding::Rgba8,
+        mips: face.clone(),
+        cube: true,
+        frames: 1,
+        facts: TextureFacts::default(),
+        faces: vec![face; 6],
+        frame_mips: Vec::new(),
+    };
+
+    let model_ir = ModelIr {
+        id: 0,
+        name: "hero".into(),
+        supermodel: None,
+        affected_by_fog: true,
+        animation_scale: 1.0,
+        nodes: vec![NodeIr {
+            name: "root".into(),
+            parent: None,
+            translation: [0.0; 3],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            world: asset_odyssey::model::IDENTITY,
+            animated: false,
+        }],
+        meshes: vec![MeshIr {
+            node: 0,
+            positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            normals: vec![[0.0, 0.0, 1.0]; 3],
+            uv1: vec![[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]],
+            uv2: Vec::new(),
+            indices: vec![0, 1, 2],
+            texture: Some("hero_d".into()),
+            lightmap: None,
+            diffuse: [1.0; 3],
+            ambient: [1.0; 3],
+            self_illum: [0.0; 3],
+            alpha: 1.0,
+            transparency_hint: 0,
+            skinned: false,
+            uv_scroll: None,
+            skin: None,
+            dangly: None,
+            shadow: true,
+            referenced: false,
+        }],
+        folded: Vec::new(),
+        lights: Vec::new(),
+        emitters: Vec::new(),
+        animations: Vec::new(),
+        refusals: Vec::new(),
+    };
+    let placed = Placed::at(model_ir, [0.0; 3]);
+
+    let mut world = World::new();
+    world.init_resource::<Assets<Mesh>>();
+    world.init_resource::<Assets<OdysseyMaterial>>();
+    world.init_resource::<Assets<Image>>();
+    world.init_resource::<Assets<SkinnedMeshInverseBindposes>>();
+    world.init_resource::<Assets<ShaderBuffer>>();
+    world.init_resource::<kjk_game::dangly::SwaySlots>();
+    world.init_resource::<Assets<crate::saber_capsule::CapsuleMaterial>>();
+    world.init_resource::<crate::saber_capsule::Looks>();
+
+    let mut scene_textures = BTreeMap::new();
+    scene_textures.insert("hero_d".into(), diffuse);
+    scene_textures.insert("hero_n".into(), bump);
+    scene_textures.insert("cm_hero".into(), env_cube);
+    let scene_shared = SharedImages::default();
+    let world_parent = world.spawn_empty().id();
+    let ui_parent = world.spawn_empty().id();
+    let cell = RenderCell(kjk_game::vram_pool::StreamSlot(1));
+
+    let mut state: SystemState<(Commands, ModelAssets)> = SystemState::new(&mut world);
+    kjk_game::scene::reset_upload_fallback_count();
+    {
+        let (mut commands, mut assets) = state
+            .get_mut(&mut world)
+            .map_err(|e| format!("system state: {e:?}"))?;
+        let (images, mut stores) = assets.split();
+        let mut spawner = Spawner::sharing(
+            &scene_textures,
+            AreaLight::ambient([0.5; 3]),
+            images,
+            &scene_shared,
+        );
+        spawner.render_cell = cell;
+        let _ = spawner.model(
+            &mut commands,
+            &mut stores,
+            (&placed, 0, true),
+            (world_parent, Transform::IDENTITY),
+        );
+    }
+    state.apply(&mut world);
+
+    // Strip every texture in `scene_textures` as `forget_scene_textures` does.
+    for tex in scene_textures.values_mut() {
+        kjk_game::viewer::strip_texture_pixels(tex);
+    }
+
+    // Spawn a standalone GUI-style copy using snapshotted live handles + stripped metadata.
+    let wanted: BTreeSet<String> = ["hero_d", "hero_n", "cm_hero"]
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    let known = scene_shared.snapshot_ids(&wanted);
+    let view_shared = SharedImages::default();
+    {
+        let (mut commands, mut assets) = state
+            .get_mut(&mut world)
+            .map_err(|e| format!("system state: {e:?}"))?;
+        let (images, mut stores) = assets.split();
+        for ((name, variant, frame), id) in known {
+            if images.contains(id) {
+                view_shared.seed_handle(&name, variant, frame, id);
+            }
+        }
+        let mut spawner = Spawner::sharing(
+            &scene_textures,
+            AreaLight::ambient([1.0; 3]),
+            images,
+            &view_shared,
+        );
+        // Standalone GUI view: `RenderCell::NONE`.
+        spawner.render_cell = RenderCell::NONE;
+        let _ = spawner.model(
+            &mut commands,
+            &mut stores,
+            (&placed, usize::MAX, false),
+            (ui_parent, Transform::IDENTITY),
+        );
+    }
+    state.apply(&mut world);
+
+    if kjk_game::scene::upload_fallback_count() != 0 {
+        return Err(format!(
+            "post-strip standalone spawn hit {} black fallback uploads",
+            kjk_game::scene::upload_fallback_count()
+        ));
+    }
+
+    let mut q = world.query::<(
+        Entity,
+        &MeshMaterial3d<OdysseyMaterial>,
+        Option<&CellMember>,
+    )>();
+    let spawned: Vec<(Entity, AssetId<OdysseyMaterial>, bool)> = q
+        .iter(&world)
+        .map(|(entity, mat, member)| (entity, mat.0.id(), member.is_some()))
+        .collect();
+    let mut world_mat = None;
+    let mut ui_mat = None;
+    let mut ui_has_cell_member = false;
+    let materials = world.resource::<Assets<OdysseyMaterial>>();
+    let root_of = |mut e: Entity| {
+        while let Some(parent) = world.get::<ChildOf>(e) {
+            e = parent.parent();
+        }
+        e
+    };
+    for (entity, mat_id, has_member) in spawned {
+        let root = root_of(entity);
+        let Some(m) = materials.get(mat_id) else {
+            continue;
+        };
+        if root == world_parent {
+            world_mat = Some(m.clone());
+        } else if root == ui_parent {
+            ui_mat = Some(m.clone());
+            if has_member {
+                ui_has_cell_member = true;
+            }
+        }
+    }
+    let world_mat = world_mat.ok_or("world material missing")?;
+    let ui_mat = ui_mat.ok_or("standalone UI material missing")?;
+    if ui_has_cell_member {
+        return Err("standalone GUI mesh was tagged with CellMember".into());
+    }
+    if ui_mat.base != world_mat.base {
+        return Err("standalone UI material did not reuse world base Handle<Image>".into());
+    }
+    if ui_mat.envmap != world_mat.envmap
+        || ui_mat.envmap.is_none()
+        || ui_mat.sphere_envmap.is_some()
+    {
+        return Err("post-strip cubemap envmap was lost or misclassified as sphere envmap".into());
+    }
+    if ui_mat.bump_normal != world_mat.bump_normal || ui_mat.bump_normal.is_none() {
+        return Err("post-strip bump/normal map handle was not reused".into());
+    }
+    if (ui_mat.params.flags & material::HAS_NORMAL_MAP) == 0
+        || (world_mat.params.flags & material::HAS_NORMAL_MAP) == 0
+    {
+        return Err(
+            "post-strip tangent normal map flag was not preserved on OdysseyMaterial".into(),
+        );
+    }
+    Ok("standalone post-strip spawn reused base/cubemap/normal GPU handles with 0 fallbacks and no CellMember".into())
+}
+
+#[cfg(test)]
+mod wrapped_tests {
+    #[test]
+    fn wrapped_is_the_remainder_the_standard_library_gives() {
+        let mut state = 0x2545_f491_u32;
+        for _ in 0..2_000_000 {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            // Every kind of number, and the range texture coordinates have.
+            for x in [f32::from_bits(state), state as i32 as f32 / 1.0e8] {
+                let (ours, theirs) = (super::wrapped(x), x.rem_euclid(1.0));
+                assert!(ours == theirs || ours.is_nan() && theirs.is_nan(), "{x}");
+            }
+        }
+    }
 }

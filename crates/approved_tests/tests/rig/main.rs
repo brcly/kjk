@@ -3,6 +3,7 @@
 //! declared here, which `cargo xtask publish-check` checks.
 
 mod cell_streaming;
+mod clouds;
 mod dismemberment_cuts;
 mod floor_pieces;
 mod flora_files;
@@ -22,6 +23,7 @@ mod rock_materials;
 mod sand_relief;
 mod shared_models;
 mod sky_files;
+mod split_light;
 mod studio_baselines;
 mod sun_stencil;
 mod swell_walk;

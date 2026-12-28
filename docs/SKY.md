@@ -17,7 +17,7 @@ toward = [0.444, -0.289, 0.848]      # the way toward it, in game space (Z is up
 colour = [0.743, 0.662, 0.532]       # what a surface that faces it shows of it
 ```
 
-- `[[moon]]` takes the same keys as `[[sun]]`. An area has two suns and moons at most, because the shaders have room for two lights with shadows.
+- `[[moon]]` takes the same keys as `[[sun]]`. An area has two suns and moons at most, because the shaders have room for two lights with shadows. A moon that is only seen is a `[[body]]` (see "Moons and planets that are only seen").
 - Colours are stored levels. The linear light is the level to the power 2.2, as in `[bake.sun]` of a light file.
 - `like` names a table of `sky/presets.toml` in the same mod. The preset fills in what the file leaves out, table by table. A list such as `[[sun]]` is taken whole from the file or from the preset.
 - A key that the game does not know is an error, so that a mistyped key is not missed. The last file that parsed stays in use.
@@ -40,7 +40,7 @@ opening = 3.7            # the radius of the opening the fan hangs in; no light 
 
 - `shadow_width` also says how fast the edges of the shadow get softer below the fan.
 - The room's light must be baked with `kjk detail-bake --indirect-sun --open-sky`, and without the fan. Without `--open-sky` the bake takes the roof's opening for a skylight and lights the whole room from it. The bake then stores how much of the sun each point sees, and the game draws the sun and the shadow live.
-- A placeable must take the probes' light. A bake with `--placeable-light` gives it stored light, which leaves the live sun out.
+- A placeable must take the probes' light. A bake with `--placeable-light` gives it stored light, which leaves the live sun out. In an area with a split bake (`SPLIT-LIGHT.md`) such a placeable takes the live sun too.
 - The dust in the air does not show the shadow.
 - Only the first sun can have a stencil. An area gets the shader code for it when it loads.
 
@@ -74,6 +74,11 @@ dust_height_km = 0.8
 dust_forward = 0.76                  # more makes a brighter, smaller haze around the suns
 coarse_dust = 0.0                    # the share of the dust's light that coarse grains send almost straight on
 coarse_forward = 0.93                # more makes that glare brighter and smaller
+high_dust = 0.0                      # a second layer of dust high up; 0 leaves it out
+high_dust_colour = [1.0, 1.0, 1.0]   # the share of each colour it scatters; it absorbs the rest
+high_dust_height_km = 10.0           # where it is thickest
+high_dust_depth_km = 2.0             # how far above and below that it ends
+high_dust_forward = 0.7              # as `dust_forward`
 ozone = 1.5                          # deepens the blue overhead
 brightness = 1.0                     # the sky against the suns' light
 white_suns = 0.0                     # 1 lights the air with white suns, whatever their light on the ground
@@ -110,7 +115,112 @@ strength = 0.75                      # how far dark places lose their colour at 
 colour = [0.60, 0.74, 1.0]           # the hue of what the eye sees in the dark
 ```
 
-`gas`, `dust` and `ozone` are 1 for the air of the Earth. `[zenith]` is pulled after `[top]` and `[horizon]`, and it darkens the clear sky only. The light that the air scatters around the suns stays. Every key has a default, so a file may set only a few.
+`gas`, `dust` and `ozone` are 1 for the air of the Earth. Low dust that absorbs green and blue gives a dark, reddish horizon under a low sun. `high_dust` pales the sky high up and leaves the horizon to the low dust. It is measured against the Earth's dust at the ground. `[zenith]` is pulled after `[top]` and `[horizon]`, and it darkens the clear sky only. The light that the air scatters around the suns stays. Every key has a default, so a file may set only a few.
+
+### Moons and planets that are only seen
+
+A `[[body]]` stands in a calculated sky and gives the area no light. An area may have any number of them. The bake does not know them, so adding or moving one never makes a bake out of date.
+
+```toml
+[[body]]
+toward = [-0.60, 0.55, 0.58]         # the way toward it, in game space
+size_deg = 3.0                       # how wide it is seen, in degrees; 0.53 by default, as the Earth's moon
+colour = [0.70, 0.70, 0.78]          # the level its lit side shows
+lit_from = [0.1, -0.4, 0.9]          # the way from it toward its light; without it the first sun lights it
+dark_side = 0.0                      # the share of its light that its dark side shows too
+plains = 0.35                        # the share of its face that dark plains cover, about; 0 leaves none
+plains_colour = [0.73, 0.74, 0.78]   # what the plains show, against `colour`
+craters = 1.0                        # how many craters it has; the Earth's moon is 1, and 0 leaves none
+relief = 1.0                         # how high its ground stands; the Earth's moon is 1, and 0 is flat
+wear = 0.0                           # how far time has worn the craters down; a worn moon has no bright rays
+cracks = 0.0                         # how many long, fine cracks run through its ice; 0 is a moon of rock, and 1 is like Europa
+seed = 1                             # another whole number gives another face; without it, the body's place in the file
+```
+
+- Without `lit_from` the body has the phase that its place and the sun's give it, and the phase changes when the sun moves. `lit_from` sets the phase by hand, for example to keep a crescent far from the sun.
+- `colour` is added to the sky in front of it, so by day the dark side has the colour of the sky.
+- `colour` is what arrives at the ground. The game does not dim or redden a body that stands low over the horizon, so give such a body the colour it should show.
+- The game makes the face of each body once, as a small picture, when the area loads or when its size, `plains`, `craters`, `relief`, `wear`, `cracks` or `seed` changes. This runs in the background, and the body is a plain ball until its picture is ready. The game lights the picture from where the sun stands, so the phase can change without a new picture.
+- The lit side is shaded as the Earth's moon is, which is covered in dust. A full moon is almost evenly bright, and craters throw the longest shades where day meets night. `[[moon]]`, which gives light, keeps its simpler face.
+- `plains_colour` is also the colour of the cracks. A moon of ice has few craters, no plains and a light surface, such as `craters = 0.1`, `plains = 0`, `wear = 0.85` and `cracks = 1`.
+- A body hides the stars behind it, and a later body of the file stands in front of an earlier one. The discs of the suns are drawn over all bodies.
+- The ground hides the part of a body that is below the horizon.
+
+### Clouds
+
+`[clouds]` gives a calculated sky clouds. They are drawn under Enhanced lighting, in front of the suns, the moons and the stars. An area without the table runs none of the clouds' passes and has none of their pictures.
+
+A file needs only a `kind`. Each kind starts from its own numbers, and each number has a key. A preset in `sky/presets.toml` can hold the long form.
+
+```toml
+[clouds]
+kind = "heaps"           # banks, heaps, blanket or storm
+seed = 1                 # another whole number gives other clouds
+cover = 0.4              # how much of the sky they take, from 0 to 1; not for banks
+base_m = 1250            # how high they hang
+height_m = 2300          # how tall the tallest stand
+density = 1.0            # how thick the cloud is, against its kind
+detail = 1.15            # how dark the creases are; 0 is the calculated light
+base_light = 0.3         # how much brighter the bases are than the calculated light
+wind = [12.0, 5.0]       # metres a second toward east and north, up where the clouds are
+change = 1.4             # how fast their bumps change, in metres a second
+brightness = 1.0         # the suns' light on the clouds against their light on the land
+sun_colour = [1.0, 0.85, 0.64]  # the hue of the first sun's light on them, or the sun's own without it
+soft_light = 1.0         # the light of the sky and the land on them; less makes darker clouds
+shade = 1.0              # how much of the suns' light their shade takes from the land
+
+[clouds.thin]            # the flat, high layer; without the table there is none
+amount = 1.0             # how thick it is
+height_m = 7000
+streak_deg = -95         # the way its streaks run, counterclockwise from east
+size_m = 34000           # how large its pattern is
+sun_side = 0.0           # 1 keeps it on the first sun's side of the sky
+fill = 0.02              # more closes its gaps
+broad = 0.0              # from fine threads (0) to broad veils (1)
+```
+
+The kinds are:
+
+- `banks`: long, shallow clouds. Each is placed by hand with a `[[clouds.bank]]`.
+- `heaps`: separate clouds with flat bases.
+- `blanket`: one closed cover with thinner and thicker places.
+- `storm`: a heavy, uneven cover with one opening.
+
+```toml
+[[clouds.bank]]          # 24 at most
+bearing_deg = -119       # where it stands, counterclockwise from east
+distance_m = 11200
+wide_deg = 46
+deep_m = 3000            # from its near side to its far one
+height_m = 550
+density = 1.0            # against the density of all the clouds
+```
+
+These keys shape all the clouds of an area. The numbers are those of `heaps`.
+
+| Key | Number | What it sets |
+|---|---|---|
+| `edge_m` | 55 | How soft the edges are. |
+| `bumps_m` | 460 | How far the bumps reach out of the tops. |
+| `base_bumps_m` | 50 | How far they reach out of the bases. |
+| `bump_size_m` | 4600 | How large the bumps are. |
+| `fine_size_m` | 1150 | How large the small bumps on them are. |
+| `stretch` | 1 | How much longer the bumps are along the wind than across it. |
+| `haze_m` | 46000 | How far away the air hides most of a cloud. |
+| `repeat_m` | 72000 | How far away the same clouds come again. |
+
+**Time.** Where the clouds stand follows from the file and the game's shared time alone, so all players of a session see the same sky. The console's `anim SECONDS` holds the clouds, and so does the variable `KJK_CLOUD_SECONDS`. Use one of them for pictures that are compared. `KJK_CLOUD_SPEED=20` makes the clouds drift 20 times as fast, and `KJK_CLOUD_START=600` starts them 600 seconds later.
+
+**How they are drawn.** The game follows rays through the thick clouds into a round picture of the whole sky, 2048 pixels wide. It makes 1 of 64 pixels in each frame. It keeps three pictures: two are shown, one going over into the other, while the third is made. The sky's shader moves the shown pictures by the wind and by the way the player went since they were made. The pictures hold how strongly a cloud answers each sun, the sky and the land, and no colours. The colours are multiplied in when the sky is drawn. The thin layer is worked out for each pixel of sky. All of it takes about 180 MB on the graphics card.
+
+**The clouds' light on the land.**
+
+- A map of 4096 m around the middle of the area holds what the clouds let through of each sun. Its cells are 16 m wide. It moves with the clouds in every frame. Rooms, placeables, people and plants multiply each sun's direct light by it (`first_sun` and `second_sun` in `odyssey_cloud_shade.wesl`, `ground_light` in `grass.wesl`). This works with ray tracing and without it.
+- `SkyNow::set_clouds` gets the mean shade and what the clouds change of the sky's light. In an area with a split bake (`SPLIT-LIGHT.md`) the baked light follows slowly, in steps of 2%.
+- An area whose lightmaps hold the suns' direct light, as an old bake does, keeps that part of the light under a cloud.
+- An area's shaders hold the code for the shade only when its clouds shade the land. When kjk Studio adds the first clouds to an area that is open, the shade shows after the area is loaded again.
+
+Water, reflections, particles, light beams and far trees do not know the clouds yet. kjk Studio has no controls for them yet.
 
 ### The night eye
 

@@ -134,6 +134,30 @@ fn the_bake_gets_the_numbers_a_light_file_gave_it() {
     assert_eq!(Sky::parse("", None).unwrap().bake_args(), None);
 }
 
+/// Any number of moons that are only seen leave the lights, the bake's numbers
+/// and the bake's record as they were.
+#[test]
+fn bodies_that_are_only_seen_change_no_light() {
+    let moon = "[[body]]\ntoward = [-0.6, 0.55, 0.58]\nsize_deg = 3\n";
+    let with = Sky::parse(&format!("{SKY}{}", moon.repeat(5)), Some(PRESETS)).unwrap();
+    assert_eq!(with.bodies.len(), 5);
+    assert_eq!(with.lights, sky().lights);
+    assert_eq!(with.bake_args(), sky().bake_args());
+    assert_eq!(Record::of(&sky()).misfit(&with), None);
+
+    // The first sun lights a body, unless the file says from where.
+    let body = &with.bodies[0];
+    assert_eq!(body.light_way(Some(Vec3::Y)), Vec3::Y);
+    assert_eq!(body.light_way(None), -body.way());
+    let turned = Sky::parse(&format!("{moon}lit_from = [0, 0, 2]\n"), None).unwrap();
+    assert_eq!(turned.bodies[0].light_way(Some(Vec3::X)), Vec3::Y);
+
+    let refused = |text: &str| Sky::parse(text, None).unwrap_err();
+    assert!(refused("[[body]]\nsize_deg = 3").contains("toward"));
+    assert!(refused(&format!("{moon}lit_from = [0, 0, 0]")).contains("lit_from"));
+    assert!(refused(&format!("{moon}glow = 1")).contains("glow"));
+}
+
 fn baked() -> Suns {
     Suns {
         first: Some(Sun {
@@ -172,6 +196,7 @@ fn a_sky_file_overrules_the_bakes_suns_and_an_area_without_one_keeps_them() {
         file: Some(Arc::new(Sky::default())),
         baked: baked(),
         record: None,
+        parts: None,
     };
     assert!(dark.suns().first.is_none());
 }
@@ -304,6 +329,7 @@ fn a_moved_sun_reaches_the_surfaces_in_the_same_frame() {
         file: Some(Arc::new(sky())),
         baked: baked(),
         record: None,
+        parts: None,
     };
     let mut app = app(file.clone());
     app.update();
@@ -347,11 +373,27 @@ fn what_is_stored_for_a_sun_is_made_again_once_it_moved_far_enough() {
 
 /// The files that may name the suns an area was loaded with (`SceneSky`):
 /// the owner itself, the load, and work done while an area loads.
-const MAY_NAME_THE_LOADED_SUNS: [&str; 4] = [
+///
+/// The heat and the blown and falling sand work out once, at the load, where
+/// the suns reach. Once a sun moves while an area is shown, they have to work
+/// it out again, as `fog_beams` does.
+const MAY_NAME_THE_LOADED_SUNS: [&str; 7] = [
     "crates/game/src/sky_now.rs",
     "crates/game/src/viewer.rs",
     "crates/game_render/src/fog_beams.rs",
+    "crates/game_heat/src/lib.rs",
+    "crates/game_blown_sand/src/lib.rs",
+    "crates/game_blown_sand/src/falls.rs",
     "crates/approved_tests/tests/rig/sky_files.rs",
+];
+
+/// The files that may name the parts of a split bake (`split_light::Index`):
+/// the owner, the load, and the system that adds them up again.
+const MAY_NAME_THE_PARTS: [&str; 4] = [
+    "crates/game/src/sky_now.rs",
+    "crates/game/src/split_light.rs",
+    "crates/game/src/viewer.rs",
+    "crates/game_render/src/split_light.rs",
 ];
 
 fn rust_files(folder: &Path, found: &mut Vec<PathBuf>) {
@@ -385,10 +427,18 @@ fn every_other_reader_takes_the_suns_from_their_owner() {
             .unwrap()
             .to_string_lossy()
             .replace('\\', "/");
+        let text = std::fs::read_to_string(&file).unwrap();
+        if !MAY_NAME_THE_PARTS.contains(&rel.as_str()) {
+            for held in ["sky.parts", ".made_for()", "split_light::{", "relight.made("] {
+                assert!(
+                    !text.contains(held),
+                    "{rel} reads `{held}` and not `SkyNow::baked_light`"
+                );
+            }
+        }
         if MAY_NAME_THE_LOADED_SUNS.contains(&rel.as_str()) {
             continue;
         }
-        let text = std::fs::read_to_string(&file).unwrap();
         for held in ["sky.suns()", "sky.baked", "probes.sun"] {
             assert!(
                 !text.contains(held),

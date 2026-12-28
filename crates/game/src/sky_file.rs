@@ -12,6 +12,7 @@
 use bevy::math::Vec3;
 use toml_edit::{DocumentMut, Item, Table};
 
+pub mod clouds;
 pub mod flash;
 pub mod flight;
 pub mod ship_model;
@@ -49,6 +50,60 @@ pub struct Light {
     pub stencil: Option<Stencil>,
 }
 
+/// A moon or a planet that is only seen (`[[body]]`). It gives the area no
+/// light, so an area may have any number, and the bake does not know them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Body {
+    /// The way toward it, in game space, as the file has it.
+    pub toward: [f64; 3],
+    /// How wide it is seen, in degrees.
+    pub size_deg: f64,
+    /// The level its lit side shows where the light meets it squarely.
+    pub colour: [f64; 3],
+    /// The way from it toward its light, in game space. Without it the first
+    /// sun lights it.
+    pub lit_from: Option<[f64; 3]>,
+    /// The share of its light that its dark side shows too, from 0 to 1.
+    pub dark_side: f64,
+    /// The share of its face that dark plains cover, about.
+    pub plains: f64,
+    /// What the plains show, against `colour`.
+    pub plains_colour: [f64; 3],
+    /// How many craters it has, against the Earth's moon.
+    pub craters: f64,
+    /// How high its ground stands, against the Earth's moon.
+    pub relief: f64,
+    /// How far time has worn the craters down, from 0 to 1.
+    pub wear: f64,
+    /// How many long, fine cracks run through its ice. 0 is a moon of rock.
+    pub cracks: f64,
+    /// Another number gives another face.
+    pub seed: f64,
+}
+
+impl Body {
+    /// The way toward it in Bevy's space.
+    pub fn way(&self) -> Vec3 {
+        way(self.toward)
+    }
+
+    /// The way toward its light in Bevy's space, with the first sun at `sun`.
+    /// Without any light it is seen full.
+    pub fn light_way(&self, sun: Option<Vec3>) -> Vec3 {
+        self.lit_from.map(way).or(sun).unwrap_or(-self.way())
+    }
+
+    /// The linear light of the plains, against `linear`.
+    pub fn plains_linear(&self) -> Vec3 {
+        vec3(self.plains_colour).powf(crate::stored_fill::GAMMA)
+    }
+
+    /// Its linear light where its own light meets it squarely.
+    pub fn linear(&self) -> Vec3 {
+        vec3(self.colour).powf(crate::stored_fill::GAMMA)
+    }
+}
+
 /// A fan in a round opening, which a light shines through. The shader works
 /// its shadow out from these numbers, in metres. Its middle and its turn are
 /// those of the mesh.
@@ -72,8 +127,7 @@ pub struct Stencil {
 impl Light {
     /// The way toward it in Bevy's space, worked out as the bake does.
     pub fn way(&self) -> Vec3 {
-        let toward = vec3(self.toward).normalize();
-        Vec3::new(toward.x, toward.z, -toward.y).normalize_or_zero()
+        way(self.toward)
     }
 
     /// The linear light of its disc: as bright as its light on a surface, times
@@ -120,6 +174,14 @@ pub struct Air {
     /// fierce glare around a sun in a dusty sky.
     pub coarse_dust: f64,
     pub coarse_forward: f64,
+    /// A second layer of dust high up, against the Earth's dust at the ground.
+    /// 0 leaves it out. It is thickest at its height and ends its depth above
+    /// and below that.
+    pub high_dust: f64,
+    pub high_dust_colour: [f64; 3],
+    pub high_dust_height_km: f64,
+    pub high_dust_depth_km: f64,
+    pub high_dust_forward: f64,
     pub ozone: f64,
     /// How bright the sky is against the suns' light.
     pub brightness: f64,
@@ -142,6 +204,11 @@ impl Default for Air {
             dust_forward: 0.8,
             coarse_dust: 0.0,
             coarse_forward: 0.93,
+            high_dust: 0.0,
+            high_dust_colour: [1.0; 3],
+            high_dust_height_km: 10.0,
+            high_dust_depth_km: 2.0,
+            high_dust_forward: 0.7,
             ozone: 1.0,
             brightness: 1.0,
             white_suns: 0.0,
@@ -206,6 +273,9 @@ impl Default for NightEye {
 pub struct Sky {
     /// The suns, then the moons.
     pub lights: Vec<Light>,
+    /// The moons and planets that are only seen. A later one stands in front
+    /// of an earlier one.
+    pub bodies: Vec<Body>,
     /// The level a surface that sees the whole sky shows of it.
     pub soft_light: Option<[f64; 3]>,
     /// The colour of the area's fog under this sky. Without it the fog keeps
@@ -242,6 +312,8 @@ pub struct Sky {
     pub horizon_height_deg: f64,
     pub stars: Stars,
     pub night_eye: NightEye,
+    /// The clouds of a calculated sky.
+    pub clouds: Option<clouds::Clouds>,
     /// The ships that fly over the area.
     pub traffic: traffic::Traffic,
 }
@@ -250,6 +322,7 @@ impl Default for Sky {
     fn default() -> Sky {
         Sky {
             lights: Vec::new(),
+            bodies: Vec::new(),
             soft_light: None,
             fog_colour: None,
             shadow_width: None,
@@ -268,9 +341,16 @@ impl Default for Sky {
             horizon_height_deg: 6.0,
             stars: Stars::default(),
             night_eye: NightEye::default(),
+            clouds: None,
             traffic: traffic::Traffic::default(),
         }
     }
+}
+
+/// A way of the file in Bevy's space.
+fn way(toward: [f64; 3]) -> Vec3 {
+    let toward = vec3(toward).normalize();
+    Vec3::new(toward.x, toward.z, -toward.y).normalize_or_zero()
 }
 
 fn vec3(numbers: [f64; 3]) -> Vec3 {
@@ -288,6 +368,7 @@ impl Sky {
         let top_keys = [
             "sun",
             "moon",
+            "body",
             "soft_light",
             "fog_colour",
             "shadow_width",
@@ -301,6 +382,7 @@ impl Sky {
             "horizon",
             "stars",
             "night_eye",
+            "clouds",
             "ship",
             "lane",
         ];
@@ -313,10 +395,14 @@ impl Sky {
         }
         if lights.len() > MOST_LIGHTS {
             return Err(format!(
-                "it has {} suns and moons, and the game draws the light of {MOST_LIGHTS} at most",
+                "it has {} suns and moons, and the game draws the light of {MOST_LIGHTS} at most. A moon that is only seen is a [[body]]",
                 lights.len()
             ));
         }
+        let bodies = (tables(table, "body")?.into_iter())
+            .zip(1..)
+            .map(|(table, number)| body(table, number))
+            .collect::<Result<_, _>>()?;
         let shadow_width = match table.get("shadow_width") {
             None => None,
             Some(item) => Some(
@@ -344,12 +430,14 @@ impl Sky {
         };
         let mut sky = Sky {
             lights,
+            bodies,
             soft_light,
             fog_colour,
             shadow_width,
             calculated,
             replaces: names(table, "replaces")?,
             no_glow: names(table, "no_glow")?,
+            clouds: clouds::Clouds::of(table)?,
             traffic: traffic::Traffic::of(table)?,
             ..Default::default()
         };
@@ -364,6 +452,11 @@ impl Sky {
             air.number("dust_forward", &mut own.dust_forward, 0.0..=0.98)?;
             air.number("coarse_dust", &mut own.coarse_dust, 0.0..=1.0)?;
             air.number("coarse_forward", &mut own.coarse_forward, 0.0..=0.98)?;
+            air.number("high_dust", &mut own.high_dust, 0.0..=200.0)?;
+            air.share("high_dust_colour", &mut own.high_dust_colour)?;
+            air.number("high_dust_height_km", &mut own.high_dust_height_km, 0.0..=60.0)?;
+            air.number("high_dust_depth_km", &mut own.high_dust_depth_km, 0.1..=30.0)?;
+            air.number("high_dust_forward", &mut own.high_dust_forward, 0.0..=0.98)?;
             air.number("ozone", &mut own.ozone, 0.0..=20.0)?;
             air.number("brightness", &mut own.brightness, 0.0..=20.0)?;
             air.number("white_suns", &mut own.white_suns, 0.0..=1.0)?;
@@ -631,6 +724,46 @@ impl<'a> Keys<'a> {
         let asked: Vec<&str> = asked.iter().map(String::as_str).collect();
         known(self.table, &format!("{} ", self.place), &asked)
     }
+}
+
+fn body(table: &Table, number: u32) -> Result<Body, String> {
+    let keys = Keys::over(table, "[[body]]".into());
+    let direction =
+        |item: &Item| numbers(item).filter(|direction| vec3(*direction).length_squared() > 1e-6);
+    let toward = (keys.get("toward").and_then(direction))
+        .ok_or("a [[body]] has no `toward` with three numbers")?;
+    let lit_from = match keys.get("lit_from") {
+        None => None,
+        Some(item) => {
+            Some(direction(item).ok_or("[[body]] `lit_from` is not a direction of three numbers")?)
+        }
+    };
+    let mut body = Body {
+        toward,
+        size_deg: 0.53,
+        colour: [0.7; 3],
+        lit_from,
+        dark_side: 0.0,
+        plains: 0.35,
+        plains_colour: [0.73, 0.74, 0.78],
+        craters: 1.0,
+        relief: 1.0,
+        wear: 0.0,
+        cracks: 0.0,
+        seed: f64::from(number),
+    };
+    keys.number("size_deg", &mut body.size_deg, 0.01..=90.0)?;
+    keys.colour("colour", &mut body.colour)?;
+    keys.number("dark_side", &mut body.dark_side, 0.0..=1.0)?;
+    keys.number("plains", &mut body.plains, 0.0..=1.0)?;
+    keys.colour("plains_colour", &mut body.plains_colour)?;
+    keys.number("craters", &mut body.craters, 0.0..=4.0)?;
+    keys.number("relief", &mut body.relief, 0.0..=4.0)?;
+    keys.number("wear", &mut body.wear, 0.0..=1.0)?;
+    keys.number("cracks", &mut body.cracks, 0.0..=4.0)?;
+    keys.number("seed", &mut body.seed, 0.0..=1e6)?;
+    keys.done()?;
+    Ok(body)
 }
 
 fn light(table: &Table, key: &str, moon: bool) -> Result<Light, String> {

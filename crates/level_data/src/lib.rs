@@ -127,10 +127,11 @@ pub const SCHEMA_VERSION: i64 = 1;
 pub const FOLDERS: [&str; 5] = ["areas", "maps", "lighting", "bakes", "ja"];
 
 /// The files with a fixed name that a bake folder may hold.
-pub const BAKE_NAMES: [&str; 11] = [
+pub const BAKE_NAMES: [&str; 12] = [
     "fill.txt",
     "floor.txt",
     "unlit.txt",
+    "unlit_maps.txt",
     "indirect.txt",
     "sky.txt",
     "stored.txt",
@@ -161,6 +162,22 @@ fn bake_ending(file: &str) -> Option<&'static str> {
 pub fn is_bake_file(file: &str) -> bool {
     let file = file.to_ascii_lowercase();
     BAKE_NAMES.contains(&file.as_str()) || bake_ending(&file).is_some()
+}
+
+/// The folder of a bake that holds its light in parts, one folder for each
+/// (`kjk detail-bake --day`), and the file in it that lists them.
+pub const PARTS_FOLDER: &str = "day";
+pub const PARTS_INDEX: &str = "day.toml";
+
+/// Whether `path`, a path inside a bake folder, is one a bake may hold: one
+/// of its files, the list of its parts, or a file of one of them.
+fn is_bake_path(path: &str) -> bool {
+    match path.split('/').collect::<Vec<_>>()[..] {
+        [file] => is_bake_file(file),
+        [PARTS_FOLDER, file] => file == PARTS_INDEX,
+        [PARTS_FOLDER, part, file] => !part.is_empty() && is_bake_file(file),
+        _ => false,
+    }
 }
 
 /// Whether `file`, a name inside a bake folder, is a baked lightmap.
@@ -237,7 +254,7 @@ impl LevelPath {
             "maps" => toml_stem(rest).map(LevelPath::Map),
             "lighting" => (rest == "kinds.toml").then_some(LevelPath::Kinds),
             "bakes" => rest.split_once('/').and_then(|(module, file)| {
-                let known = !module.is_empty() && !file.contains('/') && is_bake_file(file);
+                let known = !module.is_empty() && is_bake_path(file);
                 known.then(|| LevelPath::Bake {
                     module: module.to_string(),
                     file: file.to_string(),
@@ -254,7 +271,7 @@ impl LevelPath {
                 "areas" | "maps" => wrong("<module>.toml files"),
                 "lighting" => wrong("kinds.toml"),
                 "bakes" => wrong(&format!(
-                    "a folder for each module, with the files {} and files ending in {}",
+                    "a folder for each module, with the files {} and files ending in {}, and the parts of a day's light in {PARTS_FOLDER}/",
                     BAKE_NAMES.join(", "),
                     BAKE_ENDINGS.join(", ")
                 )),
