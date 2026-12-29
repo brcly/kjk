@@ -100,7 +100,7 @@ These checks were made on 29 December 2026.
 - The corridor was searched with 3.9 million test rays, together with its neighbours. 105 rays leave through hairline slits in or at the corridor. In the original, 1,251 rays leave.
 - `kjk playthrough` played the story of the Endar Spire from the crew quarters to Taris with the mod. All 55 goals were met.
 - The player was walked through the long straight part and towards the bend. The player stops at the same places as in the original.
-- Enhanced lighting shows the new room correctly with and without ray tracing. Classic lighting still shows the original room, but the damaged door is far too bright there. `endar-spire-hall.md` explains why.
+- Enhanced lighting shows the new room correctly with and without ray tracing. Classic lighting still shows the original room, but the damaged door was far too bright there. This was fixed later, and `endar-spire-hall.md` explains how.
 - The game holds 60 frames per second at 1600 by 900 with ray tracing on. It uses 2257 MiB of video memory.
 - The stars drift slowly in the original. Between two pictures the new stars change by about as much as the original's.
 - `kjk mod check` reports no warnings. The files of the rooms `m01aa_01a`, `m01aa_02a`, `m01aa_03a`, `m01aa_04a`, `m01aa_05a` and `m01aa_10` did not change.

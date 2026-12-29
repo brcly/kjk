@@ -18,3 +18,4 @@
 - The walls of both corridors have a soft shadow above the line of lamps.
 - The lamps in both corridors are white, and the wrecked ends of the crossing are dark.
 - The round doors, the footlocker and the chair have new models.
+- Classic lighting shows the original doors, furniture and stars.

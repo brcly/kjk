@@ -11,6 +11,7 @@
 //!
 //! Proposed 2026-12-18, approved 2026-12-21, but for
 //! `two_loads_of_a_room_share_its_replacement`, proposed 2026-12-22,
+//! awaiting approval, and `a_file_can_ask_for_a_bake`, proposed 2026-12-29,
 //! awaiting approval. Built only with `--features rig`, as it reads the
 //! game's library.
 
@@ -349,6 +350,26 @@ fn parts_never_apply_without_a_bake() {
         unbaked_meshes(&only_part.area_data(), &ir, true).is_none(),
         "a room with only parts is drawn as KOTOR's with no bake"
     );
+}
+
+/// A door painted for the new light is KOTOR's own door under Classic lighting.
+#[test]
+fn a_file_can_ask_for_a_bake() {
+    let ir = room("door_a");
+    let added = |extras| file(&[hide_tree(), strip("leaf", "dxn_clif3|", extras, 2, 0.0)]);
+    let folder = Folder::new("baked");
+    folder.put("models/door_a.glb", &added(json!({"kjk_add": true, "template": 1, "kjk_baked": true})));
+    folder.put("rooms/door_a.glb", &added(json!({"kjk_add": true, "template": 1, "kjk_baked": true})));
+    let area_data = folder.area_data();
+    for is_room in [false, true] {
+        let drawn = draw_meshes(&area_data, &ir, is_room).expect("the file fits");
+        assert_eq!(drawn.len(), 3, "under a bake, the new leaf is drawn");
+        assert!(unbaked_meshes(&area_data, &ir, is_room).is_none(), "with no bake, KOTOR's own is drawn");
+    }
+    let plain = Folder::new("not-baked");
+    plain.put("models/door_a.glb", &added(json!({"kjk_add": true, "template": 1})));
+    let drawn = unbaked_meshes(&plain.area_data(), &ir, false).expect("a model without the mark");
+    assert_eq!(drawn.len(), 3, "is drawn without a bake too, as before");
 }
 
 /// A file for `kjk room-part --from` that stands in for the tree: a trunk

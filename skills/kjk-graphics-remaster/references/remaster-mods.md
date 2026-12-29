@@ -55,6 +55,7 @@ lighting = true
 - One file can hold at most 2,000,000 triangles. The packed form of a mod can hold files of at most 32 MiB. A mod folder has no such limit.
 - A new mesh can name a new light texture. The game then shows the new room only when the mod has a bake for the area.
 - Classic lighting ignores the bake, so it shows the original room if the new room has a new light texture. This keeps Classic lighting clean.
+- A door, a prop or a room without a new light texture also appears under Classic lighting, where its paint has the wrong brightness. Give its meshes `kjk_baked`. The game then shows the original there.
 - The files change only what the player sees. Collision, scripts and doors stay the original's.
 - Every normal has a length of 1. A texture name has at most 16 characters.
 

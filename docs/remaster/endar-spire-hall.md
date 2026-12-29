@@ -108,8 +108,15 @@ The playthrough runs without pictures, so nobody has looked at the fight in this
 
 ## Differences that are left
 
-- All remade doors are far too bright in Classic lighting, in every room. Their paint was matched to the new light. Classic lighting shows the original rooms, but the engine keeps the mod's doors and props. The engine needs a way to show the original doors and props there.
 - The east wall is 17% brighter than the original's.
 - The pipes overhead look bluer than the original's.
 - The conduits of the west end lie in smooth lines. The original's picture shows a denser tangle with small boxes.
 - The shutter has nine even fields. The original's picture has more and smaller lines.
+
+## Doors and props in Classic lighting
+
+Classic lighting shows the original rooms, but the engine used to keep the mod's doors, footlocker, chair, lamps beside the doors and stars there. Their paint was made for the new light, so the doors were far too bright. This was fixed on 29 December 2026.
+
+A model file can now carry the mark `kjk_baked`. The engine then uses the file only when the area has loaded with its new light, and shows the original model otherwise. All five models of this mod and the room with the stars carry the mark. Six views in Classic lighting were compared with the original, and they look the same. The doors under Enhanced lighting did not change.
+
+An area keeps the lighting that it loaded with. A player who changes the Lighting option to or from Enhanced Lightmaps sees the other doors and rooms when the next area loads.

@@ -35,6 +35,10 @@
 //! under a bake, and in another, made to look right beside KOTOR's own
 //! meshes, under Classic lighting.
 //!
+//! A file with `kjk_baked` on one of its meshes is drawn only under a bake.
+//! It is for a door, a prop or a room whose paint was made for the new light.
+//! Under Classic lighting, KOTOR's own model is drawn in its place.
+//!
 //! When two files replace or hide the same mesh, the later one wins, and
 //! this is reported. A file that gives a mesh back unchanged, as a
 //! whole room written by `kjk export-room` does, does not count.
@@ -375,14 +379,15 @@ pub fn generated_trunks(area_data: &AreaData, ir: &ModelIr) -> Option<Arc<Vec<Op
 /// own file alone. A room's parts never apply there, so Classic lighting
 /// draws a room as KOTOR did, or as its own file says. The files that a mod
 /// also makes solid (`kjk_solid`) are the exception: they apply there too,
-/// without their new lightmaps.
+/// without their new lightmaps. A file with `kjk_baked` never applies there.
 pub fn unbaked_meshes(area_data: &AreaData, ir: &ModelIr, is_room: bool) -> Option<Arc<Vec<MeshIr>>> {
     built(area_data, ir, is_room, false).map(|drawn| drawn.meshes)
 }
 
 /// Whether one of the meshes of the file `bytes` (a `.glb`) has the extra
 /// `mark`: `kjk_solid` for geometry that a mod also makes solid,
-/// `kjk_unbaked` for a file that is drawn only without a bake.
+/// `kjk_unbaked` for a file that is drawn only without a bake, `kjk_baked` for
+/// a file that is drawn only under one.
 fn has_mark(bytes: &[u8], mark: &str) -> bool {
     let word = format!("\"{mark}\"");
     let Some(&[a, b, c, d]) = bytes.get(12..16) else {
@@ -438,7 +443,11 @@ fn read_file(
     let placements = is_placements(file).then(|| crate::shared_model::Placements::parse(&bytes)).transpose()?;
     let unbaked = placements.as_ref().map_or_else(|| has_mark(&bytes, "kjk_unbaked"), |p| p.unbaked);
     let solid = unbaked || placements.as_ref().map_or_else(|| has_mark(&bytes, "kjk_solid"), |p| p.solid);
-    let wanted = if with_parts { !unbaked } else { own || solid };
+    let wanted = if with_parts {
+        !unbaked
+    } else {
+        (own || solid) && !(placements.is_none() && has_mark(&bytes, "kjk_baked"))
+    };
     if !wanted {
         return Ok(Found::LeftOut);
     }
@@ -451,7 +460,7 @@ fn read_file(
 
 /// The meshes of room or model `ir` from its files, with all of the room's
 /// parts when `with_parts`, else only with those marked `kjk_solid` or `kjk_unbaked` and
-/// without a room file that only a bake can light.
+/// without a file marked `kjk_baked` or a room file that only a bake can light.
 fn built(area_data: &AreaData, ir: &ModelIr, is_room: bool, with_parts: bool) -> Option<Drawn> {
     let placements = is_room.then(|| area_data.room_placements(&ir.name)).flatten();
     let mut files: Vec<_> =

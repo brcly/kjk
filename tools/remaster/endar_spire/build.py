@@ -244,7 +244,7 @@ def write_models(export, mod):
         for node, parts in nodes.items():
             for n, part in enumerate(parts):
                 meshes.append(dict(name=f'{node}-{n}', template=number[node], texture=part['texture'], points=part['positions'],
-                                   normals=part['normals'], uv=part['uv'], faces=part['indices']))
+                                   normals=part['normals'], uv=part['uv'], faces=part['indices'], extras=dict(kjk_baked=True)))       # Classic lighting shows the original.
         room_file.write(mod / 'models' / f'{model}.glb', [number[node] for node in nodes] + [number[node] for node in ('object05',) if model == 'dor_lhr02'], meshes)     # The new leaf has its own screen.
 
 
@@ -370,7 +370,7 @@ def build(export, mod):
     lamps.light_file(mod / 'lights/end_m01aa.toml', facts['room_offset'],
                      [(module.ROOM, module.LEVEL, place, module.lights(place), module.DARKENED) for module, place in places])
     sky = room_file.read(export / f'{stars.ROOM}.glb')[1]
-    room_file.write(mod / 'rooms' / f'{stars.ROOM}.glb', [sky[stars.SPHERE]['kjk_index']], [stars.mesh(sky)], small=True)
+    room_file.write(mod / 'rooms' / f'{stars.ROOM}.glb', [sky[stars.SPHERE]['kjk_index']], [stars.mesh(sky) | dict(extras=dict(kjk_baked=True))], small=True)
     (mod / 'lighting').mkdir(exist_ok=True)
     shutil.copyfile(HERE / 'kinds.toml', mod / 'lighting/kinds.toml')
     shutil.copytree(HERE / 'mod', mod, dirs_exist_ok=True)  # The description of the mod, its page and its list of changes.
