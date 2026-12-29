@@ -1,4 +1,4 @@
-"""Builds the crew quarters, the first corridor, the crossing, the transfer station, the curved corridor, the junction, the north corridor, the west corridor, the hall behind the slope, the bridge and the corridor east of it of the Endar Spire as a mod.
+"""Builds the crew quarters, the first corridor, the crossing, the transfer station, the curved corridor, the junction, the north corridor, the west corridor, the hall behind the slope, the bridge, the corridor east of it and the room of the last stand of the Endar Spire as a mod.
 
     build.py <export of the original> <mod folder>
 
@@ -33,6 +33,7 @@ import fittings  # noqa: E402
 import furnishings  # noqa: E402
 import hall  # noqa: E402
 import lamps  # noqa: E402
+import laststand  # noqa: E402
 import junction  # noqa: E402
 import lightmap  # noqa: E402
 import north  # noqa: E402
@@ -90,6 +91,9 @@ BRIDGE_CUT = (15, 16, 17, 18, 19, 20, 21, 23, 25, 31, 37, 39, 42, 47, 48, 56, 57
 EAST_LIT, EAST_UNLIT = 1, 14
 EAST_KEPT = (0,)
 EAST_DECK = (6,)
+# The same for the room of the last stand.
+STAND_LIT, STAND_UNLIT = 21, 29
+STAND_KEPT = (0,)
 PAINTS = {quarters.RED: 'rs_frame', quarters.PALE: 'rs_baypale', quarters.DARK: 'rs_iron',
           quarters.HULL: 'rs_worn', quarters.STEEL: 'rs_rim', quarters.SHADE: 'rs_shaded'}
 
@@ -278,6 +282,7 @@ def write_paints(folder):
     hall.paints(folder)
     bridge.paints(folder)
     east.paints(folder)
+    laststand.paints(folder)
     stars.paints(folder)
 
 
@@ -378,6 +383,11 @@ def east_room(export, mod):
     return passage(export, mod, east.ROOM, (EAST_LIT, EAST_UNLIT), EAST_KEPT, flat, east.groups(), east.SWAP, limit=.001, edges=False)
 
 
+def stand_room(export, mod):
+    original = room_file.read(export / f'{laststand.ROOM}.glb')[1]
+    return passage(export, mod, laststand.ROOM, (STAND_LIT, STAND_UNLIT), STAND_KEPT, laststand.parts(original), laststand.groups(), {corridor.PLAIN: 'rs_worn'})
+
+
 def build(export, mod):
     facts, original = room_file.read(export / f'{ROOM}.glb')
     for name in ('rooms', 'models', 'override', 'textures', 'lights'):  # Nothing of an older build stays.
@@ -392,7 +402,7 @@ def build(export, mod):
     room_file.write(mod / 'rooms' / f'{ROOM}.glb', HIDE, meshes, small=True)
     write_models(export, mod)
     write_paints(mod / 'override')
-    places = [(module, one(export, mod)) for module, one in ((corridor, corridor_room), (crossing, crossing_room), (station, station_room), (bend, bend_room), (junction, junction_room), (north, north_room), (west, west_room), (hall, hall_room), (bridge, bridge_room), (east, east_room))]
+    places = [(module, one(export, mod)) for module, one in ((corridor, corridor_room), (crossing, crossing_room), (station, station_room), (bend, bend_room), (junction, junction_room), (north, north_room), (west, west_room), (hall, hall_room), (bridge, bridge_room), (east, east_room), (laststand, stand_room))]
     lamps.light_file(mod / 'lights/end_m01aa.toml', facts['room_offset'],
                      [(module.ROOM, module.LEVEL, place, module.lights(place), module.DARKENED) for module, place in places])
     sky = room_file.read(export / f'{stars.ROOM}.glb')[1]

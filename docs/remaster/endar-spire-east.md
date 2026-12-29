@@ -64,7 +64,7 @@ These are the fixed cameras. The numbers are x, y, z, the direction, the tilt an
 
 The amber glow comes from a hidden lamp of the original, which stands behind the south wall. Two weak amber lights beside the door replace it.
 
-`DARKENED` in `east.py` has 24 small circles. Larger circles would also turn off the lamps of the next room, which is still the original's. The far half of the south doorway ends inside the wall of that room for the same reason. When `m01aa_08a` is remade, `straight.door_end()` must be called with `both=False` there and here, and the change to the far half can go.
+`DARKENED` in `east.py` has 24 small circles. The corridor builds only its own halves of both doorways. The bridge and the room `m01aa_08a` build the other halves.
 
 ## Changes outside this room
 
@@ -109,4 +109,3 @@ The north door is locked outside the story, so nobody has looked through it whil
 - The lower walls are about 11% brighter than the original's.
 - The joints between the panels are darker and wider than the original's.
 - The red of the doors is still a little stronger than the original's.
-- The next room in the south is still the original's. It looks blue beside this corridor. The ring of lamps round the door is missing on its side.

@@ -30,10 +30,12 @@ RED = 'rs_rosered'  # The red of the arches is lighter and greyer here than in t
 LINES = .24  # How often the picture of the pressed lines repeats on a metre.
 
 
-def arches():
-    """The arches of the crew quarters. The original has the same outline here. Their edges are red too, and all lamps burn."""
+def arches(ends=(None, None, None)):
+    """The arches of the crew quarters. The original has the same outline here. Their edges are red too, and all lamps burn.
+
+    `ends` holds the X at which an arch stops at a box over a door, in the crew quarters' own space."""
     out = []
-    for part in deskwall.arches([(y, None) for y in ARCHES], (MIDDLE - quarters.MIDDLE, 0, 0), -.10):
+    for part in deskwall.arches(list(zip(ARCHES, ends)), (MIDDLE - quarters.MIDDLE, 0, 0), -.10):
         if part['texture'] == 'rs_archglow':
             part['texture'] = GLOW
         elif part['texture'] == deskwall.ARCH_RED:
@@ -92,11 +94,11 @@ SLOPE = [(5.284, -1.105), (5.428, -.967), (5.660, -.765), (5.787, -.599), (5.903
 STRIP = [(6.022, -.185), (6.172, .108)]  # The red strip under the lamps.
 
 
-def groups():
-    """The lockers with slats in both south bays, and the red strip with its fields in all bays."""
+def groups(bays={-1: BAYS, 1: BAYS}):
+    """The lockers with slats in both south bays, and the red strip with its fields in all bays. `bays` holds the bays of each side."""
     walls = []
     for side in (-1, 1):
-        for low, high in BAYS:
+        for low, high in bays[side]:
             edges = np.linspace(-high, -low, 5)  # The walls run from north to south.
             for x0, x1 in zip(edges, edges[1:]):
                 walls += corridor.strip(corridor.wall(STRIP, side), x0, x1)
@@ -114,7 +116,7 @@ def slats():
     return [part | dict(new=True) for part in out]
 
 
-def shades():
+def shades(bays={-1: BAYS, 1: BAYS}):
     """Soft shadows on the upper walls beside the arches. The original paints them there, and its walls look round because of them."""
     line = [(6.10, .50), (6.03, .78), (5.87, 1.11), (5.68, 1.36), (5.30, 1.69)]
     dark = lambda share, s: (1 - share) ** 1.6 * np.interp(s, [0, .25, 1.2, 1.4], [.35, .8, 1, 1])
@@ -122,7 +124,7 @@ def shades():
     turn = [1, 0, 2]
     add = lambda part: out.append(part | dict(positions=part['positions'][:, turn] + [MIDDLE, 0, 0], normals=part['normals'][:, turn], indices=part['indices'][:, ::-1]))
     for side in (-1, 1):
-        for low, high in BAYS:
+        for low, high in bays[side]:
             for end, way in ((low, 1), (high, -1)):
                 add(veil(line, side, end, end + way * .62, dark, .030))
         low, high = BAYS[0]  # The low lockers of the south bays are darker than the walls over them.
@@ -144,13 +146,13 @@ def deck_light(x, y):
     return 1 - (1 - dark) * np.prod([1 - part for part in lit], 0)
 
 
-def deck_shade():
+def deck_shade(light=deck_light):
     """The dark places on the deck. The layer lies between the deck and the pads."""
     x, y = np.meshgrid(np.linspace(-4.05, 4.05, 55), np.linspace(-7.60, 7.50, 102))
     n = (np.arange(101)[:, None] * 55 + np.arange(54)).reshape(-1, 1)
     points = np.stack([x + MIDDLE, y, np.full(x.shape, -1.2695)], -1).reshape(-1, 3)
     return dict(texture='rs_deepshade', lightmap=False, new=True, positions=points, normals=np.tile([0.0, 0, 1], (len(points), 1)),
-                uv=np.c_[np.full(len(points), .5), np.clip(dimmed(deck_light(x, y)), .02, .98).ravel()], indices=np.concatenate([n + [0, 1, 56], n + [0, 56, 55]]))
+                uv=np.c_[np.full(len(points), .5), np.clip(dimmed(light(x, y)), .02, .98).ravel()], indices=np.concatenate([n + [0, 1, 56], n + [0, 56, 55]]))
 
 
 def tinted(folder, source, name, colour):

@@ -59,11 +59,8 @@ def flat(original):
     boxes, stand = corridor.housings(original, [(side, a, b) for side in (-1, 1) for a, b in RIBS], (lambda p: (p - PLACE) @ turn.T, lambda p: to_main(p) + PLACE))
     parts = corridor.red_plates(ENDS, WELLS) + straight.ceiling_end(ENDS[0], 1) + straight.ceiling_end(ENDS[1], -1) + straight.ceiling(ENDS, STRETCHES, RIBS, WELLS)
     parts += straight.grates(ENDS) + straight.shades(STRETCHES) + straight.lamps(ENDS, STRETCHES, RIBS, stand)
-    north, south = straight.door_end(both=False), straight.door_end()                    # The bridge brings its own half of the north doorway.
+    north = south = straight.door_end(both=False)                    # The bridge and the room in the south bring their own halves of the doorways.
     about = [-1, -1, 1]
-    for part in south:                                # The far half ends in the wall of the next room, which is still the original's.
-        p = part['positions'] = np.array(part['positions'])
-        p[:, 1] = np.where(p[:, 1] > .55, .55 + (p[:, 1] - .55) * .78, p[:, 1])
     doors = [part | dict(positions=part['positions'] + PLACE + [0, ENDS[1], 0]) for part in north]
     doors += [part | dict(positions=part['positions'] * about + PLACE + [0, ENDS[0], 0], normals=part['normals'] * about) for part in south]
     return boxes + [placed(part) for part in parts] + doors + cavities()
@@ -97,5 +94,5 @@ def paints(folder):
     corridor.tinted(folder, 'rs_shaded', 'rs_greypipe', (.98, .95, .89))
 
 
-# Where the original's own lamps go dark. The places end before the south door, because the lamps of the next room stay on.
+# Where the original's own lamps go dark.
 DARKENED = [(corridor.SHIP_LAMPS, (PLACE[0] + x, y, z), 2.6) for x in (-3.9, -1.3, 1.3, 3.9) for y in (-2.55, 0, 2.55) for z in (.8, 2.5)]
