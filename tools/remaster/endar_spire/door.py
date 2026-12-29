@@ -334,7 +334,7 @@ def joined(parts):
     return out
 
 
-LIGHT = {PALE: (.755, .735, .69), BEIGE: (.70, .665, .60)}
+LIGHT = {PALE: (.735, .745, .735), BEIGE: (.67, .668, .635)}
 
 
 def paints(folder):

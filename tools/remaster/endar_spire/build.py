@@ -1,10 +1,10 @@
-"""Builds the crew quarters, the first corridor, the crossing, the transfer station, the curved corridor, the junction, the north corridor, the west corridor and the hall behind the slope of the Endar Spire as a mod.
+"""Builds the crew quarters, the first corridor, the crossing, the transfer station, the curved corridor, the junction, the north corridor, the west corridor, the hall behind the slope and the bridge of the Endar Spire as a mod.
 
     build.py <export of the original> <mod folder>
 
 `build.sh` in this folder makes the export, runs this file and bakes the light. The export holds these files.
 
-- The rooms `m01aa_01a.glb`, `m01aa_02a.glb`, `m01aa_03a.glb`, `m01aa_04a.glb`, `m01aa_10.glb`, `m01aa_05a.glb`, `m01aa_06b.glb`, `m01aa_09.glb` and `m01aa_06a.glb`.
+- The rooms `m01aa_01a.glb`, `m01aa_02a.glb`, `m01aa_03a.glb`, `m01aa_04a.glb`, `m01aa_10.glb`, `m01aa_05a.glb`, `m01aa_06b.glb`, `m01aa_09.glb`, `m01aa_06a.glb` and `m01aa_07a.glb`.
 - The stars round the ship, `m01aa_07b.glb`.
 - The models of the door, the footlocker, the chair and the pipes.
 
@@ -21,6 +21,7 @@ sys.path[:0] = [str(HERE.parent), str(HERE)]
 import bays  # noqa: E402
 import bedwall  # noqa: E402
 import bend  # noqa: E402
+import bridge  # noqa: E402
 import broken  # noqa: E402
 import carried  # noqa: E402
 import corridor  # noqa: E402
@@ -80,6 +81,10 @@ HALL_LIT, HALL_UNLIT = 10, 5
 HALL_KEPT = (0,)
 HALL_DECK = (1, 29)
 HALL_STAINS = 28
+# The same for the bridge. The first version replaces the meshes in BRIDGE_CUT. The glass of the windows, the red hull outside, the control boards and the turning signs on the screens stay.
+BRIDGE_LIT, BRIDGE_UNLIT = 25, 55
+BRIDGE_KEPT = (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 64, 66)
+BRIDGE_CUT = (15, 16, 17, 18, 19, 20, 21, 23, 25, 31, 37, 39, 42, 47, 48, 56, 57, 60, 63, 67, 68, 69, 70, 72)
 PAINTS = {quarters.RED: 'rs_frame', quarters.PALE: 'rs_baypale', quarters.DARK: 'rs_iron',
           quarters.HULL: 'rs_worn', quarters.STEEL: 'rs_rim', quarters.SHADE: 'rs_shaded'}
 
@@ -132,9 +137,10 @@ def layer(mesh, room, template, texture='rs_shadow'):
 
 
 def solid_meshes(parts, room=ROOM, templates=(LIT, UNLIT)):
-    """One mesh for each part that was carried over. New parts of one material are one mesh."""
+    """One mesh for each part that was carried over. New parts of one material are one mesh. Parts with another `sheet` have a light texture of their own."""
     lit = [part for part in parts if part.get('lightmap')]
-    lightmap.unwrap(lit)
+    for sheet in sorted({part.get('sheet', '') for part in lit}):
+        lightmap.unwrap([part for part in lit if part.get('sheet', '') == sheet])
     meshes, groups = [], {}
     for part in parts:
         light = bool(part.get('lightmap'))
@@ -144,13 +150,13 @@ def solid_meshes(parts, room=ROOM, templates=(LIT, UNLIT)):
         mesh = dict(points=part['positions'][corner], normals=np.where(long > 1e-6, normals / np.maximum(long, 1e-6), [0, 0, 1]),
                     uv=part['uv'][corner], uv2=part['uv2'] if light else None, faces=part['faces'] if light else part['indices'])
         if 'own' in part or 'new' in part:
-            groups.setdefault((part['texture'], light), []).append(mesh)
+            groups.setdefault((part['texture'], light, part.get('sheet', '')), []).append(mesh)
         else:
-            meshes.append((part['texture'], light, mesh))
-    meshes += [(texture, light, joined(group)) for (texture, light), group in groups.items()]
+            meshes.append((part['texture'], light, part.get('sheet', ''), mesh))
+    meshes += [(*key, joined(group)) for key, group in groups.items()]
     return [layer(mesh, room, templates[0], texture) | dict(name=f'cab-{n}-{texture}') if texture in LAYERS else
-            mesh | dict(name=f'cab-{n}-{texture}', template=templates[0 if light else 1], texture=texture, lightmap=f'{room}_cab' if light else None)
-            for n, (texture, light, mesh) in enumerate(meshes)]
+            mesh | dict(name=f'cab-{n}-{texture}', template=templates[0 if light else 1], texture=texture, lightmap=f'{room}_cab{sheet}' if light else None)
+            for n, (texture, light, sheet, mesh) in enumerate(meshes)]
 
 
 def side_walls():
@@ -265,6 +271,7 @@ def write_paints(folder):
     broken.paints(folder)
     north.paints(folder)
     hall.paints(folder)
+    bridge.paints(folder)
     stars.paints(folder)
 
 
@@ -282,10 +289,12 @@ def passage(export, mod, room, templates, kept, parts, groups, swap, stained=Non
     parts = [part | dict(texture=swap.get(part['texture'], part['texture'])) for part in parts]
     meshes = [mesh | dict(template=stained) if mesh['texture'].startswith('lhr_blst') else mesh for mesh in solid_meshes(parts, room, templates)]
     soft = [way(wall.mesh(quarters.SHADOW, None)) for walls, way in groups for wall in walls if wall.uvs is not None]
-    meshes.append(layer(joined(soft), room, templates[0]))
+    if soft:
+        meshes.append(layer(joined(soft), room, templates[0]))
     paints = PAINTS | {quarters.HULL: corridor.PLAIN, corridor.PERFORATED: 'rs_perforated', corridor.MAROON: 'rs_maroon', bend.PIPE: 'rs_pipe', bend.PALEPIPE: 'rs_palepipe', hall.UMBER: 'rs_hatchband', hall.SHUT: 'rs_shutter'}
     paints = {kind: swap.get(name, name) for kind, name in paints.items()}
-    meshes += side_meshes([([wall for wall in walls if wall.uvs is None], way) for walls, way in groups], paints, room, templates[0])
+    if groups:
+        meshes += side_meshes([([wall for wall in walls if wall.uvs is None], way) for walls, way in groups], paints, room, templates[0])
     meshes = [lightmap.slim(mesh, **slim) for mesh in meshes]
     hide = [mesh['kjk_index'] for mesh in original if mesh['kjk_index'] not in kept]
     room_file.write(mod / 'rooms' / f'{room}.glb', hide, meshes, small=True)
@@ -352,6 +361,11 @@ def hall_room(export, mod):
     return passage(export, mod, hall.ROOM, (HALL_LIT, HALL_UNLIT), HALL_KEPT, flat, hall.groups(), hall.SWAP, HALL_STAINS, limit=.001, edges=False)
 
 
+def bridge_room(export, mod):
+    original = room_file.read(export / f'{bridge.ROOM}.glb')[1]
+    return passage(export, mod, bridge.ROOM, (BRIDGE_LIT, BRIDGE_UNLIT), BRIDGE_KEPT, bridge.sheets(bridge.pieces(original) + bridge.fillers() + bridge.grilles(original) + bridge.faces(original, BRIDGE_CUT + BRIDGE_KEPT)), [], {})
+
+
 def build(export, mod):
     facts, original = room_file.read(export / f'{ROOM}.glb')
     for name in ('rooms', 'models', 'override', 'textures', 'lights'):  # Nothing of an older build stays.
@@ -366,7 +380,7 @@ def build(export, mod):
     room_file.write(mod / 'rooms' / f'{ROOM}.glb', HIDE, meshes, small=True)
     write_models(export, mod)
     write_paints(mod / 'override')
-    places = [(module, one(export, mod)) for module, one in ((corridor, corridor_room), (crossing, crossing_room), (station, station_room), (bend, bend_room), (junction, junction_room), (north, north_room), (west, west_room), (hall, hall_room))]
+    places = [(module, one(export, mod)) for module, one in ((corridor, corridor_room), (crossing, crossing_room), (station, station_room), (bend, bend_room), (junction, junction_room), (north, north_room), (west, west_room), (hall, hall_room), (bridge, bridge_room))]
     lamps.light_file(mod / 'lights/end_m01aa.toml', facts['room_offset'],
                      [(module.ROOM, module.LEVEL, place, module.lights(place), module.DARKENED) for module, place in places])
     sky = room_file.read(export / f'{stars.ROOM}.glb')[1]

@@ -288,7 +288,7 @@ def flat(original):
         out += [placed(way, part) for run in runs for part in straight.grates(run, (side,))]
         out += [placed(way, part) for part in straight.shades(STRETCHES[way, side], (side,))]
     out += [shifted(part) for part in junction.corner_grates(CORNERS)]
-    out += [part | dict(positions=part['positions'] + [CENTRE, NORTH, LIFT]) for part in straight.door_end()]
+    out += [part | dict(positions=part['positions'] + [CENTRE, NORTH, LIFT]) for part in straight.door_end(both=False)]
     about = lambda v: v * [-1, -1, 1]
     boards = [((CENTRE - 2.2, SOUTH - .3, -.06), (CENTRE + 2.2, NORTH + .3, -.012)), ((WEST, AXIS - 2.2, -.06), (CENTRE, AXIS + 2.2, -.012)),        # Under the hairlines between the plates of the deck.
               ((2.6, AXIS - 4.8, -.26), (CENTRE - 1.6, AXIS + 4.8, -.20)),                                                                           # Under the grates of the two corners.

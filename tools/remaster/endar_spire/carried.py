@@ -8,6 +8,7 @@ remaster. None of them comes from the game's files.
     carried/corridor.npz    The shapes in the corridor.
     carried/crossing.npz    The shapes in the crossing.
     carried/station.npz     The shapes in the transfer station.
+    carried/bridge.npz      The shapes on the bridge.
     carried/models.npz      The shapes of the door, the footlocker and the chair.
     carried/corridor-models.npz  The shapes of the pipes beside the droid.
     carried/bed-*.npz       The bedding, which `bedding_sim.py` drapes.

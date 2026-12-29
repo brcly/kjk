@@ -13,6 +13,7 @@ These rooms are finished so far.
 - The sloping corridor north of the junction.
 - The corridor west of the junction, with twelve windows. The stars outside the windows are new as well.
 - The hall north of the slope, with its two round corners, its closed west end and its alcove.
+- The bridge, with its star charts, its desks and the long windows.
 
 The other rooms of the ship are still the original's.
 
@@ -24,7 +25,7 @@ Open the mod manager of kjk, add this mod and turn it on. Then start a new game,
 
 | Folder | What it holds |
 | --- | --- |
-| `rooms` | The shapes of the eight rooms, and the stars round the ship |
+| `rooms` | The shapes of the ten rooms, and the stars round the ship |
 | `models` | The round door and its lamps, the damaged round door, the footlocker, the chair and the pipes |
 | `textures` | The materials |
 | `lights` and `lighting` | The lamps |
