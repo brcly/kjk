@@ -170,6 +170,25 @@ def lines_of(entry):
     return entry if isinstance(entry, tuple) else (entry, entry)
 
 
+def opening(inset=0.0, arc=33, flat=25):
+    """The outline of the opening round a door, from its middle. It has two level edges and two arcs. `inset` makes it smaller on all sides."""
+    half, r = 1.36 - inset, 1.4625 - inset
+    turn = np.linspace(-1, 1, arc) * np.arcsin(half / r)
+    right = np.stack([1.1625 + r * np.cos(turn), r * np.sin(turn)], 1)
+    level = np.linspace(right[-1, 0], -right[-1, 0], flat)[1:-1]
+    top = np.stack([level, np.full(len(level), half)], 1)
+    return np.concatenate([right, top, -right, -top, right[:1]])
+
+
+def entry_border():
+    """The pale border round the door of the entry."""
+    rows = np.stack([opening(-.02), opening(-.014), opening(.15)])
+    rows[..., 1] = np.clip(rows[..., 1] + .09, -1.30, 1.586)
+    out = np.array([5.372, 5.360, 5.360])[:, None] * np.ones(rows.shape[1])
+    points = np.stack([CENTRE - out, sum(ENTRY) / 2 + rows[..., 0], rows[..., 1]], -1)
+    return [Grid(points, rows, np.full((2, rows.shape[1] - 1), HULL), np.array([1.0, 0, 0]))]
+
+
 def side_wall(way, side):
     """All panels, ribs and dark sheets of one wall."""
     key, out = (way, side), []
@@ -585,7 +604,7 @@ def ceiling():
             spans += [FINS] + [(a, a + 1.02) for a in np.arange(ENTRY[0], ENTRY[1] - .5, 1.02)]
         broken = BROKEN_CORNICE.get(key, {})
         whole = [s for s in spans if near(broken, s[0]) is None]
-        parts = [p for a, b in RUNS[key] for p in corridor.channel(side, a, b, [])] + [p for a, b in whole for p in corridor.cornice(side, a, b)]
+        parts = [p for a, b in RUNS[key] for p in corridor.channel(side, a, b, [], edges=[(a, ENTRY[0]), (ENTRY[1], b)] if key == ('main', 1) and a < ENTRY[0] < b else None)] + [p for a, b in whole for p in corridor.cornice(side, a, b)]
         for x0, line in broken.items():
             b = next(b for a, b in spans if abs(a - x0) < .03)
             parts.append(leaning(side, x0, b, *line))
@@ -672,7 +691,7 @@ def groups():
     turn = lambda way: lambda mesh: placed(way, mesh)
     out = [(side_wall(way, side), turn(way)) for way, side in STRETCHES] + [(fin_strip(), turn('main'))]
     out += [(shapes, turn(way)) for way, shapes in pipes()]
-    out += [(shapes, turn(way)) for way, shapes in red_edges().items()] + [(entry_edge() + entry_rims(), turn('main')), (entry_sides() + fallen_plate(), lambda mesh: mesh)]
+    out += [(shapes, turn(way)) for way, shapes in red_edges().items()] + [(entry_edge() + entry_rims(), turn('main')), (entry_sides() + entry_border() + fallen_plate(), lambda mesh: mesh)]
     corners = [Corner(y) for y in TURNS]
     out.append(([part for corner in corners for part in corner_wall(corner) + fill(corner)], lambda mesh: mesh))
     for one, other in LOOSE:

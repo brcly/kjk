@@ -488,15 +488,15 @@ def upright(side, texture, x0, x1, d0, d1, z0, z1, way, bevel=.005):
     return block(texture, (x0, min(side * d0, side * d1), z0), (x1, max(side * d0, side * d1), z1), (1, way * side), bevel)
 
 
-def channel(side, x0, x1, spans, low=lambda x: None):
-    """The dark channel on one side, with the edge of the line of light and the cornice. `spans` are the parts of the cornice, and `low` gives how far one hangs down."""
+def channel(side, x0, x1, spans, low=lambda x: None, edges=None):
+    """The dark channel on one side, with the edge of the line of light and the cornice. `spans` are the parts of the cornice, and `low` gives how far one hangs down. `edges` are the parts with a red edge over the grate, if it does not run all the way."""
     across = lambda a, b: sorted((side * a, side * b))
     out = [down('rs_iron', x0, x1, *across(1.20, 2.72), 2.36, 2.40),
            upright(side, PLAIN, x0, x1, 1.135, 1.165, 1.70, 1.80, 1),               # Low, so that the lamps can be seen from the deck.
            upright(side, PLAIN, x0, x1, 1.085, 1.105, 1.79, 1.99, 1),
            down('rs_shaded', x0, x1, *across(1.10, 1.44), 1.975, 2.00),             # Over the lines of light.
            down('rs_iron', x0, x1, *across(2.10, 2.75), -1.40, -1.36),              # Under the grates.
-           upright(side, 'rs_frame', x0, x1, 2.63, 2.68, -1.38, -1.06, -1),         # Behind the red edge.
+           *(upright(side, 'rs_frame', a, b, 2.63, 2.68, -1.38, -1.06, -1) for a, b in ([(x0, x1)] if edges is None else edges)),        # Behind the red edge.
            upright(side, 'rs_shaded', x0, x1, 1.405, 1.43, 1.945, 2.38, 1)]
     for x in np.arange(x0 + 1.2, x1, 2.36):
         out.append(down('rs_iron', x - .03, x + .03, *across(1.42, 2.62), 2.17, 2.20))

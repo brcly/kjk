@@ -83,6 +83,11 @@ def ceiling():
 
 def grates():
     """The grates on both sides of the south arm and round the four corners."""
+    return [arm(part) for part in straight.grates(ARM)] + corner_grates(range(4))
+
+
+def corner_grates(quarters):
+    """The grates round some of the corners."""
     # The inner side of the curved corridor has the same corner. Its bend begins at bend.A.
     bar, middle = bend.grate_bar(), bend.CENTRE + BACK
     scale = BACK / (BACK - 2.345)
@@ -90,7 +95,7 @@ def grates():
     ring = [bar | dict(positions=bar['positions'] * [scale, 1, 1] + [x, 0, 0]) for x in bend.A + (np.arange(count) + .5) * (bend.B - bend.A) / count]
     ring += [trims.block(texture, (bend.A, d0, low), (bend.B, d1, high), (2, 1), .003) for d0, d1, texture, low, high in bend.RAILS]
     ring = [bend.bent(part) for part in ring]
-    return [arm(part) for part in straight.grates(ARM)] + [turned(part, n, middle) for n in range(4) for part in ring]
+    return [turned(part, n, middle) for n in quarters for part in ring]
 
 
 def door_wall():

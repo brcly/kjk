@@ -112,5 +112,6 @@ These three changes were made on 29 December 2026, together with the west corrid
 
 - The soldier and the trooper in the dark half are much darker than in the original. The original lights people there with lamps that do not light the room. Switching those lamps on again made the walls blue and did not make the people brighter.
 - The view of the deck is 15% darker than the original's.
-- The room behind the north door is still the original room.
 - The holes in the damaged door show straight pipes. The original's picture has more broken pieces.
+
+The room behind the north door was the original room when these pictures were taken. It is remade now, and `endar-spire-hall.md` describes it. The doorway between the two rooms changed with it.

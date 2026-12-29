@@ -11,6 +11,8 @@
 - The junction has new round corners, a new ceiling with pipes, lamps and a new wall round its damaged door.
 - The north corridor has new walls, lamps, pipes and grates. Its south half stays dark, as in the original.
 - The west corridor has new walls, twelve windows with deep frames, lamps, pipes and grates.
+- The hall north of the slope has new walls, round corners, lamps and pipes. Its closed west end has new conduits and a new red shutter.
+- The alcove in the crossing has a pale border round its door.
 - The stars outside the windows are sharper.
 - The damaged round door has a new model with torn holes.
 - The walls of both corridors have a soft shadow above the line of lamps.

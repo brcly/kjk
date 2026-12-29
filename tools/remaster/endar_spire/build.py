@@ -1,10 +1,10 @@
-"""Builds the crew quarters, the first corridor, the crossing, the transfer station, the curved corridor, the junction, the north corridor and the west corridor of the Endar Spire as a mod.
+"""Builds the crew quarters, the first corridor, the crossing, the transfer station, the curved corridor, the junction, the north corridor, the west corridor and the hall behind the slope of the Endar Spire as a mod.
 
     build.py <export of the original> <mod folder>
 
 `build.sh` in this folder makes the export, runs this file and bakes the light. The export holds these files.
 
-- The rooms `m01aa_01a.glb`, `m01aa_02a.glb`, `m01aa_03a.glb`, `m01aa_04a.glb`, `m01aa_10.glb`, `m01aa_05a.glb`, `m01aa_06b.glb` and `m01aa_09.glb`.
+- The rooms `m01aa_01a.glb`, `m01aa_02a.glb`, `m01aa_03a.glb`, `m01aa_04a.glb`, `m01aa_10.glb`, `m01aa_05a.glb`, `m01aa_06b.glb`, `m01aa_09.glb` and `m01aa_06a.glb`.
 - The stars round the ship, `m01aa_07b.glb`.
 - The models of the door, the footlocker, the chair and the pipes.
 
@@ -29,6 +29,7 @@ import deskwall  # noqa: E402
 import door  # noqa: E402
 import fittings  # noqa: E402
 import furnishings  # noqa: E402
+import hall  # noqa: E402
 import lamps  # noqa: E402
 import junction  # noqa: E402
 import lightmap  # noqa: E402
@@ -74,6 +75,11 @@ NORTH_DECK = (9,)
 WEST_LIT, WEST_UNLIT = 1, 5
 WEST_KEPT = (18, 22)
 WEST_DECK = (20,)
+# The same for the hall behind the slope.
+HALL_LIT, HALL_UNLIT = 10, 5
+HALL_KEPT = (0,)
+HALL_DECK = (1, 29)
+HALL_STAINS = 28
 PAINTS = {quarters.RED: 'rs_frame', quarters.PALE: 'rs_baypale', quarters.DARK: 'rs_iron',
           quarters.HULL: 'rs_worn', quarters.STEEL: 'rs_rim', quarters.SHADE: 'rs_shaded'}
 
@@ -258,6 +264,7 @@ def write_paints(folder):
     bend.paints(folder)
     broken.paints(folder)
     north.paints(folder)
+    hall.paints(folder)
     stars.paints(folder)
 
 
@@ -276,7 +283,7 @@ def passage(export, mod, room, templates, kept, parts, groups, swap, stained=Non
     meshes = [mesh | dict(template=stained) if mesh['texture'].startswith('lhr_blst') else mesh for mesh in solid_meshes(parts, room, templates)]
     soft = [way(wall.mesh(quarters.SHADOW, None)) for walls, way in groups for wall in walls if wall.uvs is not None]
     meshes.append(layer(joined(soft), room, templates[0]))
-    paints = PAINTS | {quarters.HULL: corridor.PLAIN, corridor.PERFORATED: 'rs_perforated', corridor.MAROON: 'rs_maroon', bend.PIPE: 'rs_pipe', bend.PALEPIPE: 'rs_palepipe'}
+    paints = PAINTS | {quarters.HULL: corridor.PLAIN, corridor.PERFORATED: 'rs_perforated', corridor.MAROON: 'rs_maroon', bend.PIPE: 'rs_pipe', bend.PALEPIPE: 'rs_palepipe', hall.UMBER: 'rs_hatchband', hall.SHUT: 'rs_shutter'}
     paints = {kind: swap.get(name, name) for kind, name in paints.items()}
     meshes += side_meshes([([wall for wall in walls if wall.uvs is None], way) for walls, way in groups], paints, room, templates[0])
     meshes = [lightmap.slim(mesh, **slim) for mesh in meshes]
@@ -339,6 +346,12 @@ def west_room(export, mod):
     return passage(export, mod, west.ROOM, (WEST_LIT, WEST_UNLIT), WEST_KEPT, flat, west.groups(), west.SWAP, limit=.001, edges=False)
 
 
+def hall_room(export, mod):
+    original = room_file.read(export / f'{hall.ROOM}.glb')[1]
+    flat = [part | dict(new=True) for part in hall.flat(original) + passage_deck(original, HALL_DECK) + junction.stains(original[HALL_STAINS])]
+    return passage(export, mod, hall.ROOM, (HALL_LIT, HALL_UNLIT), HALL_KEPT, flat, hall.groups(), hall.SWAP, HALL_STAINS, limit=.001, edges=False)
+
+
 def build(export, mod):
     facts, original = room_file.read(export / f'{ROOM}.glb')
     for name in ('rooms', 'models', 'override', 'textures', 'lights'):  # Nothing of an older build stays.
@@ -353,7 +366,7 @@ def build(export, mod):
     room_file.write(mod / 'rooms' / f'{ROOM}.glb', HIDE, meshes, small=True)
     write_models(export, mod)
     write_paints(mod / 'override')
-    places = [(module, one(export, mod)) for module, one in ((corridor, corridor_room), (crossing, crossing_room), (station, station_room), (bend, bend_room), (junction, junction_room), (north, north_room), (west, west_room))]
+    places = [(module, one(export, mod)) for module, one in ((corridor, corridor_room), (crossing, crossing_room), (station, station_room), (bend, bend_room), (junction, junction_room), (north, north_room), (west, west_room), (hall, hall_room))]
     lamps.light_file(mod / 'lights/end_m01aa.toml', facts['room_offset'],
                      [(module.ROOM, module.LEVEL, place, module.lights(place), module.DARKENED) for module, place in places])
     sky = room_file.read(export / f'{stars.ROOM}.glb')[1]

@@ -38,8 +38,11 @@ def ceiling_end(x, way):
     return [down(PLAIN, *sorted((x - way * .06, x + way * .035)), -2.66, 2.66, 1.635, 1.78), trims.block('rs_iron', (x - .04, -2.70, 1.95), (x + .04, 2.70, 2.42), (0, way), .003)]
 
 
-def door_end():
-    """The wall round a door at the north end of a corridor, with the lamps in the doorway. The middle of the door is the origin of X and Y, and Y runs north."""
+def door_end(both=True):
+    """The wall round a door at the north end of a corridor, with the lamps in the doorway.
+
+    The inner edge of the wall is the origin of Y, and Y runs north. `both` adds the far half of the doorway. Leave it out if the
+    room behind the door is also remade, because that room brings it. Two far halves would cover the walls of the two rooms."""
     out = []
     for part in carried.corridor('crossing'):
         points, faces = part['positions'], part['indices']
@@ -48,17 +51,19 @@ def door_end():
             used, own = np.unique(faces[number == n], return_inverse=True)
             p = points[used]
             low, high = p.min(0), p.max(0)
+            if not both and low[1] > crossing.NORTH + .5:
+                continue
             wall = part['texture'] in ('h2_kick', 'h2_pearl', 'h2_hull', 'h2_frame') and low[1] > 16.9
             if wall or part['texture'] == 'h2_footing' and low[1] > 15 or low[1] > 17.1:
                 out.append(part | dict(positions=p - [crossing.CENTRE, crossing.NORTH, 0], normals=part['normals'][used], uv=part['uv'][used], indices=own.reshape(-1, 3), new=True))
     return out
 
 
-def grates(ends):
-    """The grates on both sides of the deck."""
+def grates(ends, sides=(-1, 1)):
+    """The grates beside the deck."""
     bar, out, (a, b) = bend.grate_bar(), [], ends
     count = round((b - a) / .1059)
-    for side in (-1, 1):
+    for side in sides:
         for x in a + (np.arange(count) + .5) * (b - a) / count:
             out.append(bar | dict(positions=bar['positions'] * [side, side, 1] + [x, 0, 0], normals=bar['normals'] * [side, side, 1]))
         for d0, d1, texture, low, high in bend.RAILS:
@@ -66,11 +71,11 @@ def grates(ends):
     return out
 
 
-def lamps(ends, stretches, ribs, stand, dead=burning):
+def lamps(ends, stretches, ribs, stand, dead=burning, sides=(-1, 1)):
     """All lamps. `stand` comes from `corridor.housings`."""
     kits, out, (a, b) = crossing.lamp_kits(), [], ends
     count = round((b - a) / 1.178)
-    for side in (-1, 1):
+    for side in sides:
         for x0, x1 in panels(stretches):
             x = (x0 + x1) / 2
             for kit, wide in (('line', 1.0725), ('back', 4.29)):
@@ -83,16 +88,16 @@ def lamps(ends, stretches, ribs, stand, dead=burning):
     return out
 
 
-def shades(stretches):
+def shades(stretches, sides=(-1, 1)):
     """The shadow over the lines of lamps in the walls."""
-    return over_lamps(UPPER, [(side, *run) for side in (-1, 1) for run in stretches], lambda side, x: False)
+    return over_lamps(UPPER, [(side, *run) for side in sides for run in stretches], lambda side, x: False)
 
 
-def lights(lamp, ends, stretches, ribs, dead=burning):
+def lights(lamp, ends, stretches, ribs, dead=burning, sides=(-1, 1)):
     """One light for every lamp that burns. `lamp` places it."""
     a, b = ends
     count = round((b - a) / 2.36)
-    for side in (-1, 1):
+    for side in sides:
         for x in a + (np.arange(count) + .5) * (b - a) / count:
             if not dead('ceiling', side, x):
                 lamp(x, side * 1.26, 1.90, WHITE * 1.3, 4.6, (0, 0, -1), half=(b - a) / count / 2, air=.3)

@@ -12,6 +12,7 @@ These rooms are finished so far.
 - The junction where four corridors meet.
 - The sloping corridor north of the junction.
 - The corridor west of the junction, with twelve windows. The stars outside the windows are new as well.
+- The hall north of the slope, with its two round corners, its closed west end and its alcove.
 
 The other rooms of the ship are still the original's.
 

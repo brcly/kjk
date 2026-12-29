@@ -144,3 +144,7 @@ The upper walls now have the soft shadow above the line of lamps that the first 
 The light of this room was corrected again. The south end had a mean brightness of 61 and has 37 now. The original has 41. The notes of the first corridor explain what changed. The entry and the north door have a light of their own, because both became too dark. The red walls round both doors have a darker red.
 
 The bay with the strip of fins has no lamps that burn, but its walls were as bright as the others. A soft dark layer now lies over its upper and lower walls. It is darkest beside the fins. The brightness of these walls is within 7% of the original's.
+
+## The alcove after the hall was built
+
+The alcove with the round door in the west wall was compared with the original again. It had a red kerb across its deck that the original does not have, so the kerb is gone. The original has a pale border round the door, and the alcove has one now too.

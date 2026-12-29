@@ -174,10 +174,10 @@ def pale_pipes(shapes):
     return shapes
 
 
-def straight_walls(stretches=STRETCHES, ribs=RIBS, straight=HERE.straight, windows=None):
+def straight_walls(stretches=STRETCHES, ribs=RIBS, straight=HERE.straight, windows=None, sides=(-1, 1)):
     """The panels and ribs of the straight parts. `windows` gives the shapes of a window between two places on the outer side, or None where the wall is whole."""
     out = []
-    for side in (-1, 1):
+    for side in sides:
         for a, b, count in stretches:
             at = np.linspace(a, b, count + 1)
             glazed = [windows(x0, x1) if windows and side < 0 else None for x0, x1 in zip(at, at[1:])]
