@@ -161,8 +161,13 @@ def grilles(original, count=9, thick=.021, detail=8):
 
 
 def fillers():
-    """Dark blocks inside the south wall. They close the slits over both doors."""
-    return [trims.block('rs_iron', (x - 2.9, -11.0, 2.755), (x + 2.9, -10.67, 3.02), (0, 1), .003) for x in (-4.94, 5.43)]
+    """Dark blocks inside the south wall. They close the slits round both doors, where the halves of the doorway meet."""
+    out = []
+    for x in (-4.94, 5.43):
+        for low, high in (((-2.9, -11.0, 2.755), (2.9, -10.67, 3.02)), ((-3.3, -11.02, -.12), (3.3, -10.45, -.03)),
+                          ((-2.95, -11.02, -.12), (-2.83, -10.82, 3.02)), ((2.83, -11.02, -.12), (2.95, -10.82, 3.02))):
+            out.append(trims.block('rs_iron', np.add(low, (x, 0, 0)), np.add(high, (x, 0, 0)), (0, 1), .003))
+    return out
 
 
 def lights(offset):

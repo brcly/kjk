@@ -1,10 +1,10 @@
-"""Builds the crew quarters, the first corridor, the crossing, the transfer station, the curved corridor, the junction, the north corridor, the west corridor, the hall behind the slope and the bridge of the Endar Spire as a mod.
+"""Builds the crew quarters, the first corridor, the crossing, the transfer station, the curved corridor, the junction, the north corridor, the west corridor, the hall behind the slope, the bridge and the corridor east of it of the Endar Spire as a mod.
 
     build.py <export of the original> <mod folder>
 
 `build.sh` in this folder makes the export, runs this file and bakes the light. The export holds these files.
 
-- The rooms `m01aa_01a.glb`, `m01aa_02a.glb`, `m01aa_03a.glb`, `m01aa_04a.glb`, `m01aa_10.glb`, `m01aa_05a.glb`, `m01aa_06b.glb`, `m01aa_09.glb`, `m01aa_06a.glb` and `m01aa_07a.glb`.
+- The rooms `m01aa_01a.glb`, `m01aa_02a.glb`, `m01aa_03a.glb`, `m01aa_04a.glb`, `m01aa_10.glb`, `m01aa_05a.glb`, `m01aa_06b.glb`, `m01aa_09.glb`, `m01aa_06a.glb`, `m01aa_07a.glb` and `m01aa_08c.glb`.
 - The stars round the ship, `m01aa_07b.glb`.
 - The models of the door, the footlocker, the chair and the pipes.
 
@@ -28,6 +28,7 @@ import corridor  # noqa: E402
 import crossing  # noqa: E402
 import deskwall  # noqa: E402
 import door  # noqa: E402
+import east  # noqa: E402
 import fittings  # noqa: E402
 import furnishings  # noqa: E402
 import hall  # noqa: E402
@@ -85,6 +86,10 @@ HALL_STAINS = 28
 BRIDGE_LIT, BRIDGE_UNLIT = 25, 55
 BRIDGE_KEPT = (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 64, 66)
 BRIDGE_CUT = (15, 16, 17, 18, 19, 20, 21, 23, 25, 31, 37, 39, 42, 47, 48, 56, 57, 60, 63, 67, 68, 69, 70, 72)
+# The same for the corridor east of the bridge.
+EAST_LIT, EAST_UNLIT = 1, 14
+EAST_KEPT = (0,)
+EAST_DECK = (6,)
 PAINTS = {quarters.RED: 'rs_frame', quarters.PALE: 'rs_baypale', quarters.DARK: 'rs_iron',
           quarters.HULL: 'rs_worn', quarters.STEEL: 'rs_rim', quarters.SHADE: 'rs_shaded'}
 
@@ -272,6 +277,7 @@ def write_paints(folder):
     north.paints(folder)
     hall.paints(folder)
     bridge.paints(folder)
+    east.paints(folder)
     stars.paints(folder)
 
 
@@ -366,6 +372,12 @@ def bridge_room(export, mod):
     return passage(export, mod, bridge.ROOM, (BRIDGE_LIT, BRIDGE_UNLIT), BRIDGE_KEPT, bridge.sheets(bridge.pieces(original) + bridge.fillers() + bridge.grilles(original) + bridge.faces(original, BRIDGE_CUT + BRIDGE_KEPT)), [], {})
 
 
+def east_room(export, mod):
+    original = room_file.read(export / f'{east.ROOM}.glb')[1]
+    flat = [part | dict(new=True) for part in east.flat(original) + passage_deck(original, EAST_DECK)]
+    return passage(export, mod, east.ROOM, (EAST_LIT, EAST_UNLIT), EAST_KEPT, flat, east.groups(), east.SWAP, limit=.001, edges=False)
+
+
 def build(export, mod):
     facts, original = room_file.read(export / f'{ROOM}.glb')
     for name in ('rooms', 'models', 'override', 'textures', 'lights'):  # Nothing of an older build stays.
@@ -380,7 +392,7 @@ def build(export, mod):
     room_file.write(mod / 'rooms' / f'{ROOM}.glb', HIDE, meshes, small=True)
     write_models(export, mod)
     write_paints(mod / 'override')
-    places = [(module, one(export, mod)) for module, one in ((corridor, corridor_room), (crossing, crossing_room), (station, station_room), (bend, bend_room), (junction, junction_room), (north, north_room), (west, west_room), (hall, hall_room), (bridge, bridge_room))]
+    places = [(module, one(export, mod)) for module, one in ((corridor, corridor_room), (crossing, crossing_room), (station, station_room), (bend, bend_room), (junction, junction_room), (north, north_room), (west, west_room), (hall, hall_room), (bridge, bridge_room), (east, east_room))]
     lamps.light_file(mod / 'lights/end_m01aa.toml', facts['room_offset'],
                      [(module.ROOM, module.LEVEL, place, module.lights(place), module.DARKENED) for module, place in places])
     sky = room_file.read(export / f'{stars.ROOM}.glb')[1]

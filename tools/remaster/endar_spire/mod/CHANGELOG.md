@@ -13,11 +13,12 @@
 - The west corridor has new walls, twelve windows with deep frames, lamps, pipes and grates.
 - The hall north of the slope has new walls, round corners, lamps and pipes. Its closed west end has new conduits and a new red shutter.
 - The bridge has new desks, chairs, screens, star chart walls, round frames, windows, pits and lamps, and a new ceiling.
+- The short corridor east of the bridge has new walls, lamps, dark pipes and grates.
 - The alcove in the crossing has a pale border round its door.
 - The stars outside the windows are sharper.
 - The damaged round door has a new model with torn holes.
 - The walls of both corridors have a soft shadow above the line of lamps.
 - The lamps in both corridors are white, and the wrecked ends of the crossing are dark.
 - The round doors, the footlocker and the chair have new models.
-- The pale parts of the round doors are neutral grey.
+- The pale parts of the round doors are neutral grey, and their red is duller.
 - Classic lighting shows the original doors, furniture and stars.

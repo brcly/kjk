@@ -340,9 +340,9 @@ LIGHT = {PALE: (.735, .745, .735), BEIGE: (.67, .668, .635)}
 def paints(folder):
     paint.enamel(folder, PALE, LIGHT[PALE], 91, stains=.45)
     paint.enamel(folder, BEIGE, LIGHT[BEIGE], 92, stains=.55)
-    paint.enamel(folder, RED, (.68, .325, .345), 93, stains=.35)
-    paint.enamel(folder, RED_UP, (.62, .29, .31), 93, stains=.35)
-    paint.enamel(folder, WINE, (.54, .215, .245), 94, stains=.35)
+    paint.enamel(folder, RED, (.66, .40, .44), 93, stains=.35)
+    paint.enamel(folder, RED_UP, (.60, .36, .395), 93, stains=.35)
+    paint.enamel(folder, WINE, (.50, .24, .30), 94, stains=.35)
     paint.enamel(folder, DARK, (.075, .077, .082), 95, stains=.3)
     paint.enamel(folder, METAL, (.70, .72, .73), 96, stains=.4)
     # The soft edges. The one under a rail lies in its shade, and the one over a rail catches the light.
