@@ -9,6 +9,7 @@ These rooms are finished so far.
 - The crossing where the first Sith soldiers appear.
 - The transfer station behind the crossing, with the long table.
 - The curved corridor behind the transfer station.
+- The junction where four corridors meet.
 
 The other rooms of the ship are still the original's.
 
@@ -20,7 +21,7 @@ Open the mod manager of kjk, add this mod and turn it on. Then start a new game,
 
 | Folder | What it holds |
 | --- | --- |
-| `rooms` | The shapes of the five rooms |
+| `rooms` | The shapes of the six rooms |
 | `models` | The round door and its lamps, the footlocker, the chair and the pipes |
 | `textures` | The materials |
 | `lights` and `lighting` | The lamps |

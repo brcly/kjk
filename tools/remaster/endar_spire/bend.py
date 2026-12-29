@@ -14,7 +14,7 @@ import trims
 from corridor import LOWER, PLAIN, SLOPE, STRIP, UPPER, down, wall
 from fittings import over_lamps, service
 from lamps import UP
-from quarters import DARK
+from quarters import DARK, SHADE
 from relief import tube
 
 ROOM = 'm01aa_10'
@@ -36,6 +36,7 @@ STRAIGHT = [(0, A), (B, END)]
 OUTER = {'upper': [(0, 90, 16)], 'slope': [(0, 90, 11)], 'lower': [(0, 24, 3), (26.7, 63.2, 4), (65.9, 90, 3)], 'strip': [(0, 90, 15)], 'cornice': [(0, 90, 11)]}
 STRIPES = [(24, 26.7), (63.2, 65.9)]  # The red stripes on its lower wall.
 REACH = dict(upper=4.45, slope=3.25, lower=3.70, strip=4.80, cornice=2.63)  # The distance from the middle at which these panels have their true width.
+PIPE, PALEPIPE = 9, 10              # The next numbers after the paints of corridor.py.
 SWAP = crossing.SWAP | {'h2_frame': 'h2_redwall', 'rs_redplate': 'rs_bendplate'}  # The red beside the door and on the ceiling is brighter here than in the crossing.
 
 
@@ -153,18 +154,27 @@ class Round(crossing.Corner):
         return np.stack(np.broadcast_arrays(CENTRE[0] + r * np.cos(w), CENTRE[1] + r * np.sin(w), z), -1)
 
 
-def straight_walls():
+def pale_pipes(shapes):
+    """Gives all pipes among the shapes the paler paints of this ship section. They hang so high that little light reaches them."""
+    for shape in shapes:
+        p = shape.points
+        if p[..., 2].min() > 1.8 and np.allclose(p[0], p[-1]):        # A pipe closes round itself.
+            shape.material = np.select([shape.material == DARK, shape.material == SHADE], [PIPE, PALEPIPE], shape.material)
+    return shapes
+
+
+def straight_walls(stretches=STRETCHES, ribs=RIBS, straight=STRAIGHT):
     out = []
     for side in (-1, 1):
-        for a, b, count in STRETCHES:
+        for a, b, count in stretches:
             out += corridor.sheet(side, a, b)
             at = np.linspace(a, b, count + 1)
             for n, (x0, x1) in enumerate(zip(at, at[1:])):
                 out += corridor.door(service, wall(UPPER, side), x0, x1) + corridor.door(corridor.slatted, wall(SLOPE, side, True), x0, x1)
                 out += corridor.door(corridor.lower, wall(LOWER, side), x0, x1, n % 2) + corridor.strip(wall(STRIP, side), x0, x1)
-        for a, b in RIBS:
+        for a, b in ribs:
             out += corridor.rib(side, a, b)
-        for a, b in STRAIGHT:
+        for a, b in straight:
             at = np.linspace(a, b, max(1, round((b - a) / 2.36)) + 1)
             out += [corridor.plate(wall(crossing.EDGE, side), x0 + .002, x1 - .002, 0, 0, crossing.RED, crossing.RED) for x0, x1 in zip(at, at[1:])]
     return out
@@ -194,8 +204,8 @@ def pipes():
 
 def groups():
     """All curved shapes, each group with the way that brings its meshes to their place."""
-    out = [(straight_walls() + pipes(), lambda mesh: bent(corridor.turned(mesh)))] + outer_wall()
-    out.append((crossing.corner_wall(Round(1)) + crossing.corner_trim(Round(-1), np.linspace(.08, .92, 6)), lambda mesh: mesh))
+    out = [(straight_walls() + pale_pipes(pipes()), lambda mesh: bent(corridor.turned(mesh)))] + outer_wall()
+    out.append((pale_pipes(crossing.corner_wall(Round(1)) + crossing.corner_trim(Round(-1), np.linspace(.08, .92, 6))), lambda mesh: mesh))
     return out
 
 
@@ -217,7 +227,7 @@ def plating():
 def ceiling():
     out = corridor.red_plates((0, END), WELLS) + plating() + [down(PLAIN, -.06, .035, -2.66, 2.66, 1.635, 1.78), trims.block('rs_iron', (-.04, -2.70, 1.95), (.04, 2.70, 2.42), (0, 1), .003)]
     out.append(trims.block('rs_shaded', (-.19, -1.37, 1.446), (-.03, 1.37, 1.60), (0, 1), .002))   # Closes the joint between the wall and the ring of lamps over the door.
-    out.append(down('rs_redplate', END - .005, END + 1.102, -1.168, 1.168, 1.700, 1.728, .004))   # The red ceiling reaches into the junction, up to its first opening.
+    out.append(down('rs_redplate', END - .005, END + 1.102, -1.14, 1.14, 1.700, 1.728, .004))   # The red ceiling reaches into the junction, up to its first opening.
     for a, b in WELLS:
         out += corridor.well(a, b)
     for side in (-1, 1):
@@ -227,8 +237,8 @@ def ceiling():
     return out
 
 
-def grates():
-    """The grates on both sides of the deck, from the bars of the first version."""
+def grate_bar():
+    """One bar of the grate on the inner side, from the first version. Its middle lies at X = 0."""
     for part in carried.corridor('crossing'):
         if part['texture'] != 'h3_grate':
             continue
@@ -239,7 +249,12 @@ def grates():
             if p[:, 0].max() < -2 and abs(p[:, 1].min() - 5.039) < .02:
                 turn = lambda v: np.c_[v[:, 1], -v[:, 0], v[:, 2]]
                 bar = part | dict(positions=turn(p - [crossing.CENTRE, 5.0685, 0]), normals=turn(part['normals'][used]), uv=part['uv'][used], indices=own.reshape(-1, 3), new=True)
-    out = []
+    return bar
+
+
+def grates():
+    """The grates on both sides of the deck."""
+    bar, out = grate_bar(), []
     for side in (-1, 1):
         r = BACK - side * 2.345
         for a, b, scale in [(*run, 1) for run in STRAIGHT] + [(A, B, BACK / r)]:
@@ -362,5 +377,7 @@ DARKENED = [(corridor.SHIP_LAMPS, (.86, y, .3), 5.9) for y in (-9.6, -4.6)] + [(
 
 
 def paints(folder):
-    """The red ceiling. It gets only the light that the deck throws back."""
+    """The red ceiling and the pipes. They get only the light that the deck throws back."""
     corridor.tinted(folder, 'rs_redplate', 'rs_bendplate', (1.30, 1.42, 1.47))
+    corridor.tinted(folder, 'rs_iron', 'rs_pipe', 1.55)
+    corridor.tinted(folder, 'rs_shaded', 'rs_palepipe', 1.5)

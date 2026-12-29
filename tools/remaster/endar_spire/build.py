@@ -1,9 +1,9 @@
-"""Builds the crew quarters, the first corridor, the crossing, the transfer station and the curved corridor of the Endar Spire as a mod.
+"""Builds the crew quarters, the first corridor, the crossing, the transfer station, the curved corridor and the junction of the Endar Spire as a mod.
 
     build.py <export of the original> <mod folder>
 
 `build.sh` in this folder makes the export, runs this file and bakes the light. The export holds the rooms
-`m01aa_01a.glb`, `m01aa_02a.glb`, `m01aa_03a.glb`, `m01aa_04a.glb` and `m01aa_10.glb`, and the models of the door, the footlocker, the chair and the pipes. Lengths are metres.
+`m01aa_01a.glb`, `m01aa_02a.glb`, `m01aa_03a.glb`, `m01aa_04a.glb`, `m01aa_10.glb` and `m01aa_05a.glb`, and the models of the door, the footlocker, the chair and the pipes. Lengths are metres.
 """
 import shutil
 import sys
@@ -24,6 +24,7 @@ import door  # noqa: E402
 import fittings  # noqa: E402
 import furnishings  # noqa: E402
 import lamps  # noqa: E402
+import junction  # noqa: E402
 import lightmap  # noqa: E402
 import paint  # noqa: E402
 import quarters  # noqa: E402
@@ -51,6 +52,11 @@ BEND_LIT, BEND_UNLIT = 10, 8
 BEND_KEPT = (1,)
 BEND_STAINS = (5, 20)
 BEND_DECK = (3,)
+# The same for the junction.
+JUNCTION_LIT, JUNCTION_UNLIT = 4, 1
+JUNCTION_KEPT = (0, 23)
+JUNCTION_DECK = (21,)
+JUNCTION_STAINS = 20
 PAINTS = {quarters.RED: 'rs_frame', quarters.PALE: 'rs_baypale', quarters.DARK: 'rs_iron',
           quarters.HULL: 'rs_worn', quarters.STEEL: 'rs_rim', quarters.SHADE: 'rs_shaded'}
 
@@ -250,7 +256,7 @@ def passage(export, mod, room, templates, kept, parts, groups, swap, stained=Non
     meshes = [mesh | dict(template=stained) if mesh['texture'].startswith('lhr_blst') else mesh for mesh in solid_meshes(parts, room, templates)]
     soft = [way(wall.mesh(quarters.SHADOW, None)) for walls, way in groups for wall in walls if wall.uvs is not None]
     meshes.append(layer(joined(soft), room, templates[0]))
-    paints = PAINTS | {quarters.HULL: corridor.PLAIN, corridor.PERFORATED: 'rs_perforated', corridor.MAROON: 'rs_maroon'}
+    paints = PAINTS | {quarters.HULL: corridor.PLAIN, corridor.PERFORATED: 'rs_perforated', corridor.MAROON: 'rs_maroon', bend.PIPE: 'rs_pipe', bend.PALEPIPE: 'rs_palepipe'}
     paints = {kind: swap.get(name, name) for kind, name in paints.items()}
     meshes += side_meshes([([wall for wall in walls if wall.uvs is None], way) for walls, way in groups], paints, room, templates[0])
     meshes = [lightmap.slim(mesh, **slim) for mesh in meshes]
@@ -295,6 +301,12 @@ def bend_room(export, mod):
     return passage(export, mod, bend.ROOM, (BEND_LIT, BEND_UNLIT), BEND_KEPT, flat, bend.groups(), bend.SWAP, BEND_STAINS[0], limit=.001, edges=False)
 
 
+def junction_room(export, mod):
+    original = room_file.read(export / f'{junction.ROOM}.glb')[1]
+    flat = [part | dict(new=True) for part in junction.flat(original) + passage_deck(original, JUNCTION_DECK) + junction.stains(original[JUNCTION_STAINS])]
+    return passage(export, mod, junction.ROOM, (JUNCTION_LIT, JUNCTION_UNLIT), JUNCTION_KEPT, flat, junction.groups(), junction.SWAP, JUNCTION_KEPT[1], limit=.001, edges=False)
+
+
 def build(export, mod):
     facts, original = room_file.read(export / f'{ROOM}.glb')
     for name in ('rooms', 'models', 'override', 'textures', 'lights'):  # Nothing of an older build stays.
@@ -309,7 +321,7 @@ def build(export, mod):
     room_file.write(mod / 'rooms' / f'{ROOM}.glb', HIDE, meshes, small=True)
     write_models(export, mod)
     write_paints(mod / 'override')
-    places = [(module, one(export, mod)) for module, one in ((corridor, corridor_room), (crossing, crossing_room), (station, station_room), (bend, bend_room))]
+    places = [(module, one(export, mod)) for module, one in ((corridor, corridor_room), (crossing, crossing_room), (station, station_room), (bend, bend_room), (junction, junction_room))]
     lamps.light_file(mod / 'lights/end_m01aa.toml', facts['room_offset'],
                      [(module.ROOM, module.LEVEL, place, module.lights(place), module.DARKENED) for module, place in places])
     (mod / 'lighting').mkdir(exist_ok=True)

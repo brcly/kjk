@@ -100,11 +100,14 @@ These checks were made on 29 December 2026.
 
 The fight in the junction was not played, and no second person has reviewed the room.
 
+## After the junction was built
+
+The pipes got a paler paint together with the pipes of the junction, and the light was baked again. The mean brightness of the views changed by at most 3 of 255. The notes of the junction explain the pipes.
+
 ## Differences that are left
 
-- The junction behind the corridor is still the original room. It looks blue and flat beside the new one until it is rebuilt.
 - The outer low wall is up to 50% too bright at the end of the turn, beside the junction.
 - The pale edge under the ceiling is about 40% too bright in the straight parts.
-- The grates and the pipes are about 40% too dark.
+- The grates are about 40% too dark.
 - The round door is about twice as bright as the original's. All rooms share this door.
 - The red ceiling has only a few low plates. The original paints more lines there.

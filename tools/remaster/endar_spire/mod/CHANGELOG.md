@@ -8,6 +8,7 @@
 - The transfer station has new arches, walls, consoles, lamps and a new table.
 - The transfer station also has new crates, and its deck has pale pools of light.
 - The curved corridor behind the station has new walls, round ceiling lamps, pipes and grates.
+- The junction has new round corners, a new ceiling with pipes, lamps and a new wall round its damaged door.
 - The walls of both corridors have a soft shadow above the line of lamps.
 - The lamps in both corridors are white, and the wrecked ends of the crossing are dark.
 - The round doors, the footlocker and the chair have new models.
