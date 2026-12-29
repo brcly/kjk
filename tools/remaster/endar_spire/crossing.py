@@ -374,8 +374,8 @@ def lamp_kits():
     return kits
 
 
-def set_lamp(kit, way, side, x, wide=1.0, dead=False, sag=False):
-    """One lamp in its place. `wide` stretches it along the room. A dead one has dull glass."""
+def lamp_at(kit, side, x, wide=1.0, dead=False):
+    """One lamp in the frame of corridor.py. `wide` stretches it along the room. A dead one has dull glass."""
     out = []
     for part in kit:
         p, n = part['positions'] * [wide, 1, 1], part['normals'].copy()
@@ -384,9 +384,25 @@ def set_lamp(kit, way, side, x, wide=1.0, dead=False, sag=False):
         new = part | dict(positions=p + [x, 0, 0], normals=n, new=True)
         if part['texture'] in GLASS and (dead(part) if callable(dead) else dead):
             new.update(texture='rs_dim')
-        if sag:
-            new['positions'][:, 2] -= np.interp(new['positions'][:, 0], *SAG[way])
-        out.append(placed(way, new))
+        out.append(new)
+    return out
+
+
+def set_lamp(kit, way, side, x, wide=1.0, dead=False, sag=False):
+    """One lamp in its place in the room."""
+    out = lamp_at(kit, side, x, wide, dead)
+    for part in out if sag else ():
+        part['positions'][:, 2] -= np.interp(part['positions'][:, 0], *SAG[way])
+    return [placed(way, part) for part in out]
+
+
+def round_line(corner, count=6):
+    """The line of light in the ceiling round a corner."""
+    out = []
+    for n in range(count):
+        lens = corner.surface([(1.40, 1.956), (1.395, 1.938), (1.31, 1.930), (1.225, 1.938), (1.22, 1.956)][::-1], RED, round_m=0, count=6, start=n / count + .0025, end=(n + 1) / count - .0025)
+        mesh = lens.mesh(RED, None)
+        out.append(dict(texture='h2_white', lightmap=False, new=True, positions=mesh['points'], normals=mesh['normals'], uv=np.full((len(mesh['points']), 2), .5), indices=mesh['faces']))
     return out
 
 
@@ -439,11 +455,7 @@ def lamps_in_place(stand):
             for x in a + (np.arange(count) + .5) * (b - a) / count:
                 out += set_lamp(kits['ceiling'], way, side, x, (b - a) / count / 1.178, dead, True)
     for y in TURNS:                       # The line of light turns with the corner.
-        corner = Corner(y)
-        for n in range(6):
-            lens = corner.surface([(1.40, 1.956), (1.395, 1.938), (1.31, 1.930), (1.225, 1.938), (1.22, 1.956)][::-1], RED, round_m=0, count=6, start=n / 6 + .0025, end=(n + 1) / 6 - .0025)
-            mesh = lens.mesh(RED, None)
-            out.append(dict(texture='h2_white', lightmap=False, new=True, positions=mesh['points'], normals=mesh['normals'], uv=np.full((len(mesh['points']), 2), .5), indices=mesh['faces']))
+        out += round_line(Corner(y))
     return out
 
 
@@ -453,9 +465,12 @@ class Corner:
     def __init__(self, y):
         self.at, self.way = np.array([CENTRE + BACK, y]), 1 if y < AXIS else -1
 
+    def radius(self, d):
+        return BACK - d
+
     def point(self, d, turn, z):
         """The place `d` metres from the middle of the corridor. `turn` goes from 0 in the main corridor to 1 in the branch."""
-        r, w = BACK - np.asarray(d, float), np.asarray(turn) * np.pi / 2
+        r, w = self.radius(np.asarray(d, float)), np.asarray(turn) * np.pi / 2
         return np.stack(np.broadcast_arrays(self.at[0] - r * np.cos(w), self.at[1] + self.way * r * np.sin(w), z), -1)
 
     def surface(self, line, material, high=0.0, round_m=.03, count=48, start=0, end=1):
@@ -468,7 +483,7 @@ class Corner:
         points = self.point(q[:, None, 0], turn[None], q[:, None, 1])
         n = curve.normal(s)
         away = self.point(q[:, None, 0] + n[:, None, 0], turn[None], q[:, None, 1] + n[:, None, 1]) - points
-        r = BACK - curve.at(s)[:, 0].mean()
+        r = self.radius(curve.at(s)[:, 0].mean())
         flat = np.stack(np.meshgrid(s, turn * r * np.pi / 2, indexing='ij'), -1)
         return Grid(points, flat, np.full((len(s) - 1, count), material), away)
 
@@ -488,14 +503,19 @@ def inside_edge():
 
 
 def corner_wall(corner):
-    """The smooth walls of a round corner, with the red edge, the red strip, the cornice and the dark channel."""
+    """The smooth walls of a round corner, with all that follows them."""
     out = [corner.surface(inside(LOWER), HULL), corner.surface(inside(UPPER), HULL), corner.surface(inside(STRIP), MAROON)]
     out.append(corner.surface(SLOPE[::-1], HULL))
     out.append(corner.surface((UPPER[:-1] + [(3.885, 1.41)] + SLOPE[1:])[::-1], DARK, -.02))     # Behind the joint between the two upper parts.
-    out.append(corner.surface(inside_edge(), RED, round_m=0))
     out.append(corner.surface([(4.84, .44), (4.84, .18)], HULL, round_m=0, count=12))       # The post between the two lines of lamps.
     # The cornice, and the edges of the line of light.
     out.append(corner.surface([(2.61, 2.38), (2.61, 1.71), (2.62, 1.70), (2.68, 1.70)], HULL, round_m=0))
+    return out + corner_trim(corner)
+
+
+def corner_trim(corner, clamps=(.24, .50, .76)):
+    """The red edge, the edges of the line of light and the dark channel with its pipes, round a corner."""
+    out = [corner.surface(inside_edge(), RED, round_m=0)]
     # The first two close the room under the grate and behind the red edge.
     for line, kind in (([(2.66, -1.05), (2.66, -1.40)], RED), ([(2.75, -1.38), (2.02, -1.38)], DARK), ([(1.135, 1.70), (1.165, 1.70)], HULL), ([(1.165, 1.70), (1.165, 1.80)], HULL), ([(1.105, 1.79), (1.105, 1.99)], HULL), ([(1.103, 1.99), (1.103, 1.79)], HULL),
                        ([(1.405, 1.945), (1.405, 2.38)], SHADE), ([(1.405, 2.38), (1.405, 1.945)], SHADE), ([(1.405, 1.945), (1.43, 1.945)], SHADE),
@@ -506,7 +526,7 @@ def corner_wall(corner):
         for turn in (.18, .52, .86):
             at = corner.point(d, turn + np.array([-.010, -.009, .009, .010]), 2.35 - radius)
             out.append(tube(at, [radius, radius * 1.18, radius * 1.18, radius], DARK, 12))
-    for turn in (.24, .50, .76):                                                      # The clamps that carry the pipes.
+    for turn in clamps:                                                      # The clamps that carry the pipes.
         out.append(tube(corner.point(np.array([1.42, 2.62]), turn, 2.17), .018, DARK, 8))
     return out
 

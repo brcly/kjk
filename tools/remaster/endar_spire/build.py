@@ -1,9 +1,9 @@
-"""Builds the crew quarters, the first corridor, the crossing and the transfer station of the Endar Spire as a mod.
+"""Builds the crew quarters, the first corridor, the crossing, the transfer station and the curved corridor of the Endar Spire as a mod.
 
     build.py <export of the original> <mod folder>
 
 `build.sh` in this folder makes the export, runs this file and bakes the light. The export holds the rooms
-`m01aa_01a.glb`, `m01aa_02a.glb`, `m01aa_03a.glb` and `m01aa_04a.glb`, and the models of the door, the footlocker, the chair and the pipes. Lengths are metres.
+`m01aa_01a.glb`, `m01aa_02a.glb`, `m01aa_03a.glb`, `m01aa_04a.glb` and `m01aa_10.glb`, and the models of the door, the footlocker, the chair and the pipes. Lengths are metres.
 """
 import shutil
 import sys
@@ -15,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE)]
 import bays  # noqa: E402
 import bedwall  # noqa: E402
+import bend  # noqa: E402
 import carried  # noqa: E402
 import corridor  # noqa: E402
 import crossing  # noqa: E402
@@ -45,6 +46,11 @@ CROSSING_DECK = (55, 56)
 # The same for the transfer station. The backs of its lockers and the frame in the north doorway stay.
 STATION_LIT, STATION_UNLIT = 3, 14
 STATION_KEPT = (17, 19, 29, 32, 38)
+# The same for the curved corridor. A few faces outside the room stay, and the scorch marks move to the new panels.
+BEND_LIT, BEND_UNLIT = 10, 8
+BEND_KEPT = (1,)
+BEND_STAINS = (5, 20)
+BEND_DECK = (3,)
 PAINTS = {quarters.RED: 'rs_frame', quarters.PALE: 'rs_baypale', quarters.DARK: 'rs_iron',
           quarters.HULL: 'rs_worn', quarters.STEEL: 'rs_rim', quarters.SHADE: 'rs_shaded'}
 
@@ -226,6 +232,7 @@ def write_paints(folder):
     corridor.paints(folder)
     crossing.paints(folder)
     station.paints(folder)
+    bend.paints(folder)
 
 
 def finish(mod):
@@ -236,11 +243,11 @@ def finish(mod):
     shutil.rmtree(mod / 'override')
 
 
-def passage(export, mod, room, templates, kept, parts, groups, swap, **slim):
-    """A room with curved walls. `swap` names the paints that this room has instead of others. `parts` lie in the room, and each group has its walls and the way to their place. Returns the place of the room in the area."""
+def passage(export, mod, room, templates, kept, parts, groups, swap, stained=None, **slim):
+    """A room with curved walls. `swap` names the paints that this room has instead of others. `parts` lie in the room, and each group has its walls and the way to their place. `stained` is the original mesh whose settings the moved scorch marks take. Returns the place of the room in the area."""
     facts, original = room_file.read(export / f'{room}.glb')
     parts = [part | dict(texture=swap.get(part['texture'], part['texture'])) for part in parts]
-    meshes = solid_meshes(parts, room, templates)
+    meshes = [mesh | dict(template=stained) if mesh['texture'].startswith('lhr_blst') else mesh for mesh in solid_meshes(parts, room, templates)]
     soft = [way(wall.mesh(quarters.SHADOW, None)) for walls, way in groups for wall in walls if wall.uvs is not None]
     meshes.append(layer(joined(soft), room, templates[0]))
     paints = PAINTS | {quarters.HULL: corridor.PLAIN, corridor.PERFORATED: 'rs_perforated', corridor.MAROON: 'rs_maroon'}
@@ -261,10 +268,10 @@ def corridor_room(export, mod):
     return passage(export, mod, corridor.ROOM, (CORRIDOR_LIT, CORRIDOR_UNLIT), CORRIDOR_KEPT, corridor.on_ribs(carried.corridor(), stand) + boxes + flat, groups, corridor.SWAP)
 
 
-def crossing_deck(original):
+def passage_deck(original, numbers=CROSSING_DECK):
     """The deck keeps the flat faces of the original and takes the paint of the first corridor's deck, which has the same signs twice across."""
     out = []
-    for number in CROSSING_DECK:
+    for number in numbers:
         mesh = original[number]
         out.append(dict(texture='h2_passdeck', lightmap=True, positions=np.asarray(mesh['points'], float), normals=np.asarray(mesh['normals'], float),
                         uv=np.asarray(mesh['uv'], float) / 2, indices=np.asarray(mesh['faces']).reshape(-1, 3)))
@@ -273,13 +280,19 @@ def crossing_deck(original):
 
 def crossing_room(export, mod):
     original = room_file.read(export / f'{crossing.ROOM}.glb')[1]
-    flat = [part | dict(new=True) for part in crossing.flat(original) + crossing_deck(original) + crossing.shades()]
+    flat = [part | dict(new=True) for part in crossing.flat(original) + passage_deck(original) + crossing.shades()]
     return passage(export, mod, crossing.ROOM, (CROSSING_LIT, CROSSING_UNLIT), CROSSING_KEPT, carried.corridor('crossing') + flat, crossing.groups(), crossing.SWAP,
                    limit=.001, edges=False)  # Otherwise the file is too large for a mod package.
 
 
 def station_room(export, mod):
     return passage(export, mod, station.ROOM, (STATION_LIT, STATION_UNLIT), STATION_KEPT, station.parts(), station.groups(), {corridor.PLAIN: 'rs_worn'})
+
+
+def bend_room(export, mod):
+    original = room_file.read(export / f'{bend.ROOM}.glb')[1]
+    flat = [part | dict(new=True) for part in bend.flat(original) + passage_deck(original, BEND_DECK) + bend.stains([original[n] for n in BEND_STAINS])]
+    return passage(export, mod, bend.ROOM, (BEND_LIT, BEND_UNLIT), BEND_KEPT, flat, bend.groups(), bend.SWAP, BEND_STAINS[0], limit=.001, edges=False)
 
 
 def build(export, mod):
@@ -296,7 +309,7 @@ def build(export, mod):
     room_file.write(mod / 'rooms' / f'{ROOM}.glb', HIDE, meshes, small=True)
     write_models(export, mod)
     write_paints(mod / 'override')
-    places = [(module, one(export, mod)) for module, one in ((corridor, corridor_room), (crossing, crossing_room), (station, station_room))]
+    places = [(module, one(export, mod)) for module, one in ((corridor, corridor_room), (crossing, crossing_room), (station, station_room), (bend, bend_room))]
     lamps.light_file(mod / 'lights/end_m01aa.toml', facts['room_offset'],
                      [(module.ROOM, module.LEVEL, place, module.lights(place), module.DARKENED) for module, place in places])
     (mod / 'lighting').mkdir(exist_ok=True)

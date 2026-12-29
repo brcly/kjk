@@ -124,4 +124,4 @@ The light of both corridors was corrected together with the light of the transfe
 - The lamps overhead and in the walls looked light grey under ray tracing. Their glass has a map of its glow now (`shining` in `corridor.py`), and it looks white, as in the original.
 - `LEVEL` sets the brightness of a room. The bake makes all lamps of the room stronger or weaker until the room reaches it.
 - The deck of this corridor is 13% darker than that of the crossing. The sunk fields in both decks are a little paler than the rest of the deck, as in the original.
-- The soft shadow over the lamps left dark spots between the wall panels when ray tracing was off. The bake took the shadow for a solid sheet. `layer` in `build.py` prevents this in all four rooms.
+- The soft shadow over the lamps left dark spots between the wall panels when ray tracing was off. The bake took the shadow for a solid sheet. `layer` in `build.py` prevents this in all rooms.
