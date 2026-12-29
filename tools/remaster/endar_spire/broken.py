@@ -11,6 +11,8 @@ import paint
 from door import DARK, Shape, both
 
 CHAR, BARE, SOOT, HAZE, FRAME, PIT = 'rs_doorchar', 'rs_doorbare', 'rs_doorsoot', 'rs_doorhaze', 'rs_doorframe', 'rs_doorpit'
+# The damaged door stands in weak light in both of its places. Its paints are lighter than those of the whole door, because it came out about 37% too dark.
+LIGHTER = {name: name.replace('rs_door', 'rs_torn') for name in (door.PALE, door.BEIGE, door.SLOPE, door.RED, door.RED_UP, door.WINE, door.METAL, FRAME)}
 # How the two halves of the band moved, as a turn and a shift of the turned door. They were fitted to the original.
 FALLEN = {
     'object02': ([[.9898, 0, .1427], [-.0005, 1, .0035], [-.1427, -.0036, .9898]], [.236, -.0158, .1458]),
@@ -144,13 +146,20 @@ def nodes():
         parts, _ = door.surfaces(name, .08, rails)
         out[name] = [turned_round(part | dict(texture={door.PALE: FRAME}.get(part['texture'], part['texture'])), name) for part in parts]
     out['blackpoly'] = back_plate()
-    return out
+    return {name: [part | dict(texture=LIGHTER.get(part['texture'], part['texture'])) for part in parts] for name, parts in out.items()}
 
 
 def paints(folder):
+    """The paints of the damaged door. The paints of the whole door must be in the folder already."""
     paint.enamel(folder, CHAR, (.115, .100, .090), 97, stains=.8, rough=.80)
     paint.enamel(folder, BARE, (.44, .35, .28), 98, stains=.9, rough=.60)
     paint.enamel(folder, FRAME, (.47, .495, .49), 101, stains=.6)
+    for name, light in LIGHTER.items():
+        for path in list(folder.glob(f'{name}.*')) + list(folder.glob(f'{name}_*')):
+            picture = paint.read(path)
+            if path.stem == name:
+                picture[..., :3] *= 1.24
+            paint.tga(folder / path.name.replace(name, light), picture)
     paint.enamel(folder, PIT, (.21, .22, .215), 102, stains=.5)
     side = 256
     y, x = np.meshgrid(*[(np.arange(side) + .5) / side * 2 - 1] * 2, indexing='ij')

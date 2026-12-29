@@ -1260,16 +1260,17 @@ fn undrawn_creature_named() {
 /// the rooms not linked with its own, and rooms past the 128th are always
 /// reached. Over stacked floors a light is in the room whose floor is under
 /// it. Over a pit it is in the smallest room whose bounds hold it, not in a
-/// room far below. Outside every room it is in none. Needs `--features
-/// rig`; no installs. (proposed 2026-11-11; the check without a VIS file
-/// approved 2026-11-24)
+/// room far below. Up to 5 cm past the end of a hall it is still in the
+/// hall. Outside every room it is in none. Needs `--features rig`; no
+/// installs. (proposed 2026-11-11; the check without a VIS file approved
+/// 2026-11-24; the check at the end of a hall proposed 2026-12-29)
 #[test]
 fn fight_light_rooms() {
     approved_tests::init_stage_plugins();
     #[cfg(not(feature = "rig"))]
     println!("fight_light_rooms skipped: run with --features rig (builds kjk's library)");
     #[cfg(feature = "rig")]
-    probed("fight light rooms", &kjk::probes::fight_rooms(), 7);
+    probed("fight light rooms", &kjk::probes::fight_rooms(), 8);
 }
 
 /// The rooms the camera is in for the room culling

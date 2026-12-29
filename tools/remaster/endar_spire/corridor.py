@@ -12,7 +12,7 @@ import paint
 import trims
 from fittings import Door, louvred, over_lamps, service
 from lamps import UP
-from quarters import DARK, HULL, PALE, RED, SHADE
+from quarters import DARK, HULL, NONE, PALE, RED, SHADE
 from relief import Curve, Relief, Rim, lines, rounded, tube
 from trims import block
 
@@ -133,11 +133,22 @@ def near(table, x):
     return next((value for key, value in table.items() if abs(key - x) < .03), None)
 
 
-def sheet(side, a, b):
-    """The dark sheets behind the joints of a stretch of wall."""
+def sheet(side, a, b, holes=()):
+    """The dark sheets behind the joints of a stretch of wall. `holes` has the openings in the upper wall, as two places on its line and two along the room."""
     dark = lambda s, v: np.full(np.broadcast(s, v).shape, DARK)
-    out = []
-    for line in (UPPER[:-1] + [(3.885, 1.41)] + SLOPE[1:], LOWER + STRIP[1:]):
+    out, y = [], -(a + b) / 2
+    cut = [(s0, s1, -x1 - y, -x0 - y) for s0, s1, x0, x1 in holes]
+
+    def open_dark(s, v):
+        m = dark(s, v)
+        for s0, s1, v0, v1 in cut:
+            m[np.broadcast_to((s > s0) & (s < s1) & (v > v0) & (v < v1), m.shape)] = NONE
+        return m
+    if holes:
+        curve = wall(UPPER[:-1] + [(3.885, 1.41)] + SLOPE[1:], side)
+        at_s, at_v = ([(x, x + .002) for q in cut for x in q[n:n + 2]] for n in (0, 2))
+        out.append(Relief(curve, y, lines(0, curve.length, .08, *at_s[:2], detail=1), lines(-(b - a) / 2, (b - a) / 2, .3, *at_v, detail=1), lambda s, v: np.full(np.broadcast(s, v).shape, -.012), open_dark))
+    for line in (UPPER[:-1] + [(3.885, 1.41)] + SLOPE[1:], LOWER + STRIP[1:])[1 if holes else 0:]:
         curve = wall(line, side)
         out.append(Relief(curve, -(a + b) / 2, lines(0, curve.length, .08), lines(-(b - a) / 2, (b - a) / 2, .3),
                           lambda s, v: np.full(np.broadcast(s, v).shape, -.012), dark))
@@ -204,10 +215,10 @@ def rib_foot(side, a, b, line=LOWER[:10]):
     return out
 
 
-def rib(side, a, b, reach=(.30, .30)):
+def rib(side, a, b, reach=(.30, .30), glazed=False):
     """The face of a rib. A red stripe with sunk fields runs up to the slots under the lamp, and fins run over the lamp to the ceiling.
 
-    `reach` says how far the dark sheet behind the joints goes on past each side."""
+    `reach` says how far the dark sheet behind the joints goes on past each side. Beside windows, which `glazed` stands for, the sheet ends early."""
     out = rib_foot(side, a, b)
     # The fins stop under and over the housing of the lamp.
     out.append(fins(wall(LOWER[9:11] + [(4.435, -.435)], side), a, b, 4))
@@ -217,9 +228,12 @@ def rib(side, a, b, reach=(.30, .30)):
     behind = lambda line, x0, x1: out.append(plate(wall(line, side), x0, x1, -.065, -.065, DARK, DARK, -.07))
     for line in (top, foot):                                                      # Behind the fins.
         behind(line, a, b)
-    for line in (UPPER[:-1] + [(3.885, 1.41)] + SLOPE[1:], LOWER + STRIP[1:]):     # Behind the joints beside the rib.
-        behind(line, a - reach[0], a + .004)
-        behind(line, b - .004, b + reach[1])
+    beside = [(UPPER[:-1] + [(3.885, 1.41)] + SLOPE[1:], reach), (LOWER + STRIP[1:], reach)]     # Behind the joints beside the rib.
+    if glazed:
+        beside = [(UPPER, (.05, .05)), (UPPER[-2:-1] + [(3.885, 1.41)] + SLOPE[1:], reach), (LOWER + STRIP[1:], reach)]
+    for line, far in beside:
+        behind(line, a - far[0], a + .004)
+        behind(line, b - .004, b + far[1])
     out.append(fins(wall(SLOPE[2:], side), a, b))
     return out
 

@@ -1,9 +1,14 @@
-"""Builds the crew quarters, the first corridor, the crossing, the transfer station, the curved corridor, the junction and the north corridor of the Endar Spire as a mod.
+"""Builds the crew quarters, the first corridor, the crossing, the transfer station, the curved corridor, the junction, the north corridor and the west corridor of the Endar Spire as a mod.
 
     build.py <export of the original> <mod folder>
 
-`build.sh` in this folder makes the export, runs this file and bakes the light. The export holds the rooms
-`m01aa_01a.glb`, `m01aa_02a.glb`, `m01aa_03a.glb`, `m01aa_04a.glb`, `m01aa_10.glb`, `m01aa_05a.glb` and `m01aa_06b.glb`, and the models of the door, the footlocker, the chair and the pipes. Lengths are metres.
+`build.sh` in this folder makes the export, runs this file and bakes the light. The export holds these files.
+
+- The rooms `m01aa_01a.glb`, `m01aa_02a.glb`, `m01aa_03a.glb`, `m01aa_04a.glb`, `m01aa_10.glb`, `m01aa_05a.glb`, `m01aa_06b.glb` and `m01aa_09.glb`.
+- The stars round the ship, `m01aa_07b.glb`.
+- The models of the door, the footlocker, the chair and the pipes.
+
+Lengths are metres.
 """
 import shutil
 import sys
@@ -31,8 +36,10 @@ import north  # noqa: E402
 import paint  # noqa: E402
 import quarters  # noqa: E402
 import room_file  # noqa: E402
+import stars  # noqa: E402
 import station  # noqa: E402
 import trims  # noqa: E402
+import west  # noqa: E402
 from relief import Curve, Relief, box, layout, lines  # noqa: E402
 
 ROOM = quarters.ROOM
@@ -63,6 +70,10 @@ JUNCTION_STAINS = 20
 NORTH_LIT, NORTH_UNLIT = 2, 1
 NORTH_KEPT = (0,)
 NORTH_DECK = (9,)
+# The same for the west corridor. The glass of the windows and the dark hull behind them stay.
+WEST_LIT, WEST_UNLIT = 1, 5
+WEST_KEPT = (18, 22)
+WEST_DECK = (20,)
 PAINTS = {quarters.RED: 'rs_frame', quarters.PALE: 'rs_baypale', quarters.DARK: 'rs_iron',
           quarters.HULL: 'rs_worn', quarters.STEEL: 'rs_rim', quarters.SHADE: 'rs_shaded'}
 
@@ -247,6 +258,7 @@ def write_paints(folder):
     bend.paints(folder)
     broken.paints(folder)
     north.paints(folder)
+    stars.paints(folder)
 
 
 def finish(mod):
@@ -321,6 +333,12 @@ def north_room(export, mod):
     return passage(export, mod, north.ROOM, (NORTH_LIT, NORTH_UNLIT), NORTH_KEPT, flat, north.groups(), north.SWAP, limit=.001, edges=False)
 
 
+def west_room(export, mod):
+    original = room_file.read(export / f'{west.ROOM}.glb')[1]
+    flat = [part | dict(new=True) for part in west.flat(original) + passage_deck(original, WEST_DECK)]
+    return passage(export, mod, west.ROOM, (WEST_LIT, WEST_UNLIT), WEST_KEPT, flat, west.groups(), west.SWAP, limit=.001, edges=False)
+
+
 def build(export, mod):
     facts, original = room_file.read(export / f'{ROOM}.glb')
     for name in ('rooms', 'models', 'override', 'textures', 'lights'):  # Nothing of an older build stays.
@@ -335,9 +353,11 @@ def build(export, mod):
     room_file.write(mod / 'rooms' / f'{ROOM}.glb', HIDE, meshes, small=True)
     write_models(export, mod)
     write_paints(mod / 'override')
-    places = [(module, one(export, mod)) for module, one in ((corridor, corridor_room), (crossing, crossing_room), (station, station_room), (bend, bend_room), (junction, junction_room), (north, north_room))]
+    places = [(module, one(export, mod)) for module, one in ((corridor, corridor_room), (crossing, crossing_room), (station, station_room), (bend, bend_room), (junction, junction_room), (north, north_room), (west, west_room))]
     lamps.light_file(mod / 'lights/end_m01aa.toml', facts['room_offset'],
                      [(module.ROOM, module.LEVEL, place, module.lights(place), module.DARKENED) for module, place in places])
+    sky = room_file.read(export / f'{stars.ROOM}.glb')[1]
+    room_file.write(mod / 'rooms' / f'{stars.ROOM}.glb', [sky[stars.SPHERE]['kjk_index']], [stars.mesh(sky)], small=True)
     (mod / 'lighting').mkdir(exist_ok=True)
     shutil.copyfile(HERE / 'kinds.toml', mod / 'lighting/kinds.toml')
     shutil.copytree(HERE / 'mod', mod, dirs_exist_ok=True)  # The description of the mod, its page and its list of changes.

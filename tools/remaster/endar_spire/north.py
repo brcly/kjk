@@ -119,7 +119,7 @@ def flat(original):
     boxes = [new for part in boxes for new in (in_the_dark(part) if part['texture'] == PLAIN else [part])]
     height = RISE * (ENDS[1] - ENDS[0])
     door = []
-    for part in straight.door_end(False):         # The door stands level, but the plates in front of it lie on the sloping deck.
+    for part in straight.door_end():         # The door stands level, but the plates in front of it lie on the sloping deck.
         p = part['positions'].copy()
         if p[:, 2].max() < -1.2:
             p[:, 2] += RISE * p[:, 1]

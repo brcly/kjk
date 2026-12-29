@@ -17,6 +17,7 @@ pub fn probes() -> Checks {
         ("past_the_mask", past_the_mask()),
         ("stacked_floors", stacked_floors()),
         ("over_a_pit", over_a_pit()),
+        ("at_the_end_of_a_hall", at_the_end_of_a_hall()),
         ("outside_every_room", outside_every_room()),
     ]
 }
@@ -177,6 +178,25 @@ fn over_a_pit() -> Result<String, String> {
     check(
         found == Some(1),
         format!("room found {found:?}, wanted the hall (1)"),
+    )
+}
+
+/// A door may stand a little past the end of its hall, inside the bounds of
+/// the stars round the whole ship. Up to 5 cm past the end it is in the hall.
+fn at_the_end_of_a_hall() -> Result<String, String> {
+    let rooms = vec![
+        room("stars", &[], None),
+        room("hall", &[], square(0.0, 0.0, 10.0, 10.0, 0.0)),
+    ];
+    let bounds = vec![
+        Some((Vec3::splat(-200.0), Vec3::splat(200.0))),
+        Some((Vec3::new(0.0, 0.0, -1.0), Vec3::new(10.0, 11.0, 5.0))),
+    ];
+    let fight = FightRooms::new(&rooms, &bounds);
+    let found = [11.02, 11.5].map(|y| fight.room_of(&rooms, Vec3::new(5.0, y, 1.0)));
+    check(
+        found == [Some(1), Some(0)],
+        format!("rooms found {found:?}, wanted the hall (1) and then the stars (0)"),
     )
 }
 

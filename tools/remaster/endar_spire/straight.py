@@ -38,8 +38,8 @@ def ceiling_end(x, way):
     return [down(PLAIN, *sorted((x - way * .06, x + way * .035)), -2.66, 2.66, 1.635, 1.78), trims.block('rs_iron', (x - .04, -2.70, 1.95), (x + .04, 2.70, 2.42), (0, way), .003)]
 
 
-def door_end(ring):
-    """The wall round a door at the north end of a corridor, with the lamps in the doorway if `ring` is true. The middle of the door is the origin of X and Y, and Y runs north."""
+def door_end():
+    """The wall round a door at the north end of a corridor, with the lamps in the doorway. The middle of the door is the origin of X and Y, and Y runs north."""
     out = []
     for part in carried.corridor('crossing'):
         points, faces = part['positions'], part['indices']
@@ -48,8 +48,8 @@ def door_end(ring):
             used, own = np.unique(faces[number == n], return_inverse=True)
             p = points[used]
             low, high = p.min(0), p.max(0)
-            wall = part['texture'] in ('h2_kick', 'h2_pearl', 'h2_hull', 'h2_frame') and low[1] > 16.9 or part['texture'] == 'h2_iron' and low[1] > 17.1 and high[1] < 17.15
-            if wall or part['texture'] == 'h2_footing' and low[1] > 15 or ring and low[1] > 17.1:
+            wall = part['texture'] in ('h2_kick', 'h2_pearl', 'h2_hull', 'h2_frame') and low[1] > 16.9
+            if wall or part['texture'] == 'h2_footing' and low[1] > 15 or low[1] > 17.1:
                 out.append(part | dict(positions=p - [crossing.CENTRE, crossing.NORTH, 0], normals=part['normals'][used], uv=part['uv'][used], indices=own.reshape(-1, 3), new=True))
     return out
 

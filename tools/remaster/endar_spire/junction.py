@@ -95,7 +95,7 @@ def grates():
 
 def door_wall():
     """The wall and the lamps round the south door, at the end of the south arm."""
-    return [turned(part, 2, (0, SOUTH)) for part in straight.door_end(True)]
+    return [turned(part, 2, (0, SOUTH)) for part in straight.door_end()]
 
 
 def housings(original):

@@ -100,10 +100,17 @@ These checks were made on 29 December 2026.
 
 The playthrough runs without pictures, so nobody has looked at a fight in this room yet. No second person has reviewed the room.
 
+## Changes made later
+
+These three changes were made on 29 December 2026, together with the west corridor.
+
+- The round doors had ragged patches of light near their top edge when Shadows was set to Ultra. The engine traces the shadows of three lamps for each pixel. It chose them by the fine relief of the surface, so neighbouring pixels chose different lamps. It now chooses them by the smooth surface. The shadow of a lamp also fades in as the lamp comes near to being chosen.
+- The paints of the damaged door are lighter, because the door was about 37% too dark.
+- The wall round the north door now has the ring of lamps in its doorway.
+
 ## Differences that are left
 
 - The soldier and the trooper in the dark half are much darker than in the original. The original lights people there with lamps that do not light the room. Switching those lamps on again made the walls blue and did not make the people brighter.
 - The view of the deck is 15% darker than the original's.
-- The round doors have ragged patches of light near their top edge when Shadows is set to Ultra. They are not there with Shadows set to High. The engine keeps the shadows of only four lamps for each pixel, and more lamps than that reach the doors.
-- The room behind the north door and the corridor west of the junction are still the original rooms.
+- The room behind the north door is still the original room.
 - The holes in the damaged door show straight pipes. The original's picture has more broken pieces.

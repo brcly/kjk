@@ -10,6 +10,8 @@
 - The curved corridor behind the station has new walls, round ceiling lamps, pipes and grates.
 - The junction has new round corners, a new ceiling with pipes, lamps and a new wall round its damaged door.
 - The north corridor has new walls, lamps, pipes and grates. Its south half stays dark, as in the original.
+- The west corridor has new walls, twelve windows with deep frames, lamps, pipes and grates.
+- The stars outside the windows are sharper.
 - The damaged round door has a new model with torn holes.
 - The walls of both corridors have a soft shadow above the line of lamps.
 - The lamps in both corridors are white, and the wrecked ends of the crossing are dark.

@@ -30,7 +30,6 @@ STEP = 90 / 48 * DEGREE             # Long faces are cut at these steps, so that
 STRETCHES = [(0, 2.12, 2), (2.55, 6.84, 4), (7.27, A, 2), (B, 19.38, 2), (19.81, END, 2)]
 RIBS = [(2.12, 2.55), (6.84, 7.27), (19.38, 19.81)]
 WELLS = [(1.06, 3.61), (5.78, 8.33), (18.32, 20.87)]
-STRAIGHT = [(0, A), (B, END)]
 # The rails that carry the grates, as distances from the middle, paint and heights.
 RAILS = ((2.151, 2.206, 'h2_alloy', -1.355, -1.273), (2.482, 2.537, 'h2_alloy', -1.355, -1.273), (2.142, 2.62, 'h2_iron', -1.378, -1.345))
 # The outer wall of the bend, as pairs of the degrees where a stretch begins and ends, with its number of panels.
@@ -38,6 +37,17 @@ OUTER = {'upper': [(0, 90, 16)], 'slope': [(0, 90, 11)], 'lower': [(0, 24, 3), (
 STRIPES = [(24, 26.7), (63.2, 65.9)]  # The red stripes on its lower wall.
 REACH = dict(upper=4.45, slope=3.25, lower=3.70, strip=4.80, cornice=2.63)  # The distance from the middle at which these panels have their true width.
 PIPE, PALEPIPE = 9, 10              # The next numbers after the paints of corridor.py.
+
+
+class Way:
+    """A corridor with this bend. It begins at `start` with a door and ends at END. The bend itself lies between A and B in every one."""
+
+    def __init__(self, start, stretches, ribs, wells):
+        self.start, self.stretches, self.ribs, self.wells = start, stretches, ribs, wells
+        self.straight = [(start, A), (B, END)]
+
+
+HERE = Way(0, STRETCHES, RIBS, WELLS)
 SWAP = crossing.SWAP | {'h2_frame': 'h2_redwall', 'rs_redplate': 'rs_bendplate'}  # The red beside the door and on the ceiling is brighter here than in the crossing.
 
 
@@ -164,17 +174,19 @@ def pale_pipes(shapes):
     return shapes
 
 
-def straight_walls(stretches=STRETCHES, ribs=RIBS, straight=STRAIGHT):
+def straight_walls(stretches=STRETCHES, ribs=RIBS, straight=HERE.straight, windows=None):
+    """The panels and ribs of the straight parts. `windows` gives the shapes of a window between two places on the outer side, or None where the wall is whole."""
     out = []
     for side in (-1, 1):
         for a, b, count in stretches:
-            out += corridor.sheet(side, a, b)
             at = np.linspace(a, b, count + 1)
+            glazed = [windows(x0, x1) if windows and side < 0 else None for x0, x1 in zip(at, at[1:])]
+            out += corridor.sheet(side, a, b, [hole for _, hole in filter(None, glazed)])
             for n, (x0, x1) in enumerate(zip(at, at[1:])):
-                out += corridor.door(service, wall(UPPER, side), x0, x1) + corridor.door(corridor.slatted, wall(SLOPE, side, True), x0, x1)
+                out += (glazed[n][0] if glazed[n] else corridor.door(service, wall(UPPER, side), x0, x1)) + corridor.door(corridor.slatted, wall(SLOPE, side, True), x0, x1)
                 out += corridor.door(corridor.lower, wall(LOWER, side), x0, x1, n % 2) + corridor.strip(wall(STRIP, side), x0, x1)
         for a, b in ribs:
-            out += corridor.rib(side, a, b)
+            out += corridor.rib(side, a, b, glazed=bool(windows and side < 0 and windows(a, b)))
         for a, b in straight:
             at = np.linspace(a, b, max(1, round((b - a) / 2.36)) + 1)
             out += [corridor.plate(wall(crossing.EDGE, side), x0 + .002, x1 - .002, 0, 0, crossing.RED, crossing.RED) for x0, x1 in zip(at, at[1:])]
@@ -192,28 +204,28 @@ def outer_wall():
     return [(shapes, lambda mesh, move=outward(REACH[name]): move(corridor.turned(mesh))) for shapes, name in out]
 
 
-def pipes():
+def pipes(way=HERE):
     rng, out = np.random.default_rng(47), []
-    for a, b in WELLS:
+    for a, b in way.wells:
         out += corridor.well_pipes(rng, a, b)
     for side in (-1, 1):
-        for a, b in STRAIGHT:
+        for a, b in way.straight:
             for y, radius in corridor.CHANNEL:
                 out += corridor.pipe(rng, a, b, side * y, 2.35 - radius, radius, DARK, DARK)
     return out
 
 
-def groups():
+def groups(way=HERE, windows=None):
     """All curved shapes, each group with the way that brings its meshes to their place."""
-    out = [(straight_walls() + pale_pipes(pipes()), lambda mesh: bent(corridor.turned(mesh)))] + outer_wall()
+    out = [(straight_walls(way.stretches, way.ribs, way.straight, windows) + pale_pipes(pipes(way)), lambda mesh: bent(corridor.turned(mesh)))] + outer_wall()
     out.append((pale_pipes(crossing.corner_wall(Round(1)) + crossing.corner_trim(Round(-1), np.linspace(.08, .92, 6))), lambda mesh: mesh))
     return out
 
 
-def plating():
+def plating(way):
     """Low plates on the long red ceiling of the bend. The original paints such lines there."""
-    rng, out, x = np.random.default_rng(23), [], WELLS[1][1] + .35
-    while x < WELLS[2][0] - .9:
+    rng, out, x = np.random.default_rng(23), [], way.wells[-2][1] + .35
+    while x < way.wells[-1][0] - .9:
         long, y = rng.uniform(.45, 1.05), -1.02
         while y < .75:
             wide = min(rng.uniform(.22, .70), 1.02 - y)
@@ -225,16 +237,17 @@ def plating():
     return out
 
 
-def ceiling():
-    out = corridor.red_plates((0, END), WELLS) + plating() + [down(PLAIN, -.06, .035, -2.66, 2.66, 1.635, 1.78), trims.block('rs_iron', (-.04, -2.70, 1.95), (.04, 2.70, 2.42), (0, 1), .003)]
-    out.append(trims.block('rs_shaded', (-.19, -1.37, 1.446), (-.03, 1.37, 1.60), (0, 1), .002))   # Closes the joint between the wall and the ring of lamps over the door.
+def ceiling(way=HERE):
+    x = way.start
+    out = corridor.red_plates((x, END), way.wells) + plating(way) + [down(PLAIN, x - .06, x + .035, -2.66, 2.66, 1.635, 1.78), trims.block('rs_iron', (x - .04, -2.70, 1.95), (x + .04, 2.70, 2.42), (0, 1), .003)]
+    out.append(trims.block('rs_shaded', (x - .19, -1.37, 1.446), (x - .03, 1.37, 1.60), (0, 1), .002))   # Closes the joint between the wall and the ring of lamps over the door.
     out.append(down('rs_redplate', END - .005, END + 1.102, -1.14, 1.14, 1.700, 1.728, .004))   # The red ceiling reaches into the junction, up to its first opening.
-    for a, b in WELLS:
+    for a, b in way.wells:
         out += corridor.well(a, b)
     for side in (-1, 1):
-        for a, b in STRAIGHT:
-            out += corridor.channel(side, a, b, [(x0, x1) for low, high, count in STRETCHES if a <= low < b for x0, x1 in zip(*(lambda at: (at, at[1:]))(np.linspace(low, high, count + 1)))]
-                                    + [rib for rib in RIBS if a <= rib[0] < b])
+        for a, b in way.straight:
+            out += corridor.channel(side, a, b, [(x0, x1) for low, high, count in way.stretches if a <= low < b for x0, x1 in zip(*(lambda at: (at, at[1:]))(np.linspace(low, high, count + 1)))]
+                                    + [rib for rib in way.ribs if a <= rib[0] < b])
     return out
 
 
@@ -253,17 +266,17 @@ def grate_bar():
     return bar
 
 
-def grates():
+def grates(way=HERE):
     """The grates on both sides of the deck."""
     bar, out = grate_bar(), []
     for side in (-1, 1):
         r = BACK - side * 2.345
-        for a, b, scale in [(*run, 1) for run in STRAIGHT] + [(A, B, BACK / r)]:
+        for a, b, scale in [(*run, 1) for run in way.straight] + [(A, B, BACK / r)]:
             count = round((b - a) / scale / .1059)
             for x in a + (np.arange(count) + .5) * (b - a) / count:
                 out.append(bar | dict(positions=bar['positions'] * [side * scale, side, 1] + [x, 0, 0], normals=bar['normals'] * [side, side, 1]))
         for d0, d1, texture, low, high in RAILS:
-            out.append(trims.block(texture, (0, min(side * d0, side * d1), low), (END, max(side * d0, side * d1), high), (2, 1), .003))
+            out.append(trims.block(texture, (way.start, min(side * d0, side * d1), low), (END, max(side * d0, side * d1), high), (2, 1), .003))
     return out
 
 
@@ -284,30 +297,30 @@ def door_wall():
     return out
 
 
-def housings(original):
+def housings(original, way=HERE):
     """The pale housings of the tall lamps, and how the lamp of each rib stands."""
     axis = CENTRE + BACK
     out, stand = [], {}
     for ribs, there, back in (
-            (RIBS[:2], lambda p: np.c_[p[:, 1] - SOUTH, axis[0] - p[:, 0], p[:, 2]], lambda p: np.c_[axis[0] - p[:, 1], p[:, 0] + SOUTH, p[:, 2]]),
-            (RIBS[2:], lambda p: np.c_[B + CENTRE[0] - p[:, 0], axis[1] - p[:, 1], p[:, 2]], lambda p: np.c_[B + CENTRE[0] - p[:, 0], axis[1] - p[:, 1], p[:, 2]])):
+            (way.ribs[:-1], lambda p: np.c_[p[:, 1] - SOUTH, axis[0] - p[:, 0], p[:, 2]], lambda p: np.c_[axis[0] - p[:, 1], p[:, 0] + SOUTH, p[:, 2]]),
+            (way.ribs[-1:], lambda p: np.c_[B + CENTRE[0] - p[:, 0], axis[1] - p[:, 1], p[:, 2]], lambda p: np.c_[B + CENTRE[0] - p[:, 0], axis[1] - p[:, 1], p[:, 2]])):
         boxes, lamps = corridor.housings(original, [(side, a, b) for side in (-1, 1) for a, b in ribs], (there, back))
         out += boxes
         stand |= lamps
     return out, stand
 
 
-def lamps_in_place(stand):
+def lamps_in_place(stand, way=HERE):
     kits, out = crossing.lamp_kits(), []
     for side in (-1, 1):
-        for a, b, count in STRETCHES:
+        for a, b, count in way.stretches:
             at = np.linspace(a, b, count + 1)
             for x0, x1 in zip(at, at[1:]):
                 for kit, wide in (('line', 1.0725), ('back', 4.29)):
                     out += crossing.lamp_at(kits[kit], side, (x0 + x1) / 2, (x1 - x0) / wide)
-        for a, b in RIBS:
+        for a, b in way.ribs:
             out += crossing.lamp_at(crossing.rib_lamp(kits['rib'], stand[side, a]), side, (a + b) / 2)
-        for a, b in STRAIGHT:
+        for a, b in way.straight:
             count = round((b - a) / 1.178)
             for x in a + (np.arange(count) + .5) * (b - a) / count:
                 out += crossing.lamp_at(kits['ceiling'], side, x, (b - a) / count / 1.178)
@@ -318,37 +331,38 @@ def lamps_in_place(stand):
     return out + crossing.round_line(Round(1)) + crossing.round_line(Round(-1), 9)
 
 
-def shades():
-    """The shadow over the line of lamps."""
-    whole = lambda side, x: False
-    out = [bent(part) for part in over_lamps(UPPER, [(side, *run) for side in (-1, 1) for run in STRETCHES], whole)]
+def shades(way, broken):
+    """The shadow over the line of lamps. `broken` tells where the upper wall has no whole panel."""
+    out = [bent(part) for part in over_lamps(UPPER, [(side, *run) for side in (-1, 1) for run in way.stretches], broken)]
     long = (BACK + REACH['upper']) * np.pi / 2
-    return out + [outward(REACH['upper'])(part) for part in over_lamps(UPPER, [(-1, 0, long, 16)], whole)]
+    return out + [outward(REACH['upper'])(part) for part in over_lamps(UPPER, [(-1, 0, long, 16)], lambda side, x: False)]
 
 
-def flat(original):
-    """All flat parts, in the room. `original` holds the meshes of the original room."""
-    boxes, stand = housings(original)
+def flat(original, way=HERE, door=door_wall, broken=lambda side, x: False):
+    """All flat parts, in the room. `original` holds the meshes of the original room. `door` makes the wall round the door at the start."""
+    boxes, stand = housings(original, way)
     cornice = [outward(REACH['cornice'])(part) for x0, x1, _ in spans('cornice') for part in corridor.cornice(-1, x0, x1)]
-    return boxes + [bent(part) for part in ceiling() + grates()] + cornice + door_wall() + lamps_in_place(stand) + shades()
+    return boxes + [bent(part) for part in ceiling(way) + grates(way)] + cornice + door() + lamps_in_place(stand, way) + shades(way, broken)
 
 
-def lights(offset):
-    """One light for every lamp."""
+def fading(x, side):
+    """The outer wall of the original gets darker towards the end of the bend."""
+    return 1 if side > 0 else np.interp((x - A) / DEGREE, (25, 65), (1, .34))
+
+
+def lights(offset, way=HERE, fading=fading, door=1):
+    """One light for every lamp. `fading` makes the lamps of the bend weaker. `door` is the strength of the lamps within 2.6 metres of the door."""
     out = []
 
-    def lamp(x, d, z, colour, radius, aim, way=(1, 0, 0), half=0.0, air=0):
+    def lamp(x, d, z, colour, radius, aim, along=(1, 0, 0), half=0.0, air=0):
         at, w = path(np.array([x, d, z], float))
+        colour = colour * (door if x < way.start + 2.6 else 1)
         turn = lambda v: aimed(np.array(v, float), w)
-        out.append(dict(at=at + offset, colour=colour, radius=radius, aim=turn(aim), cone=0, way=turn(way), half=half, air=air))
-
-    def fading(x, side):
-        """The outer wall of the original gets darker towards the end of the bend."""
-        return 1 if side > 0 else np.interp((x - A) / DEGREE, (25, 65), (1, .34))
+        out.append(dict(at=at + offset, colour=colour, radius=radius, aim=turn(aim), cone=0, way=turn(along), half=half, air=air))
 
     for side in (-1, 1):
         # The lines of light in the ceiling.
-        for a, b in STRAIGHT:
+        for a, b in way.straight:
             count = round((b - a) / 2.36)
             for x in a + (np.arange(count) + .5) * (b - a) / count:
                 lamp(x, side * 1.26, 1.90, WHITE * 1.55, 4.6, (0, 0, -1), half=(b - a) / count / 2, air=.3)
@@ -356,17 +370,17 @@ def lights(offset):
         for x in A + (np.arange(count) + .5) * (B - A) / count:
             lamp(x, side * 1.26, 1.90, WHITE * .80 * fading(x, side), 4.6, (0, 0, -1), half=.95, air=.3)
         # The line of lamps in the walls.
-        for a, b, _ in STRETCHES:
+        for a, b, _ in way.stretches:
             count = 3 if b - a > 3 else 1
             for x in a + (np.arange(count) + .5) * (b - a) / count:
                 lamp(x, side * 4.86, .31, WHITE * .85, 3.0, (0, -side, 0), half=.9 if count == 1 else .7, air=.2)
                 lamp(x, side * 4.45, .20, WHITE * .34, 2.4, (0, -side * .5, -.87), half=.7)   # They light the low wall most.
-        for a, b in RIBS:
+        for a, b in way.ribs:
             lamp((a + b) / 2, side * 4.45, .32, WHITE * .75, 2.4, (0, -side, 0), UP, .45, air=.3)
             lamp((a + b) / 2, side * 3.62, 1.52, WHITE * .5, 2.2, (0, -side * .4, -.92), half=.2)
         # The ends of the lines in the ceiling shine on the door.
-        lamp(1.5, side * 1.26, 1.80, WHITE * .55, 3.4, (-.85, 0, -.53), (0, 1, 0), .3)
-        lamp(1.3, side * 3.1, .2, WHITE * .50, 2.6, (-1, 0, 0), UP, .5)       # The lamps round the door and the pale walls light its red fields.
+        lamp(way.start + 1.5, side * 1.26, 1.80, WHITE * .55, 3.4, (-.85, 0, -.53), (0, 1, 0), .3)
+        lamp(way.start + 1.3, side * 3.1, .2, WHITE * .50, 2.6, (-1, 0, 0), UP, .5)       # The lamps round the door and the pale walls light its red fields.
     for x in A + (np.arange(9) + .5) * (B - A) / 9:
         lamp(x, -4.86, .31, WHITE * .66 * fading(x, -1), 3.0, (0, 1, 0), half=.75, air=.2)
     return out

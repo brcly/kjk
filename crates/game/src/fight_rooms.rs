@@ -24,6 +24,12 @@ const FLOOR_ABOVE_LIGHT: f32 = 0.5;
 /// bounds hold it is taken instead, not a room far below.
 const FLOOR_BELOW_LIGHT: f32 = 4.0;
 
+/// How far outside a room's bounds a point may lie (metres) and still count
+/// as inside them. The west corridor of the Endar Spire ends 2 cm before the
+/// middle of its last door. Without this the door was in the stars' room,
+/// which has no light probes, and it kept the area's flat light.
+const BOUNDS_SLACK: Vec3 = Vec3::splat(0.05);
+
 /// Whether a room is only seen. A room is only seen when the game ships
 /// it no walkable floor and its walkmesh read without error. Skies,
 /// backdrops and set pieces are such rooms. No VIS lists them.
@@ -184,7 +190,7 @@ impl FightRooms {
     /// lies no more than `FLOOR_ABOVE_LIGHT` above it and no more than
     /// `FLOOR_BELOW_LIGHT` below it. Over no such floor (a pit, a table, a
     /// ledge off the walkmesh), it is the smallest room whose model's
-    /// bounds hold the light. Outside every room it is in none, and then
+    /// bounds, widened by `BOUNDS_SLACK`, hold the light. Outside every room it is in none, and then
     /// it reaches every room.
     pub fn room_of(&self, rooms: &[RoomView], at: Vec3) -> Option<usize> {
         let mut best: Option<(usize, f32)> = None;
@@ -215,7 +221,9 @@ impl FightRooms {
             .iter()
             .enumerate()
             .filter_map(|(index, bounds)| Some((index, (*bounds)?)))
-            .filter(|(_, (low, high))| at.cmpge(*low).all() && at.cmple(*high).all())
+            .filter(|(_, (low, high))| {
+                at.cmpge(*low - BOUNDS_SLACK).all() && at.cmple(*high + BOUNDS_SLACK).all()
+            })
             .min_by(|a, b| volume(a.1).total_cmp(&volume(b.1)))
             .map(|(index, _)| index)
     }

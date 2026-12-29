@@ -81,6 +81,11 @@ const FITTED_SOURCE: f32 = 0.16;
 // The traced lights' shadows count for at most this many times their own
 // light, in the place of the lights not traced.
 const FITTED_REST: f32 = 2.0;
+// A traced light's shadow counts whole once the light is this share stronger
+// than the strongest light that is not traced. Below that the shadow fades
+// out, and at equal strength it is gone. Which lights are traced changes from
+// place to place, and the change then draws no line across a surface.
+const FITTED_SWAP: f32 = 0.25;
 // Under a shadow a baked room keeps this share of its light: the light
 // bounced about the room, which no character blocks.
 const FITTED_BOUNCE: f32 = 0.3;
@@ -278,6 +283,8 @@ fn fitted_lights(
     var g0 = vec4<f32>(0.0);
     var g1 = vec4<f32>(0.0);
     var g2 = vec4<f32>(0.0);
+    // The strength of the strongest light that is not kept.
+    var left_out = 0.0;
     let first = head.z + 2u * (listed >> 12u);
     // The rooms whose lights reach this one. A mesh in no room takes all.
     var linked = vec4<u32>(0xffffffffu);
@@ -353,7 +360,15 @@ fn fitted_lights(
                 weakest = 2u;
                 weak_w = g2.w;
             }
-            let weight = dot(given, LUMA);
+            // The lights are chosen by the smooth surface. The normal map
+            // would choose other lights from one speck of paint to the next,
+            // which drew ragged patches of light on the Endar Spire's doors.
+            var smooth_facing = 1.0;
+            if has_normal {
+                smooth_facing = wrap + (1.0 - wrap) * max(0.0, dot(surface_normal, toward));
+            }
+            let weight = dot(colour, LUMA) * reaching * smooth_facing;
+            left_out = max(left_out, min(weight, weak_w));
             if weight > weak_w {
                 let gv = vec4<f32>(given, weight);
                 let wv = vec4<f32>(toward, sqrt(square));
@@ -383,8 +398,9 @@ fn fitted_lights(
             let wk = select(select(w0, w1, k == 1u), w2, k == 2u);
             let source = max(atan(FITTED_SOURCE / max(wk.w, 1e-3)), LEAST_SOURCE);
             let kept = fitted_visibility(position, surface_normal, wk.xyz, wk.w, source, near, block_rooms, k);
-            taken = taken + gk.xyz * (1.0 - kept);
-            traced = traced + gk.w;
+            let share = saturate((gk.w - left_out) / (FITTED_SWAP * gk.w));
+            taken = taken + gk.xyz * ((1.0 - kept) * share);
+            traced = traced + dot(gk.xyz, LUMA) * share;
         }
         // The lights not traced lose part of what the traced ones lose, so
         // a room of many lamps still shows a shadow.
