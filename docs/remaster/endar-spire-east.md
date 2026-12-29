@@ -64,7 +64,7 @@ These are the fixed cameras. The numbers are x, y, z, the direction, the tilt an
 
 The amber glow comes from a hidden lamp of the original, which stands behind the south wall. Two weak amber lights beside the door replace it.
 
-`DARKENED` in `east.py` has 24 small circles. The corridor builds only its own halves of both doorways. The bridge and the room `m01aa_08a` build the other halves.
+`DARKENED` in `east.py` has 26 circles. Two of them switch off blue lamps in the door frames. The corridor builds only its own halves of both doorways. The bridge and the room `m01aa_08a` build the other halves.
 
 ## Changes outside this room
 

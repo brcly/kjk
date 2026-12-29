@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the crew quarters, the first corridor, the crossing, the transfer station, the curved corridor, the junction, the north corridor, the west corridor, the hall behind the slope, the bridge, the corridor east of it and the room of the last stand of the Endar Spire as a mod, and bakes its light.
+# Builds the crew quarters, the first corridor, the crossing, the transfer station, the curved corridor, the junction, the north corridor, the west corridor, the hall behind the slope, the bridge, the corridor east of it, the room of the last stand and the corridor south of that room of the Endar Spire as a mod, and bakes its light.
 #   build.sh <folder> [nobake]
 # The folder gets `original`, which is the export of the original rooms, `mod` and `profile.toml`.
 # With `nobake` the old light stays, which is enough to look at a changed shape.
@@ -14,7 +14,7 @@ mkdir -p "$1/original" "$1/mod"
 out=$(realpath "$1")
 export KJK_EXE="${KJK_EXE:-$root/target/release/kjk}"
 
-for room in m01aa_01a m01aa_02a m01aa_03a m01aa_04a m01aa_10 m01aa_05a m01aa_06b m01aa_09 m01aa_06a m01aa_07a m01aa_08c m01aa_08a m01aa_07b; do
+for room in m01aa_01a m01aa_02a m01aa_03a m01aa_04a m01aa_10 m01aa_05a m01aa_06b m01aa_09 m01aa_06a m01aa_07a m01aa_08c m01aa_08a m01aa_08b m01aa_07b; do
   [ -f "$out/original/$room.glb" ] || "$KJK_EXE" export-room --game k1 end_m01aa "$room" --out "$out/original"
 done
 if [ ! -f "$out/original/dor_lhr02.glb" ]; then
@@ -34,5 +34,5 @@ python3 -B "$here/build.py" "$out/original" "$out/mod"
 "$KJK_EXE" mod check "$out/mod"
 [ "$2" = nobake ] && exit 0
 # The fine light texture is only for these rooms. Their narrow parts would smear on the usual one.
-KJK_BAKE_TEXEL=0.035 KJK_BAKE_TEXEL_ROOM=m01aa_01a,m01aa_02a,m01aa_03a,m01aa_04a,m01aa_10,m01aa_05a,m01aa_06b,m01aa_09,m01aa_06a,m01aa_07a,m01aa_08c,m01aa_08a sh "$here/../bake.sh" "$out/profile.toml" "$out/mod" end_m01aa
+KJK_BAKE_TEXEL=0.035 KJK_BAKE_TEXEL_ROOM=m01aa_01a,m01aa_02a,m01aa_03a,m01aa_04a,m01aa_10,m01aa_05a,m01aa_06b,m01aa_09,m01aa_06a,m01aa_07a,m01aa_08c,m01aa_08a,m01aa_08b sh "$here/../bake.sh" "$out/profile.toml" "$out/mod" end_m01aa
 sh "$here/../loaded.sh" "$out/profile.toml" end_m01aa

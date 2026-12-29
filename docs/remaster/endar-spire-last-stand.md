@@ -37,7 +37,7 @@ The first version is on the branch `kotor-remaster`. Its consoles, table, frames
 
 - The floor that the player can walk on does not change. The scene keeps its places.
 - The three round doors keep their movements.
-- The room meets the corridor in the north and the original room in the south without a hole.
+- The room meets the corridor in the north and the corridor in the south without a hole.
 
 ## How to judge it
 
@@ -77,7 +77,7 @@ The function `deck_light` says how bright each place on the deck is. Six lamps m
 
 The original's own emblem still turns on the screen of the table.
 
-The south doorway meets `m01aa_08b`, which is still the original's. That room looks blue and bright beside this one.
+The south doorway meets `m01aa_08b`, which is described in [endar-spire-south.md](endar-spire-south.md).
 
 ## Changes outside this room
 
@@ -90,24 +90,26 @@ This table compares the pictures from the fixed cameras. The first number in eac
 
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
-| From the north door | 77 and 89 | 44% and 28% |
-| From the south door | 85 and 92 | 30% and 24% |
-| From the west wall | 91 and 86 | 29% and 27% |
-| From the east door | 95 and 89 | 23% and 23% |
-| Overhead | 104 and 103 | 20% and 16% |
-| The table from above | 89 and 90 | 27% and 25% |
-| The screens in the north and the east door | 97 and 86 | 26% and 25% |
-| The south-east corner | 97 and 88 | 24% and 36% |
-| The screens and the lockers in the south-west | 101 and 91 | 17% and 22% |
-| The middle arch | 93 and 111 | 31% and 19% |
-| The console | 83 and 85 | 33% and 30% |
+| From the north door | 79 and 89 | 42% and 28% |
+| From the south door | 88 and 92 | 27% and 24% |
+| From the west wall | 93 and 86 | 28% and 27% |
+| From the east door | 96 and 89 | 24% and 23% |
+| Overhead | 106 and 103 | 17% and 16% |
+| The table from above | 92 and 90 | 26% and 25% |
+| The screens in the north and the east door | 100 and 86 | 23% and 25% |
+| The south-east corner | 98 and 88 | 23% and 36% |
+| The screens and the lockers in the south-west | 92 and 91 | 24% and 22% |
+| The middle arch | 96 and 111 | 29% and 19% |
+| The console | 84 and 85 | 32% and 30% |
 | The north door | 105 and 93 | 22% and 21% |
-| The south door | 89 and 95 | 32% and 20% |
-| The east door | 98 and 92 | 22% and 27% |
-| Along the table | 80 and 93 | 36% and 22% |
-| Across the room | 89 and 92 | 21% and 16% |
+| The south door | 86 and 95 | 38% and 20% |
+| The east door | 101 and 92 | 20% and 27% |
+| Along the table | 81 and 93 | 35% and 22% |
+| Across the room | 90 and 92 | 20% and 16% |
 
-The deck was also measured from above in 1354 squares of 25 cm. Half of the squares are darker than 90% of the original's brightness, and half are brighter. 90% of the squares are within 25% of the original.
+The three amber lamps in the south were given a cone after these checks, when `m01aa_08b` was made. The table shows the room with this change.
+
+The deck was also measured from above before that change in 1354 squares of 25 cm. Half of the squares are darker than 90% of the original's brightness, and half are brighter. 90% of the squares are within 25% of the original.
 
 These checks were made on 29 December 2026.
 
@@ -119,12 +121,12 @@ These checks were made on 29 December 2026.
 - The game holds 60 frames per second at 1600 by 900 with ray tracing on. It uses 2799 MiB of video memory.
 - `kjk mod check` reports no warnings.
 
-The south door and the east door stay locked outside the story, so nobody has looked through them while they are open. The lobby behind the east door was compared with the original from inside. No second person has reviewed the room.
+Pictures through the open south door were taken when `m01aa_08b` was finished, and no hole shows. The east door stays locked outside the story, so nobody has looked through it while it is open. The lobby behind the east door was compared with the original from inside. No second person has reviewed the room.
 
 ## Differences that are left
 
-- The view of the middle arch is 16% darker than the original's, and the views from the north door and along the table are 13% and 14% darker.
-- Four views are 10% to 13% brighter than the original's. They show the screens in the north, the south-east corner, the lockers in the south-west and the north door.
+- The view of the middle arch is 14% darker than the original's. The view from the north door is 11% darker, and the view along the table is 13% darker.
+- Four views are 10% to 16% brighter than the original's. They show the screens in the north, the south-east corner, the north door and the east door.
 - The upper and lower lockers in the south-west are less amber than the original's.
 - The pale bands on the arches are narrower than the original's and have dark outlines.
 - The new screens are a little larger and more orange than the original's.

@@ -216,10 +216,11 @@ def lights(offset):
     for way in (-1, 1):                                                               # The lobby behind the east door is dim.
         lamp((7.95 - way * .3, 1.91, 1.5), WHITE * .26, 2.6, (way, 0, 0), ALONG, 1.0)
         lamp((7.95, 1.91, 1.4), WHITE * .10, 3.0, (0, 0, way), ALONG, 1.2)
-    for x, y, way in ((3.2, 6.60, 1), (-2.4, -8.42, -1)):                             # The amber glow beside the screens. It falls into the room, and the wall behind the screens stays grey.
-        lamp((x, y, 2.5), AMBER * 1.5, 3.8, (way * .5, -way * .6, .7), ACROSS, .8)
-        lamp((x, y, .7), AMBER * .5, 2.4, (0, -way * .3, -.9), ACROSS, .8)
-        lamp((x + way * .9, y - way * .9, 1.5), AMBER * .85, 3.2, (way, -way * .55, 0), UP, .5)
+    for x, y, way, cone in ((3.2, 6.60, 1, 0), (-2.4, -8.42, -1, .5)):                             # The amber glow beside the screens. It falls into the room, and the wall behind the screens stays grey.
+        lamp((x, y, 2.5), AMBER * 1.5, 3.8, (way * .5, -way * .6, .7), ACROSS, .8, cone)
+        lamp((x, y, .7), AMBER * .5, 2.4, (0, -way * .3, -.9), ACROSS, .8, cone)
+        lamp((x + way * .9, y - way * .9, 1.5), AMBER * .85, 3.2, (way, -way * .55, 0), UP, .5, cone)
+    # The cone in the south keeps their light out of the corridor behind the wall.
     lamp((.42, 1.55, .95), AMBER * .5, 1.4, (0, .7, -.5))                             # The screen on the table.
     return out
 

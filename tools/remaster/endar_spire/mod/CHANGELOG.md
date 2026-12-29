@@ -15,6 +15,7 @@
 - The bridge has new desks, chairs, screens, star chart walls, round frames, windows, pits and lamps, and a new ceiling.
 - The short corridor east of the bridge has new walls, lamps, dark pipes and grates.
 - The room of Trask's last stand has new arches, consoles, screens, pipes and lamps, and a new table.
+- The corridor south of the last stand has new walls, lamps and ceiling plates with real holes. The two red plates on its deck are thick and bent.
 - The alcove in the crossing has a pale border round its door.
 - The stars outside the windows are sharper.
 - The damaged round door has a new model with torn holes.

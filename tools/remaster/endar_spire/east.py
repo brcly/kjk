@@ -32,10 +32,10 @@ def placed(part):
     return part | {key: to_main(np.asarray(part[key], float)) + PLACE, 'normals': to_main(np.asarray(part['normals'], float))}
 
 
-def groups():
-    """All curved shapes, with the way that brings their meshes to their place."""
+def groups(openings=WELLS):
+    """All curved shapes, with the way that brings their meshes to their place. The openings of the ceiling show pipes."""
     rng, pipes = np.random.default_rng(83), []
-    for a, b in WELLS:
+    for a, b in openings:
         pipes += bend.pale_pipes(corridor.well_pipes(rng, a, b))
     for side in (-1, 1):
         for y, radius in corridor.CHANNEL:
@@ -53,21 +53,21 @@ def cavities():
     return out
 
 
-def flat(original):
-    """All flat parts, in the room. `original` holds the meshes of the original room."""
+def flat(original, openings=WELLS, end=None):
+    """All flat parts, in the room. `original` holds the meshes of the original room, and `end` the wall round a door."""
     turn = to_main(np.eye(3))                     # The rows are the turned axes, so its transpose turns back.
     boxes, stand = corridor.housings(original, [(side, a, b) for side in (-1, 1) for a, b in RIBS], (lambda p: (p - PLACE) @ turn.T, lambda p: to_main(p) + PLACE))
-    parts = corridor.red_plates(ENDS, WELLS) + straight.ceiling_end(ENDS[0], 1) + straight.ceiling_end(ENDS[1], -1) + straight.ceiling(ENDS, STRETCHES, RIBS, WELLS)
+    parts = corridor.red_plates(ENDS, WELLS) + straight.ceiling_end(ENDS[0], 1) + straight.ceiling_end(ENDS[1], -1) + straight.ceiling(ENDS, STRETCHES, RIBS, openings)
     parts += straight.grates(ENDS) + straight.shades(STRETCHES) + straight.lamps(ENDS, STRETCHES, RIBS, stand)
-    north = south = straight.door_end(both=False)                    # The bridge and the room in the south bring their own halves of the doorways.
+    north = south = end or straight.door_end(both=False)             # The bridge and the room in the south bring their own halves of the doorways.
     about = [-1, -1, 1]
     doors = [part | dict(positions=part['positions'] + PLACE + [0, ENDS[1], 0]) for part in north]
     doors += [part | dict(positions=part['positions'] * about + PLACE + [0, ENDS[0], 0], normals=part['normals'] * about) for part in south]
     return boxes + [placed(part) for part in parts] + doors + cavities()
 
 
-def lights(offset):
-    """One light for every lamp."""
+def lights(offset, openings=WELLS, amber=True):
+    """One light for every lamp. `amber` adds the glow in the corner beside the south door."""
     out = []
 
     def lamp(x, d, z, colour, radius, aim, way=(1, 0, 0), half=0.0, air=0):
@@ -79,9 +79,9 @@ def lights(offset):
     faint = lambda x, d, z, colour, *rest: lamp(x, d, z, colour * (.25 if d else .85), *rest)      # The walls beside the doors are darker than the doors.
     straight.door_lights(faint, ENDS[0], 1)
     straight.door_lights(faint, ENDS[1], -1)
-    for a, b in WELLS:                              # The deck throws light up into the openings of the ceiling.
+    for a, b in openings:                           # The deck throws light up into the openings of the ceiling.
         lamp((a + b) / 2, 0, -.9, straight.WHITE * .17, 3.6, (0, 0, 1), half=.8)
-    for d, z, aim in ((-3.7, .9, (.55, -.6, .5)), (-3.6, -.1, (.55, -.6, -.6))):          # The amber glow in the corner beside the south door.
+    for d, z, aim in ((-3.7, .9, (.55, -.6, .5)), (-3.6, -.1, (.55, -.6, -.6))) if amber else ():
         lamp(-4.6, d, z, AMBER * .45, 2.6, aim)
     return out
 
@@ -96,3 +96,4 @@ def paints(folder):
 
 # Where the original's own lamps go dark.
 DARKENED = [(corridor.SHIP_LAMPS, (PLACE[0] + x, y, z), 2.6) for x in (-3.9, -1.3, 1.3, 3.9) for y in (-2.55, 0, 2.55) for z in (.8, 2.5)]
+DARKENED += [(corridor.SHIP_LAMPS, (PLACE[0], y, 1.4), 1.6) for y in (-4.9, 4.9)]       # Blue lamps in the frames of both doors.
