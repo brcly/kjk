@@ -248,9 +248,9 @@ def paint_of(shapes, middle, kind):
     return kind
 
 
-def surfaces(name, step=.08):
-    """The surfaces of one moving part, for both sides of the door."""
-    outline, face, shapes, strip = leaves()[name]
+def surfaces(name, step=.08, shapes=None):
+    """The surfaces of one moving part, for both sides of the door, and the height of its relief."""
+    outline, face, shapes, strip = (shapes or leaves())[name]
     large, small = [s for s in shapes if not hasattr(s.f, 'sides')], [s for s in shapes if hasattr(s.f, 'sides')]
     rim = np.array([0, .006, .012])
     T = triangles(np.arange(-2.80, 2.80, step), np.arange(-.10, 2.95, step))
@@ -315,7 +315,7 @@ def surfaces(name, step=.08):
     P = np.stack([np.c_[a[:, 0], y[edge[:, 0]], a[:, 1]], np.c_[b[:, 0], y[edge[:, 1]], b[:, 1]], np.c_[b[:, 0], zero, b[:, 1]], np.c_[a[:, 0], zero, a[:, 1]]], 1).reshape(-1, 3)
     k = np.arange(len(m))[:, None] * 4
     faces, normal = np.concatenate([k + [0, 1, 2], k + [0, 2, 3]]), np.repeat(np.c_[side[:, 0], zero, side[:, 1]], 4, 0)
-    return joined(out + [turned(DARK if strip else METAL, P, normal, np.stack([P[:, 0] + P[:, 1], P[:, 2]], -1) / 2, faces, way) for way in (-1, 1)])
+    return joined(out + [turned(DARK if strip else METAL, P, normal, np.stack([P[:, 0] + P[:, 1], P[:, 2]], -1) / 2, faces, way) for way in (-1, 1)]), height
 
 
 def edges_of(shape):

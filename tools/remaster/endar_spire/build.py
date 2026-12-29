@@ -1,9 +1,9 @@
-"""Builds the crew quarters, the first corridor, the crossing, the transfer station, the curved corridor and the junction of the Endar Spire as a mod.
+"""Builds the crew quarters, the first corridor, the crossing, the transfer station, the curved corridor, the junction and the north corridor of the Endar Spire as a mod.
 
     build.py <export of the original> <mod folder>
 
 `build.sh` in this folder makes the export, runs this file and bakes the light. The export holds the rooms
-`m01aa_01a.glb`, `m01aa_02a.glb`, `m01aa_03a.glb`, `m01aa_04a.glb`, `m01aa_10.glb` and `m01aa_05a.glb`, and the models of the door, the footlocker, the chair and the pipes. Lengths are metres.
+`m01aa_01a.glb`, `m01aa_02a.glb`, `m01aa_03a.glb`, `m01aa_04a.glb`, `m01aa_10.glb`, `m01aa_05a.glb` and `m01aa_06b.glb`, and the models of the door, the footlocker, the chair and the pipes. Lengths are metres.
 """
 import shutil
 import sys
@@ -16,6 +16,7 @@ sys.path[:0] = [str(HERE.parent), str(HERE)]
 import bays  # noqa: E402
 import bedwall  # noqa: E402
 import bend  # noqa: E402
+import broken  # noqa: E402
 import carried  # noqa: E402
 import corridor  # noqa: E402
 import crossing  # noqa: E402
@@ -26,6 +27,7 @@ import furnishings  # noqa: E402
 import lamps  # noqa: E402
 import junction  # noqa: E402
 import lightmap  # noqa: E402
+import north  # noqa: E402
 import paint  # noqa: E402
 import quarters  # noqa: E402
 import room_file  # noqa: E402
@@ -57,6 +59,10 @@ JUNCTION_LIT, JUNCTION_UNLIT = 4, 1
 JUNCTION_KEPT = (0, 23)
 JUNCTION_DECK = (21,)
 JUNCTION_STAINS = 20
+# The same for the north corridor.
+NORTH_LIT, NORTH_UNLIT = 2, 1
+NORTH_KEPT = (0,)
+NORTH_DECK = (9,)
 PAINTS = {quarters.RED: 'rs_frame', quarters.PALE: 'rs_baypale', quarters.DARK: 'rs_iron',
           quarters.HULL: 'rs_worn', quarters.STEEL: 'rs_rim', quarters.SHADE: 'rs_shaded'}
 
@@ -211,9 +217,9 @@ def original_faces(original):
 def write_models(export, mod):
     """The door has new faces. The footlocker, the chair and the lamps of the door were carried over."""
     leaves = door.leaves()
-    for model, nodes in carried.models().items():
+    for model, nodes in (carried.models() | {'dor_lhr02': broken.nodes()}).items():
         if model == 'dor_lhr01':
-            nodes = {node: door.surfaces(node) + nodes.get(node, []) for node in sorted(leaves)} | {
+            nodes = {node: door.surfaces(node)[0] + nodes.get(node, []) for node in sorted(leaves)} | {
                 node: parts for node, parts in nodes.items() if node not in leaves}
         _, original = room_file.read(export / f'{model}.glb')
         number = {mesh['node'].lower(): mesh['kjk_index'] for mesh in original}
@@ -222,7 +228,7 @@ def write_models(export, mod):
             for n, part in enumerate(parts):
                 meshes.append(dict(name=f'{node}-{n}', template=number[node], texture=part['texture'], points=part['positions'],
                                    normals=part['normals'], uv=part['uv'], faces=part['indices']))
-        room_file.write(mod / 'models' / f'{model}.glb', [number[node] for node in nodes], meshes)
+        room_file.write(mod / 'models' / f'{model}.glb', [number[node] for node in nodes] + [number[node] for node in ('object05',) if model == 'dor_lhr02'], meshes)     # The new leaf has its own screen.
 
 
 def write_paints(folder):
@@ -239,6 +245,8 @@ def write_paints(folder):
     crossing.paints(folder)
     station.paints(folder)
     bend.paints(folder)
+    broken.paints(folder)
+    north.paints(folder)
 
 
 def finish(mod):
@@ -307,6 +315,12 @@ def junction_room(export, mod):
     return passage(export, mod, junction.ROOM, (JUNCTION_LIT, JUNCTION_UNLIT), JUNCTION_KEPT, flat, junction.groups(), junction.SWAP, JUNCTION_KEPT[1], limit=.001, edges=False)
 
 
+def north_room(export, mod):
+    original = room_file.read(export / f'{north.ROOM}.glb')[1]
+    flat = [part | dict(new=True) for part in north.flat(original) + passage_deck(original, NORTH_DECK)]
+    return passage(export, mod, north.ROOM, (NORTH_LIT, NORTH_UNLIT), NORTH_KEPT, flat, north.groups(), north.SWAP, limit=.001, edges=False)
+
+
 def build(export, mod):
     facts, original = room_file.read(export / f'{ROOM}.glb')
     for name in ('rooms', 'models', 'override', 'textures', 'lights'):  # Nothing of an older build stays.
@@ -321,7 +335,7 @@ def build(export, mod):
     room_file.write(mod / 'rooms' / f'{ROOM}.glb', HIDE, meshes, small=True)
     write_models(export, mod)
     write_paints(mod / 'override')
-    places = [(module, one(export, mod)) for module, one in ((corridor, corridor_room), (crossing, crossing_room), (station, station_room), (bend, bend_room), (junction, junction_room))]
+    places = [(module, one(export, mod)) for module, one in ((corridor, corridor_room), (crossing, crossing_room), (station, station_room), (bend, bend_room), (junction, junction_room), (north, north_room))]
     lamps.light_file(mod / 'lights/end_m01aa.toml', facts['room_offset'],
                      [(module.ROOM, module.LEVEL, place, module.lights(place), module.DARKENED) for module, place in places])
     (mod / 'lighting').mkdir(exist_ok=True)

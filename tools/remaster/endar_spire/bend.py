@@ -15,7 +15,6 @@ from corridor import LOWER, PLAIN, SLOPE, STRIP, UPPER, down, wall
 from fittings import over_lamps, service
 from lamps import UP
 from quarters import DARK, SHADE
-from relief import tube
 
 ROOM = 'm01aa_10'
 LEVEL = .50                         # The brightness of the whole room.
@@ -32,6 +31,8 @@ STRETCHES = [(0, 2.12, 2), (2.55, 6.84, 4), (7.27, A, 2), (B, 19.38, 2), (19.81,
 RIBS = [(2.12, 2.55), (6.84, 7.27), (19.38, 19.81)]
 WELLS = [(1.06, 3.61), (5.78, 8.33), (18.32, 20.87)]
 STRAIGHT = [(0, A), (B, END)]
+# The rails that carry the grates, as distances from the middle, paint and heights.
+RAILS = ((2.151, 2.206, 'h2_alloy', -1.355, -1.273), (2.482, 2.537, 'h2_alloy', -1.355, -1.273), (2.142, 2.62, 'h2_iron', -1.378, -1.345))
 # The outer wall of the bend, as pairs of the degrees where a stretch begins and ends, with its number of panels.
 OUTER = {'upper': [(0, 90, 16)], 'slope': [(0, 90, 11)], 'lower': [(0, 24, 3), (26.7, 63.2, 4), (65.9, 90, 3)], 'strip': [(0, 90, 15)], 'cornice': [(0, 90, 11)]}
 STRIPES = [(24, 26.7), (63.2, 65.9)]  # The red stripes on its lower wall.
@@ -261,7 +262,7 @@ def grates():
             count = round((b - a) / scale / .1059)
             for x in a + (np.arange(count) + .5) * (b - a) / count:
                 out.append(bar | dict(positions=bar['positions'] * [side * scale, side, 1] + [x, 0, 0], normals=bar['normals'] * [side, side, 1]))
-        for d0, d1, texture, low, high in ((2.151, 2.206, 'h2_alloy', -1.355, -1.273), (2.482, 2.537, 'h2_alloy', -1.355, -1.273), (2.142, 2.62, 'h2_iron', -1.378, -1.345)):
+        for d0, d1, texture, low, high in RAILS:
             out.append(trims.block(texture, (0, min(side * d0, side * d1), low), (END, max(side * d0, side * d1), high), (2, 1), .003))
     return out
 

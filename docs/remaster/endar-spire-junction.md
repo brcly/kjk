@@ -100,9 +100,8 @@ The fight was not played, and no second person has reviewed the room.
 
 ## Differences that are left
 
-- The corridors to the north and the west are still the original rooms. They look blue beside the new junction, and a hard edge shows on the deck where they begin.
+- The corridor to the west is still the original room. It looks blue beside the new junction, and a hard edge shows on the deck where it begins.
 - The view straight up is 20% darker than the original's. The pipes beside the middle square are the darkest part of it.
-- The damaged door is still the original's flat model. The other round doors have a new model.
 - The pale edge under the ceiling is about 40% too bright in the south arm.
 - The grates are about 40% too dark.
 - The deck in the middle is up to 40% too dark in some places and up to 60% too bright in others. The original has soft dark and pale patches there, and the new deck is more even.
