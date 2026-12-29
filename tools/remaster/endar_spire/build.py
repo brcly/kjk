@@ -1,9 +1,9 @@
-"""Builds the crew quarters, the first corridor and the crossing of the Endar Spire as a mod.
+"""Builds the crew quarters, the first corridor, the crossing and the transfer station of the Endar Spire as a mod.
 
     build.py <export of the original> <mod folder>
 
 `build.sh` in this folder makes the export, runs this file and bakes the light. The export holds the rooms
-`m01aa_01a.glb`, `m01aa_02a.glb` and `m01aa_03a.glb`, and the models of the door, the footlocker, the chair and the pipes. Lengths are metres.
+`m01aa_01a.glb`, `m01aa_02a.glb`, `m01aa_03a.glb` and `m01aa_04a.glb`, and the models of the door, the footlocker, the chair and the pipes. Lengths are metres.
 """
 import shutil
 import sys
@@ -27,6 +27,7 @@ import lightmap  # noqa: E402
 import paint  # noqa: E402
 import quarters  # noqa: E402
 import room_file  # noqa: E402
+import station  # noqa: E402
 import trims  # noqa: E402
 from relief import Curve, Relief, box, layout, lines  # noqa: E402
 
@@ -41,6 +42,9 @@ CORRIDOR_KEPT = (2, 3, 45, 47)
 CROSSING_LIT, CROSSING_UNLIT = 41, 4
 CROSSING_KEPT = (2, 7, 63, 64, 66)
 CROSSING_DECK = (55, 56)
+# The same for the transfer station. The backs of its lockers and the frame in the north doorway stay.
+STATION_LIT, STATION_UNLIT = 3, 14
+STATION_KEPT = (17, 19, 29, 32, 38)
 PAINTS = {quarters.RED: 'rs_frame', quarters.PALE: 'rs_baypale', quarters.DARK: 'rs_iron',
           quarters.HULL: 'rs_worn', quarters.STEEL: 'rs_rim', quarters.SHADE: 'rs_shaded'}
 
@@ -80,6 +84,18 @@ def corners_of(parts, texture):
     return np.concatenate([part['positions'][part['indices']] for part in parts if part['texture'] == texture])
 
 
+LAYERS = 'rs_shadow', 'rs_deepshade'
+
+
+def layer(mesh, room, template, texture='rs_shadow'):
+    """A mesh of soft shadows. All its points share one texel of the room's light texture, because black paint shows no light.
+
+    The bake takes a layer without a light texture for a solid sheet. It then stores black light behind the layer, which
+    shows when ray tracing is off.
+    """
+    return mesh | dict(name=f'side-{texture}', template=template, texture=texture, lightmap=f'{room}_cab', uv2=np.zeros((len(mesh['points']), 2)))
+
+
 def solid_meshes(parts, room=ROOM, templates=(LIT, UNLIT)):
     """One mesh for each part that was carried over. New parts of one material are one mesh."""
     lit = [part for part in parts if part.get('lightmap')]
@@ -97,7 +113,8 @@ def solid_meshes(parts, room=ROOM, templates=(LIT, UNLIT)):
         else:
             meshes.append((part['texture'], light, mesh))
     meshes += [(texture, light, joined(group)) for (texture, light), group in groups.items()]
-    return [mesh | dict(name=f'cab-{n}-{texture}', template=templates[0 if light else 1], texture=texture, lightmap=f'{room}_cab' if light else None)
+    return [layer(mesh, room, templates[0], texture) | dict(name=f'cab-{n}-{texture}') if texture in LAYERS else
+            mesh | dict(name=f'cab-{n}-{texture}', template=templates[0 if light else 1], texture=texture, lightmap=f'{room}_cab' if light else None)
             for n, (texture, light, mesh) in enumerate(meshes)]
 
 
@@ -148,7 +165,7 @@ def side_meshes(groups, paints, room=ROOM, template=LIT):
 def shadows(soft, crown):
     """The soft shadows that the original paints round its panels, and the one on the ceiling before the bed wall."""
     meshes = [part.mesh(quarters.SHADOW, None) for part in soft] + [bays.ceiling_shade(crown)]
-    return joined(meshes, name='side-rs_shadow', template=UNLIT, texture='rs_shadow', lightmap=None, uv2=None)
+    return layer(joined(meshes), ROOM, LIT)
 
 
 def original_faces(original):
@@ -208,6 +225,7 @@ def write_paints(folder):
     door.paints(folder)
     corridor.paints(folder)
     crossing.paints(folder)
+    station.paints(folder)
 
 
 def finish(mod):
@@ -224,7 +242,7 @@ def passage(export, mod, room, templates, kept, parts, groups, swap, **slim):
     parts = [part | dict(texture=swap.get(part['texture'], part['texture'])) for part in parts]
     meshes = solid_meshes(parts, room, templates)
     soft = [way(wall.mesh(quarters.SHADOW, None)) for walls, way in groups for wall in walls if wall.uvs is not None]
-    meshes.append(joined(soft, name='side-rs_shadow', template=templates[1], texture='rs_shadow', lightmap=None, uv2=None))
+    meshes.append(layer(joined(soft), room, templates[0]))
     paints = PAINTS | {quarters.HULL: corridor.PLAIN, corridor.PERFORATED: 'rs_perforated', corridor.MAROON: 'rs_maroon'}
     paints = {kind: swap.get(name, name) for kind, name in paints.items()}
     meshes += side_meshes([([wall for wall in walls if wall.uvs is None], way) for walls, way in groups], paints, room, templates[0])
@@ -237,7 +255,7 @@ def passage(export, mod, room, templates, kept, parts, groups, swap, **slim):
 
 def corridor_room(export, mod):
     boxes, stand = corridor.housings(room_file.read(export / f'{corridor.ROOM}.glb')[1], [(side, a, b) for side in (-1, 1) for a, b in corridor.RIBS], (lambda p: p, lambda p: p))
-    flat = [part | dict(new=True) for part in corridor.ceiling() + corridor.cheeks() + corridor.hatch()]
+    flat = [part | dict(new=True) for part in corridor.ceiling() + corridor.cheeks() + corridor.hatch() + corridor.shades()]
     groups = [(corridor.walls() + corridor.ribs() + corridor.pipes(), corridor.turned)]
     groups += [(shapes, lambda mesh, turn=turn, shift=shift: corridor.moved(mesh, turn, shift)) for shapes, turn, shift in corridor.loose()]
     return passage(export, mod, corridor.ROOM, (CORRIDOR_LIT, CORRIDOR_UNLIT), CORRIDOR_KEPT, corridor.on_ribs(carried.corridor(), stand) + boxes + flat, groups, corridor.SWAP)
@@ -255,9 +273,13 @@ def crossing_deck(original):
 
 def crossing_room(export, mod):
     original = room_file.read(export / f'{crossing.ROOM}.glb')[1]
-    flat = [part | dict(new=True) for part in crossing.flat(original) + crossing_deck(original)]
+    flat = [part | dict(new=True) for part in crossing.flat(original) + crossing_deck(original) + crossing.shades()]
     return passage(export, mod, crossing.ROOM, (CROSSING_LIT, CROSSING_UNLIT), CROSSING_KEPT, carried.corridor('crossing') + flat, crossing.groups(), crossing.SWAP,
                    limit=.001, edges=False)  # Otherwise the file is too large for a mod package.
+
+
+def station_room(export, mod):
+    return passage(export, mod, station.ROOM, (STATION_LIT, STATION_UNLIT), STATION_KEPT, station.parts(), station.groups(), {corridor.PLAIN: 'rs_worn'})
 
 
 def build(export, mod):
@@ -274,7 +296,7 @@ def build(export, mod):
     room_file.write(mod / 'rooms' / f'{ROOM}.glb', HIDE, meshes, small=True)
     write_models(export, mod)
     write_paints(mod / 'override')
-    places = [(module, one(export, mod)) for module, one in ((corridor, corridor_room), (crossing, crossing_room))]
+    places = [(module, one(export, mod)) for module, one in ((corridor, corridor_room), (crossing, crossing_room), (station, station_room))]
     lamps.light_file(mod / 'lights/end_m01aa.toml', facts['room_offset'],
                      [(module.ROOM, module.LEVEL, place, module.lights(place), module.DARKENED) for module, place in places])
     (mod / 'lighting').mkdir(exist_ok=True)

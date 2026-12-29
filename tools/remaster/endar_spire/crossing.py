@@ -13,7 +13,7 @@ import corridor
 import paint
 import trims
 from corridor import HULL, JOINT, LOWER, MAROON, PERFORATED, PLAIN, SLOPE, STRIP, UPPER, down, near, plate, upright, wall
-from fittings import Door, service
+from fittings import Door, dimmed, over_lamps, service, veil
 from lamps import UP
 from quarters import DARK, RED, SHADE
 from relief import Curve, Grid, Relief, lines, tube
@@ -25,11 +25,12 @@ SOUTH, NORTH, EAST = -27.52, 17.16, 14.39
 TURNS = (-2.185, 7.765)             # Where the two round corners leave the main corridor.
 MOUTH = 4.99                        # Where they reach the branch.
 ENTRY = (-15.58, -9.46)             # The opening of the first corridor in the west wall.
+DEAD = [('main', -1, -15.58), ('main', 1, .40), ('main', 1, 3.05)]    # The stretches of wall without a burning lamp.
 FINS = (2.53, 3.05)                 # The dark strip in the west wall.
 EDGE = [(2.615, -1.275), (2.615, -1.115), (2.625, -1.085), (2.652, -1.055)]  # The red edge over the grates.
-LEVEL = .375                        # The brightness of the original's own lamps that stay.
-WHITE = np.array([.70, .705, .65])  # Dimmer and less blue than the first corridor's lamps, as in the original.
-SWAP = corridor.SWAP | {'h3_grate': 'rs_slat', 'rs_maroon': 'rs_wine'}  # The grates of the original are plain plates without holes.
+LEVEL = .33                         # The brightness of the whole room. The bake makes all lamps stronger or weaker until the room reaches it.
+WHITE = np.array([.58, .68, .73])  # The light of the lamps, as red, green and blue.
+SWAP = corridor.SWAP | {'h2_passdeck': 'h2_passdeck', 'h2_frame': 'rs_shadered', 'h3_grate': 'rs_louvre', 'rs_maroon': 'rs_wine'}  # The grates of the original are plain plates without holes.
 
 # The stretches of wall between the ribs, with the number of panels of each one.
 STRETCHES = {
@@ -232,7 +233,7 @@ def entry():
     put('rs_umber', -5.42, -2.58, south - .02, north + .02, -1.31, -1.272, 1, .001)
     for x0, x1 in ((-3.88, -3.45), (-3.28, -2.87)):                      # The two red plates.
         for y0, y1 in ((middle[0], -12.52), (-12.51, middle[1])):
-            put('rs_frame', x0, x1, y0, y1, -1.30, -1.264, 1, .006)
+            put('rs_wine', x0, x1, y0, y1, -1.30, -1.264, 1, .006)
     for x0, x1 in ((-5.07, -4.65), (-4.48, -4.05)):                      # The two rows of bright plates.
         put('rs_iron', x0, x1, *middle, -1.30, -1.266, 1)
         at = np.linspace(*middle, 5)
@@ -256,7 +257,7 @@ def entry():
             for x in (-4.85, -4.61):
                 put('rs_iron', x - .040, x + .040, y - .042, y + .042, 1.5605, 1.58, -1, .002)
     for x in (-4.29, -4.035, -3.785, -3.535):
-        put('rs_frame', x - .064, x + .064, -15.12, -9.91, 1.574, 1.60, -1, .006)
+        put('rs_wine', x - .064, x + .064, -15.12, -9.91, 1.574, 1.60, -1, .006)
     return out
 
 
@@ -504,7 +505,7 @@ def corner_wall(corner):
         out.append(corner.ring(d, 2.35 - radius, radius, DARK))
         for turn in (.18, .52, .86):
             at = corner.point(d, turn + np.array([-.010, -.009, .009, .010]), 2.35 - radius)
-            out.append(tube(at, [radius, radius * 1.18, radius * 1.18, radius], SHADE, 12))
+            out.append(tube(at, [radius, radius * 1.18, radius * 1.18, radius], DARK, 12))
     for turn in (.24, .50, .76):                                                      # The clamps that carry the pipes.
         out.append(tube(corner.point(np.array([1.42, 2.62]), turn, 2.17), .018, DARK, 8))
     return out
@@ -604,7 +605,7 @@ def pipes():
     for (way, side), runs in RUNS.items():
         for a, b in runs:
             for y, radius in corridor.CHANNEL:
-                (main if way == 'main' else branch).extend(corridor.pipe(rng, a, b, side * y, 2.35 - radius, radius, DARK))
+                (main if way == 'main' else branch).extend(corridor.pipe(rng, a, b, side * y, 2.35 - radius, radius, DARK, DARK))
     return [('main', [sagged('main', p) for p in main]), ('branch', [sagged('branch', p) for p in branch])]
 
 
@@ -629,6 +630,20 @@ def rubble():
         part['indices'][wrong] = part['indices'][wrong][:, ::-1]
         part['normals'][part['indices'].reshape(-1)] = np.repeat(n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9), 3, 0)
         out.append(part)
+    return out
+
+
+def shades():
+    """The shadow over the line of lamps, and the dark bay with the fins. The opening of the first corridor and that bay have no lamps that burn."""
+    out = []
+    for (way, side), runs in STRETCHES.items():
+        broken = lambda side, x, table=BROKEN_UPPER.get((way, side), {}): near(table, x)
+        out += [placed(way, part) for part in over_lamps(UPPER, [(side, *run) for run in runs if (way, side, run[0]) not in DEAD], broken)]
+    # The share of its brightness that the wall keeps along the bay, from the south to the north. The original is darkest beside the fins.
+    along = [0, .1, .3, .5, .7, .85, 1]
+    for line, keeps, lift in ((UPPER, [.82, .69, .64, .62, .73, .84, .95], 0), (LOWER, [.93, .84, .72, .70, .84, .93, 1], .10)):
+        dark = lambda share, s, keeps=keeps, lift=lift: dimmed(np.minimum(1, np.interp(share, along, keeps) + lift * np.clip(s / 2.2, 0, 1) ** 2))
+        out.append(placed('main', veil(line, 1, .41, 5.16, dark, .045, 'rs_deepshade', .16)))
     return out
 
 
@@ -691,14 +706,16 @@ def lights(offset):
             if way == 'main':
                 lamp(place(way, x, side * 3.62, 1.52), WHITE * .5, 2.2, face(way, -side * .4, -.92), along[way], .2)
     # The bright plates in the floor of the entry, and the lamps round both doors.
-    lamp((-4.2, -12.52, -1.20), WHITE * .4, 4.2, (.6, 0, .8), (0, 1, 0), 1.8, air=.2)
+    lamp((-4.2, -12.52, -1.20), WHITE * 1.0, 4.2, (.6, 0, .8), (0, 1, 0), 1.8, air=.2)
+    lamp((-3.4, -12.52, .5), WHITE * .75, 3.6, (-1, 0, -.1), (0, 1, 0), 1.6)  # The deck and the lamps light the doors at both ends.
+    lamp((CENTRE, 14.9, .5), WHITE * .75, 3.6, (0, 1, -.1), (1, 0, 0), 1.6)
     for side in (-1, 1):
         lamp((CENTRE + side * 2.35, 17.25, .1), WHITE * .45, 2.2, (0, -1, 0), UP, .5)
     return out
 
 
 # Where the original's own lamps go dark.
-DARKENED = [(('lhr_lit01', 'lhr_lit02', 'hidden lamp'), at, 5.9) for at in
+DARKENED = [(corridor.SHIP_LAMPS, at, 5.9) for at in
             [(x, y, .3) for y in (-24.5, -18.5, -12.5, -6.5, -.5, 5.5, 11.5, 16.0) for x in (0,)] + [(8.0, 2.79, .3), (13.0, 2.79, .3)]]
 
 
@@ -707,6 +724,7 @@ def paints(folder):
     side = 64
     v = abs(np.linspace(-1, 1, side))[:, None]
     tone = (1 - .35 * v ** 4) * np.ones((1, side))
-    corridor.tinted(folder, PLAIN, 'rs_slat', .72)
+    corridor.tinted(folder, PLAIN, 'rs_louvre', .72)
+    corridor.tinted(folder, 'h2_frame', 'rs_shadered', .72)    # The walls round the doors lie in shadow.
     corridor.tinted(folder, 'rs_frame', 'rs_wine', .85)       # The strip under the lamps.
     paint.tga(folder / 'rs_dim.tga', np.array([.245, .215, .140]) * tone[..., None])

@@ -22,12 +22,12 @@ def grid_part(grid, number, texture, tile=2.0):
     return [dict(texture=texture, lightmap='x', positions=got['points'], normals=got['normals'], uv=got['uv'], indices=got['faces'], own=got['uv2'])]
 
 
-def arches():
-    """The three arches. Their curve goes through the corners of the original's arch and has no corners itself."""
+def arches(places=quarters.ARCHES, shift=(0, 0, 0), back=quarters.BACK):
+    """The three arches. Their curve goes through the corners of the original's arch and has no corners itself. `shift` brings them to another room."""
     paints_of = {quarters.RED: ARCH_RED, quarters.PALE: ARCH_PALE, quarters.DARK: DARK, quarters.STEEL: STEEL, quarters.SHADE: 'rs_channel'}
     parts = []
-    for middle, end in quarters.ARCHES:
-        body, glass = quarters.arch(middle, end)
+    for middle, end in places:
+        body, glass = quarters.arch(middle, end, back)
         for number, texture in paints_of.items():
             parts += grid_part(body, number, texture)
         for lamp in glass:
@@ -35,7 +35,7 @@ def arches():
             uv = lamp['uv'] % 1 if texture == GLOW else lamp['uv']
             parts.append(dict(texture=texture, lightmap=None, glow=[1] * 3, positions=lamp['points'], normals=lamp['normals'],
                               uv=np.stack([np.full(len(uv), .5), uv[:, 1]], -1), indices=lamp['faces'], own=lamp['uv']))
-    return parts
+    return [part | dict(positions=np.asarray(part['positions']) + shift) for part in parts]
 
 
 def wall():
@@ -129,8 +129,10 @@ def paints(folder):
     # Soft shadows. V is the darkness.
     dark = ((np.arange(64) + .5) / 64)[:, None] * np.ones((1, 64))
     paint.tga(f'{folder}/rs_shadow.tga', np.concatenate([np.full((64, 64, 3), .02), .62 * dark[..., None]], -1))
-    with open(f'{folder}/rs_shadow.txi', 'w') as f:
-        f.write('decal 1\n')
+    paint.tga(f'{folder}/rs_deepshade.tga', np.concatenate([np.full((64, 64, 3), .02), .90 * dark[..., None]], -1))    # For dark places on decks and walls.
+    for name in ('rs_shadow', 'rs_deepshade'):
+        with open(f'{folder}/{name}.txi', 'w') as f:
+            f.write('decal 1\n')
     # The glass has a soft reflection of the room's lamps, and dust along its edges.
     side = 512
     u = (np.arange(side) + .5) / side

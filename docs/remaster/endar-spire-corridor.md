@@ -86,26 +86,42 @@ All six corrections were made. This table compares the pictures from the fixed c
 
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
-| Out of the quarters | 109 and 111 | 30% and 29% |
-| Back towards the quarters | 118 and 116 | 23% and 23% |
-| The damaged side | 102 and 99 | 29% and 36% |
-| The whole side | 139 and 140 | 21% and 16% |
-| The deck | 114 and 115 | 10% and 12% |
-| Overhead | 121 and 111 | 23% and 25% |
+| Out of the quarters | 108 and 113 | 31% and 29% |
+| Back towards the quarters | 116 and 118 | 24% and 25% |
+| The damaged side | 107 and 104 | 28% and 34% |
+| The whole side | 142 and 141 | 17% and 15% |
+| The deck | 116 and 115 | 13% and 15% |
+| Overhead | 120 and 113 | 22% and 25% |
 
 These differences are left.
 
-- The original paints soft dark shadows on the wall panels close to the ribs and in the middle of the damaged bay. The new light is more even there.
+- The original paints soft dark shadows on the wall panels in the middle of the damaged bay. The new light is more even there.
 - The tall lamps on the ribs stand in wide grey hoods in the original. The hoods of the first version, which stayed, are narrower.
 - One red ceiling plate over the damage is dented in the original. The new one is flat.
 - The lower panel to the right of the damage is twisted in the original. The new one is straight.
 - The covers on the deck have clean edges. The brief asked for torn ones.
-- The deck is a little bluer than the original's.
+- The deck close to the player is a little lighter than the original's. It is (101, 124, 131), and the original has (90, 117, 121).
+- The round door is darker than the original's. Its pale face is (105, 108, 102), and the original has (148, 152, 150).
 
 ## Changes after the crossing was built
 
-The red paint is warmer and brighter now, because it was darker and more purple than the original's. The red wall round the far door was (48, 25, 35) and is (70, 35, 43). The original has (100, 44, 50). The round doors are grey instead of cream. The mean brightness of the six views moved by at most 5 from the first table.
+The red paint is warmer and brighter now, because it was darker and more purple than the original's. The red wall round the far door was (48, 25, 35) and is (70, 35, 43). The original has (100, 44, 50). The round doors are grey instead of cream. The table above has the numbers of the newest build.
 
 The ring of lamps round the hatch now also stands on the side of the crew quarters. In the original both rings belong to this corridor. Before, a dark band was visible there. The ring is a mirror image of the one on the corridor's side, and its shape follows the straight edges of the opening. `hatch` in `corridor.py` builds it.
 
 The tall lamps stand in pale housings with the original's flat faces instead of dark boxes. The builder reads the faces from the player's own game. Two lamps on the left wall lean, as in the original. The slats of the ribs stop at the housings.
+
+## The shadow over the lamps
+
+The original paints a soft shadow on the upper wall, right above the line of lamps. The new wall was too bright there. On the whole side it had a brightness of 161 to 184, and the original has 74 to 94. The builder now lays a soft dark layer over that part of the wall, and the brightness is 86 to 135. `over_lamps` in `fittings.py` builds it for both corridors.
+
+## The light after the station was built
+
+The light of both corridors was corrected together with the light of the transfer station.
+
+- The original's own ship lamps were still on. The mod colours these lamps blue for the crew quarters, so they made the corridors blue. `SHIP_LAMPS` in `corridor.py` names them, and they are off now in both corridors and in the station. The new lamps have a light blue-white colour instead.
+- The amber display on each round door counted as a lamp and made the wall beside it yellow. It gives no light now.
+- The lamps overhead and in the walls looked light grey under ray tracing. Their glass has a map of its glow now (`shining` in `corridor.py`), and it looks white, as in the original.
+- `LEVEL` sets the brightness of a room. The bake makes all lamps of the room stronger or weaker until the room reaches it.
+- The deck of this corridor is 13% darker than that of the crossing. The sunk fields in both decks are a little paler than the rest of the deck, as in the original.
+- The soft shadow over the lamps left dark spots between the wall panels when ray tracing was off. The bake took the shadow for a solid sheet. `layer` in `build.py` prevents this in all four rooms.

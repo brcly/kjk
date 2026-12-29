@@ -92,33 +92,34 @@ This table compares the pictures from the fixed cameras. The first number in eac
 
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
-| Out of the first corridor | 92 and 86 | 29% and 34% |
-| Towards the north door | 108 and 99 | 28% and 25% |
-| Back from the north door | 111 and 103 | 25% and 23% |
-| The branch | 94 and 68 | 34% and 40% |
-| The southern corner | 103 and 89 | 35% and 33% |
-| The south end | 61 and 41 | 61% and 76% |
-| The strip of fins | 111 and 87 | 25% and 29% |
-| The deck | 97 and 95 | 14% and 11% |
-| Overhead | 77 and 70 | 59% and 55% |
-| The entry | 98 and 88 | 40% and 38% |
+| Out of the first corridor | 87 and 86 | 34% and 34% |
+| Towards the north door | 104 and 99 | 30% and 25% |
+| Back from the north door | 101 and 103 | 27% and 23% |
+| The branch | 77 and 68 | 38% and 40% |
+| The southern corner | 90 and 89 | 37% and 33% |
+| The south end | 37 and 41 | 84% and 76% |
+| The strip of fins | 87 and 87 | 36% and 29% |
+| The deck | 92 and 95 | 16% and 11% |
+| Overhead | 73 and 70 | 59% and 55% |
+| The entry | 90 and 88 | 40% and 38% |
 
 This table compares the middle colour of the same spots. The three numbers are red, green and blue from 0 to 255.
 
 | Spot | New crossing | Original |
 | --- | --- | --- |
-| Red strip | 38, 18, 25 | 44, 29, 29 |
-| Red ceiling plate | 48, 25, 28 | 42, 27, 29 |
-| Deck | 77, 90, 90 | 86, 98, 98 |
-| Grate | 45, 57, 63 | 58, 66, 67 |
-| Door | 128, 146, 157 | 115, 116, 112 |
-| Wall panel beside the strip of fins | 123, 141, 145 | 67, 74, 72 |
+| Red strip | 31, 16, 19 | 44, 29, 29 |
+| Red ceiling plate | 43, 25, 27 | 42, 27, 29 |
+| Deck | 84, 104, 107 | 86, 98, 98 |
+| Grate | 40, 51, 53 | 58, 66, 67 |
+| Door | 107, 111, 99 | 115, 116, 112 |
+| Lower wall south of the strip of fins | 60, 71, 67 | 59, 66, 65 |
+| Lower wall north of the strip of fins | 77, 89, 85 | 81, 89, 84 |
 
 These checks were made at 1600 by 900 with ray tracing on.
 
 - The game holds 60 frames per second in the measured places.
-- The game uses 1568 MiB of video memory in this area with all three new rooms.
-- 18 of about 5.5 million test rays leave the main corridor through hairline slits at the round corners.
+- The game uses 2080 MiB of video memory in this area with all four new rooms.
+- 6 of about 5.4 million test rays leave the main corridor through hairline slits at the round corners.
 - The player walks to the same places as in the original.
 - The door to the first corridor opens. The scene with the Sith troopers plays in the new room. Both were checked before the last change of the light and the lamps.
 - The north door is locked until that fight is won. It was not checked open.
@@ -131,6 +132,15 @@ The newest work of the kjk team was merged on 28 December 2026, and the light wa
 
 These differences are left.
 
-- The wrecked ends and the wall opposite the branch are brighter than the original's.
-- The door to the first corridor is a little lighter and bluer than the original's on this side.
+- The branch is a little brighter than the original's. Its mean brightness is 77, and the original has 68.
 - The big smooth panels at the round corners are plain, as in the original. They look empty beside the detailed panels.
+
+## The shadow over the lamps
+
+The upper walls now have the soft shadow above the line of lamps that the first corridor has. The notes of that corridor explain it. The opening of the first corridor has no lamps and no shadow.
+
+## The light after the station was built
+
+The light of this room was corrected again. The south end had a mean brightness of 61 and has 37 now. The original has 41. The notes of the first corridor explain what changed. The entry and the north door have a light of their own, because both became too dark. The red walls round both doors have a darker red.
+
+The bay with the strip of fins has no lamps that burn, but its walls were as bright as the others. A soft dark layer now lies over its upper and lower walls. It is darkest beside the fins. The brightness of these walls is within 7% of the original's.

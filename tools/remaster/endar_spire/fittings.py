@@ -289,3 +289,50 @@ class Band:
             # All pieces share one place on the light texture, which is the band as seen from the front.
             out.append(dict(texture=texture, lightmap='x', positions=points, normals=normals, uv=flat, indices=faces, own=own))
         return out
+
+
+def veil(line, side, a, b, dark, above=.022, texture='rs_shadow', step=.05):
+    """A soft shadow over a stretch of wall between two places along the room. The original paints such shadows into its light.
+
+    `line` goes up the wall as (distance from the middle, height). `dark` gives the darkness from 0 to 1 for a share of the
+    way from `a` to `b` and a length up the line. The part has the room's length as X and its width as Y.
+    """
+    curve = Curve(line, round_m=.05)
+    along = np.linspace(0, curve.length, 25)
+    slope = np.gradient(curve.at(along), along, axis=0)
+    inward = np.stack([-abs(slope[:, 1]), slope[:, 0] * np.where(slope[:, 1] < 0, -1, 1)], -1)  # Down from an upper wall, up from a lower one.
+    points = curve.at(along) + inward * above
+    count = max(2, round(abs(b - a) / step)) if abs(b - a) < 1 or step != .05 else 9
+    share, k = np.meshgrid(np.linspace(0, 1, count), np.arange(25))
+    place = np.stack([a + (b - a) * share, side * points[k, 0], points[k, 1]], -1).reshape(-1, 3)
+    normals = np.stack([0 * share, side * inward[k, 0], inward[k, 1]], -1).reshape(-1, 3)
+    n = (np.arange(24)[:, None] * count + np.arange(count - 1)).reshape(-1, 1)
+    faces = np.concatenate([n + [0, 1, count + 1], n + [0, count + 1, count]])
+    turn = np.cross(place[faces[:, 1]] - place[faces[:, 0]], place[faces[:, 2]] - place[faces[:, 0]])
+    back = (turn * normals[faces[:, 0]]).sum(1) < 0
+    faces[back] = faces[back][:, ::-1]
+    v = np.clip(dark(share, along[k]) * np.ones(share.shape), .02, .98).ravel()
+    return dict(texture=texture, lightmap=False, new=True, positions=place, normals=normals, uv=np.c_[np.full(len(v), .5), v], indices=faces)
+
+
+def dimmed(share):
+    """How dark `rs_deepshade` must be, so that a surface keeps this share of its brightness on the screen."""
+    return (1 - np.asarray(share, float) ** 2.2) / .90
+
+
+def over_lamps(line, sides, broken):
+    """The shadow on the upper wall right over the line of lamps, on every stretch with whole panels.
+
+    `sides` has the side and the ends and the number of panels of each stretch. `broken` tells whether a panel is gone.
+    """
+    parts = []
+    for side, a, b, count in sides:
+        at = np.linspace(a, b, count + 1)
+        run = []
+        for x0, x1 in [*zip(at, at[1:]), (None, None)]:
+            if x0 is not None and not broken(side, x0):
+                run += [x0, x1]
+            elif run:
+                parts.append(veil(line, side, run[0] + .01, run[-1] - .01, lambda share, s: .92 * np.interp(s, [0, .12, .45, .85], [1, .97, .62, 0]), .045))
+                run = []
+    return parts

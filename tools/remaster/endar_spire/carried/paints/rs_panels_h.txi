@@ -1,0 +1,7 @@
+parallax_depth 0.01
+parallax_fade_near 2.5
+parallax_fade_far 6.5
+parallax_shadow 0.55
+height_occlusion 0.65
+height_occlusion_specular 0.55
+height_lamp_shadows 0

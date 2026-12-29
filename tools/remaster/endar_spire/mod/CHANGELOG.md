@@ -5,4 +5,8 @@
 - The crew quarters have new walls, arches, beds, sofas, desks and lamps.
 - The first corridor has new walls, ribs, pipes and lamps.
 - The crossing has new walls, round corners, lamps and wreckage.
+- The transfer station has new arches, walls, consoles, lamps and a new table.
+- The transfer station also has new crates, and its deck has pale pools of light.
+- The walls of both corridors have a soft shadow above the line of lamps.
+- The lamps in both corridors are white, and the wrecked ends of the crossing are dark.
 - The round doors, the footlocker and the chair have new models.

@@ -5,18 +5,19 @@ along Y, so every wall is built in a frame that is turned by 90 degrees and is t
 In that frame, `along` is minus the X of the room. Lengths are metres.
 """
 import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
 
 import carried
 import paint
 import trims
-from fittings import Door, louvred, service
+from fittings import Door, louvred, over_lamps, service
 from lamps import UP
 from quarters import DARK, HULL, PALE, RED, SHADE
 from relief import Curve, Relief, Rim, lines, rounded, tube
 from trims import block
 
 ROOM = 'm01aa_02a'
-SWAP = {'rs_frame': 'rs_crimson', 'h2_claret': 'h2_crimson', 'h2_frame': 'h2_redwall',  # The red is warmer and brighter here than in the crew quarters.
+SWAP = {'h2_passdeck': 'rs_corrdeck', 'rs_frame': 'rs_crimson', 'h2_claret': 'h2_crimson', 'h2_frame': 'h2_redwall',  # The red is warmer and brighter here than in the crew quarters.
         'h2_seal': 'rs_seal', 'h2_oxide': 'rs_oxide', 'h2_hull': 'rs_hull'}  # These are the same pictures under two names.
 MAROON = 8  # The dark red of the strips under the lamps.
 PERFORATED = 7  # The next number after the paints of quarters.py.
@@ -31,10 +32,13 @@ ENDS = (-9.23, 9.60)
 PLAIN = 'rs_hall'  # The pale enamel of the corridor.
 JOINT = .045
 ALONG_X = (1, 0, 0)
-WHITE = np.array([.92, .98, .97])  # Whiter than the lamps of the crew quarters.
-LEVEL = .375  # The brightness of the whole room.
+WHITE = np.array([.78, .92, 1.05])
+LEVEL = .495  # The brightness of the whole room. The bake makes all lamps stronger or weaker until the room reaches it.
+# Every kind of lamp that the original has here. kinds.toml makes their light blue, which is right for the crew quarters only. The small
+# amber display on each round door counts as a lamp too, and it painted the wall round the door yellow.
+SHIP_LAMPS = ('lhr_lit01', 'lhr_lit02', 'lhr_red01', 'lhr_trim03', 'lhr_wall01', 'lhr_wall04', 'lhr_wall05', 'lhr_wall06', 'lhr_wall09', 'lhr_panl01', 'lhr_dor01', 'lhr_dor02', 'hidden lamp')
 # Where the original's own lamps go dark.
-DARKENED = [(('lhr_lit01', 'lhr_lit02', 'hidden lamp'), (x, 0, .3), 5.9) for x in (-5.0, 0, 5.0)]
+DARKENED = [(SHIP_LAMPS, (x, 0, .3), 5.9) for x in (-5.0, 0, 5.0)]
 
 
 def bays():
@@ -351,6 +355,11 @@ def cheeks():
     return out
 
 
+def shades():
+    """The shadow over the line of lamps."""
+    return over_lamps(UPPER, [(side, *bay) for side in (-1, 1) for bay in bays()], lambda side, x: side > 0 and near(GONE_UPPER, x))
+
+
 HATCH = -9.6545  # The middle of the round door to the crew quarters.
 
 
@@ -399,12 +408,12 @@ def hatch():
 CHANNEL = ((1.53, .050), (1.67, .075), (1.84, .050), (1.98, .075), (2.15, .060), (2.31, .080), (2.48, .055))  # The pipes in the dark channel, as their place across and their radius.
 
 
-def pipe(rng, x0, x1, y, z, radius, kind):
+def pipe(rng, x0, x1, y, z, radius, kind, sleeve=SHADE):
     """A pipe along the room, with sleeves at uneven steps."""
     ends = np.linspace(-x0, -x1, 2 if x1 - x0 < 3 else 5)
     out = [tube([(y, a, z) for a in ends], radius, kind, 12)]
     for x in np.arange(x0 + rng.uniform(.2, .9), x1 - .1, 1.6 if x1 - x0 < 3 else 2.35):
-        out.append(tube([(y, -x + e, z) for e in (-.05, -.045, .045, .05)], [radius, radius * 1.18, radius * 1.18, radius], SHADE, 12))
+        out.append(tube([(y, -x + e, z) for e in (-.05, -.045, .045, .05)], [radius, radius * 1.18, radius * 1.18, radius], sleeve, 12))
     return out
 
 
@@ -426,7 +435,7 @@ def pipes():
         out += well_pipes(rng, a, b)
     for side in (-1, 1):
         for y, radius in CHANNEL:
-            out += pipe(rng, *ENDS, side * y, 2.35 - radius, radius, DARK)
+            out += pipe(rng, *ENDS, side * y, 2.35 - radius, radius, DARK, DARK)
     return out
 
 
@@ -440,7 +449,7 @@ def red_plates(ends, openings):
     out = []
     edges = [ends[0]] + [x for hole in openings for x in hole] + [ends[1]]
     for a, b in zip(edges[::2], edges[1::2]):
-        out.append(down('rs_frame', a, b, -1.14, 1.14, 1.70, 1.80, .012))
+        out.append(down('rs_redplate', a, b, -1.14, 1.14, 1.70, 1.80, .012))
         for x in (a + .10, b - .10):
             for y in (-1.02, 1.02):
                 for e in (-.022, .022):
@@ -618,8 +627,10 @@ def perforated_paint(folder, side=1024):
                metal=.55 * (1 - hole), cavity=1 - .9 * hole, depth=.03)
 
 
-def tinted(folder, source_name, name, colour):
+def tinted(folder, source_name, name, colour, replace=False):
     """A paint again in another colour. `colour` is multiplied with the old one."""
+    if not replace and (folder / f'{name}.tga').exists():
+        raise SystemExit(f'Another surface already uses the paint {name}.')
     for part in ('_n', '_rm', '_h', ''):
         source = folder / f'{source_name}{part}.tga'
         if source.exists():
@@ -633,12 +644,43 @@ def tinted(folder, source_name, name, colour):
             (folder / f'{name}{part}').write_text(source.read_text().replace(source_name, name))
 
 
+def pale_fields(folder, name='h2_passdeck', gain=1.06):
+    """Makes the sunk fields of the deck paler than the rest, as on the original."""
+    picture = paint.read(folder / f'{name}.tga').copy()
+    high, wide = picture.shape[:2]
+    mask = Image.new('L', (wide, high))
+    draw = ImageDraw.Draw(mask)
+    size = wide / 2 / 350  # The paint holds the pattern twice in both ways. The numbers below are its 350ths.
+    for x0 in (0, 350):
+        for y0 in (0, 350):
+            fill = lambda points: draw.polygon([((x0 + x) * size, (y0 + y) * size) for x, y in points], fill=255)
+            fill([(133, 10), (217, 10), (217, 338), (133, 338)])
+            draw.ellipse([(x0 + 90) * size, (y0 + 90) * size, (x0 + 260) * size, (y0 + 260) * size], fill=255)
+            for bar in ([(12, 26), (129, 26), (129, 29), (94, 45), (12, 45)], [(12, 69), (62, 69), (45, 86), (34, 107), (26, 130), (12, 130)]):
+                for turn in (lambda x, y: (x, y), lambda x, y: (350 - x, y), lambda x, y: (x, 350 - y), lambda x, y: (350 - x, 350 - y)):
+                    fill([turn(*point) for point in bar])
+    share = np.asarray(mask.filter(ImageFilter.GaussianBlur(1.2 * size)), float)[..., None] / 255
+    picture[..., :3] = np.clip(picture[..., :3] * (.985 + (gain - .985) * share), 0, 1)
+    paint.tga(folder / f'{name}.tga', picture)
+
+
+def shining(folder, names=('h2_white', 'h2_guide', 'h2_lens', 'h2_cove'), strength=.7):
+    """Gives the glass of the lamps a map of its glow. Without the map a lamp that is on looks light grey under ray tracing."""
+    for name in names:
+        paint.tga(folder / f'{name}_e.tga', paint.read(folder / f'{name}.tga')[..., :3])
+        (folder / f'{name}_e.txi').write_text(f'emissive_strength {strength}\n')
+
+
 def paints(folder):
+    pale_fields(folder)
+    tinted(folder, 'h2_passdeck', 'rs_corrdeck', .87)  # The deck of this corridor is darker than that of the crossing.
+    shining(folder)
     trims.worn_paint(folder, name=PLAIN, base=(.82, .83, .79))
     trims.worn_paint(folder, name='rs_lilac', base=(.60, .59, .65))  # The pipes beside the droid.
     trims.worn_paint(folder, name='rs_lilacdark', base=(.25, .245, .28))
     perforated_paint(folder)
     tinted(folder, 'rs_frame', 'rs_maroon', .50)
-    tinted(folder, 'rs_frame', 'rs_crimson', (1.35, 1.6, 1.3))
+    tinted(folder, 'rs_frame', 'rs_redplate', (1.35, 1.8, 1.45))  # The ceiling gets only the light that the deck throws back.
+    tinted(folder, 'rs_frame', 'rs_crimson', (1.35, 1.6, 1.3), replace=True)  # The crew quarters use this red too.
     tinted(folder, 'h2_frame', 'h2_redwall', (1.35, 1.59, 1.3))
     tinted(folder, 'h2_claret', 'h2_crimson', (1.3, 1.47, 1.18))

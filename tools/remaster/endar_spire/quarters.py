@@ -46,7 +46,7 @@ def bow(points, step=.02):
     return out
 
 
-def arch(middle, end):
+def arch(middle, end, back=BACK):
     curve = Curve(bow(both(ARCH)), round_m=0.08)
     top = curve.where(lambda x, z: (z > 1.72) & (abs(x - MIDDLE) < 3.93))
     if end is not None:
@@ -96,7 +96,7 @@ def arch(middle, end):
 
     def height(s, v):
         w = abs(v)
-        d = BACK + (OUT - BACK) * (1 - ramp(w, ARCH_HALF - .045, ARCH_HALF))
+        d = back + (OUT - back) * (1 - ramp(w, ARCH_HALF - .045, ARCH_HALF))
         d -= .022 * box(w, .752, .766, e)                          # the groove between the pale edge and the red
         seams = sum(box(s, x - .007, x + .007, e) for x in joints)
         d -= .016 * np.minimum(seams, 1) * box(w, .30, .752, e)    # the joints across the red covers
