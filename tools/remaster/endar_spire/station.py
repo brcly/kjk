@@ -20,7 +20,7 @@ ARCHES = (-3.51, 1.59, 6.71)  # The middle of each red arch along the room.
 BAYS = ((-7.74, -4.34), (-2.64, .76), (2.46, 5.86))  # The stretches of wall between them.
 ACROSS, ALONG, UP = (1, 0, 0), (0, 1, 0), (0, 0, 1)
 WHITE = np.array([.72, .77, .79])
-LEVEL = .385  # The brightness of the whole room. The bake makes all lamps stronger or weaker until the room reaches it.
+LEVEL = .376  # The brightness of the whole room. The bake makes all lamps stronger or weaker until the room reaches it.
 # Where the original's own lamps go dark. No place reaches beyond the north door, or the next corridor would lose its light.
 DARKENED = [(corridor.SHIP_LAMPS + ('lhr_wall07',), (MIDDLE + x, y, .3), 3.9)
             for x in (-3.1, 0, 3.1) for y in (-4.9, -1.7, 1.6, 4.5)]
@@ -28,6 +28,32 @@ RED = 'rs_rosered'  # The red of the arches is lighter and greyer here than in t
 
 
 LINES = .24  # How often the picture of the pressed lines repeats on a metre.
+
+
+def bands(part):
+    """The rounded edges of the arches are red. Beside the upright lamps the pale band goes on to the edge, as in the original."""
+    points, faces = part['positions'], part['indices']
+    for cut in (-.15, .11):
+        sides = np.sign(np.round(points[:, 2] - cut, 5))
+        for a, b, c in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):               # Every face that the line crosses is divided there.
+            i = faces[:, [a, b, c]]
+            s = np.sign(np.round(points[i][:, :, 2] - cut, 5))
+            alone = (s[:, 0] != 0) & (s[:, 1] * s[:, 0] < 0) & (s[:, 2] * s[:, 0] <= 0) & (abs(points[i][:, :, 0] - MIDDLE).min(1) > 3)
+            if not alone.any():
+                continue
+            one, first = i[alone], len(points)
+            blend = []
+            for k in (1, 2):
+                t = (cut - points[one[:, 0], 2]) / (points[one[:, k], 2] - points[one[:, 0], 2])
+                blend.append((one[:, 0], one[:, k], t[:, None]))
+            n = len(one)
+            for name in [name for name, values in part.items() if name != 'indices' and np.ndim(values) and len(values) == first]:
+                part = part | {name: np.concatenate([part[name]] + [part[name][p] * (1 - t) + part[name][q] * t for p, q, t in blend])}
+            points, u, v = part['positions'], first + np.arange(n), first + n + np.arange(n)
+            faces = np.concatenate([faces[~alone], np.stack([one[:, 0], u, v], 1), np.stack([u, one[:, 1], one[:, 2]], 1), np.stack([u, one[:, 2], v], 1)])
+    middle = points[faces].mean(1)
+    pale = (middle[:, 2] > -.15) & (middle[:, 2] < .11) & (abs(middle[:, 0] - MIDDLE) > 3)
+    return [part | dict(texture=RED, indices=faces[~pale]), part | dict(texture=deskwall.ARCH_PALE, indices=faces[pale])]
 
 
 def arches(ends=(None, None, None)):
@@ -40,10 +66,14 @@ def arches(ends=(None, None, None)):
             part['texture'] = GLOW
         elif part['texture'] == deskwall.ARCH_RED:
             part['texture'] = RED
+            middle = part['positions'][part['indices']].mean(1)     # Under the upright lamps the original has one wide pale band and not three lines.
+            band = (np.min([abs(middle[:, 1] - y) for y in ARCHES], 0) < .245) & (middle[:, 2] < -.56) & (abs(middle[:, 0] - MIDDLE) > 3)
+            out.append(part | dict(texture=deskwall.ARCH_PALE, indices=part['indices'][band]))
+            part['indices'] = part['indices'][~band]
         elif part['texture'] == deskwall.ARCH_PALE:
             middle = part['positions'][part['indices']].mean(1)
             edge = (np.min([abs(abs(middle[:, 1] - y) - .81) for y in ARCHES], 0) < .052)
-            out.append(part | dict(texture=RED, indices=part['indices'][edge]))
+            out += bands(part | dict(indices=part['indices'][edge]))
             part['indices'] = part['indices'][~edge]
         out.append(part)
     return out
@@ -59,8 +89,8 @@ def sheet(texture, corners, normal):
                 uv=np.delete(corners, abs(normal).argmax(), 1) / 2, indices=faces)
 
 
-def closed():
-    """The faces between the arches and the ceiling, and the walls over both round doors."""
+def closed(beside=True):
+    """The faces between the arches and the ceiling, and the walls over both round doors. `beside` adds the sheets beside the ends of the arches."""
     x = np.linspace(-4.2, 4.2, 43)
     d = abs(x)
     under = np.interp(d, [0, 2.08, 4.0, 4.29], [2.12, 2.12, 1.76, 1.60]) + .01
@@ -73,7 +103,7 @@ def closed():
                 out.append(sheet(RED, rows, (0, way, 0)))
                 ends = [(MIDDLE + x[n + k], y + off + e, over[n + k] - .002) for e, k in ((-.04, 0), (-.04, 1), (.02, 1), (.02, 0))]
                 out.append(sheet(RED, ends, (0, 0, -1)))
-            for side in (-1, 1):  # Beside the ends of the arch, over the side walls.
+            for side in (-1, 1) if beside else ():  # Beside the ends of the arch, over the side walls.
                 for one, two in (((4.12, 1.76), (4.80, 1.20)), ((4.80, 1.20), (5.45, 1.20))):
                     out.append(sheet('rs_worn', [(MIDDLE + side * d, y + off * .99, z) for d, z in (one, two, (two[0], 2.2), (one[0], 2.2))], (0, way, 0)))
     for y, way in [(y, way) for low, high in BAYS for y, way in ((low - .012, 1), (high + .012, -1))]:  # Behind the ends of the consoles.
@@ -87,6 +117,16 @@ def closed():
     wall('rs_endwall', -5.4, -1.24, 1.50, 1.70, -7.585, 1)
     wall('rs_endwall', 4.07, 5.5, 1.50, 1.70, -7.585, 1)
     wall('rs_endwall', -5.4, 5.5, 1.70, 2.60, -7.585, 1)
+    return out
+
+
+def corners():
+    """Red faces inside the arches, behind the upper corners of the bays. They close the holes between the arches, the ceiling and the side walls."""
+    out = []
+    for low, high in BAYS:
+        for y, way in ((low - .03, 1), (high + .03, -1)):
+            for side in (-1, 1):
+                out.append(sheet(RED, [(MIDDLE + side * d, y, z) for d, z in ((3.7, 1.55), (5.6, 1.55), (5.6, 2.25), (3.7, 2.25))], (0, way, 0)))
     return out
 
 

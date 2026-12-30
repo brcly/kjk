@@ -28,7 +28,7 @@ ENTRY = (-15.58, -9.46)             # The opening of the first corridor in the w
 DEAD = [('main', -1, -15.58), ('main', 1, .40), ('main', 1, 3.05)]    # The stretches of wall without a burning lamp.
 FINS = (2.53, 3.05)                 # The dark strip in the west wall.
 EDGE = [(2.615, -1.275), (2.615, -1.115), (2.625, -1.085), (2.652, -1.055)]  # The red edge over the grates.
-LEVEL = .33                         # The brightness of the whole room. The bake makes all lamps stronger or weaker until the room reaches it.
+LEVEL = .357                         # The brightness of the whole room. The bake makes all lamps stronger or weaker until the room reaches it.
 WHITE = np.array([.58, .68, .73])  # The light of the lamps, as red, green and blue.
 SWAP = corridor.SWAP | {'h2_passdeck': 'h2_passdeck', 'h2_frame': 'rs_shadered', 'h3_grate': 'rs_louvre', 'rs_maroon': 'rs_wine'}  # The grates of the original are plain plates without holes.
 
@@ -480,6 +480,7 @@ def lamps_in_place(stand):
 
 class Corner:
     """The frame of a round corner. The wall turns by 90 degrees round its own back edge."""
+    rim = False         # In a bend a pale rim joins the line of light to the red ceiling.
 
     def __init__(self, y):
         self.at, self.way = np.array([CENTRE + BACK, y]), 1 if y < AXIS else -1
@@ -521,7 +522,7 @@ def inside_edge():
     return inside([(d + 1e-4 * n, z) for n, (d, z) in enumerate(EDGE)])
 
 
-def corner_wall(corner):
+def corner_wall(corner, thick=False):
     """The smooth walls of a round corner, with all that follows them."""
     out = [corner.surface(inside(LOWER), HULL), corner.surface(inside(UPPER), HULL), corner.surface(inside(STRIP), MAROON)]
     out.append(corner.surface(SLOPE[::-1], HULL))
@@ -529,33 +530,50 @@ def corner_wall(corner):
     out.append(corner.surface([(4.84, .44), (4.84, .18)], HULL, round_m=0, count=12))       # The post between the two lines of lamps.
     # The cornice, and the edges of the line of light.
     out.append(corner.surface([(2.61, 2.38), (2.61, 1.71), (2.62, 1.70), (2.68, 1.70)], HULL, round_m=0))
-    return out + corner_trim(corner)
+    return out + corner_trim(corner, thick=thick)
 
 
-def corner_trim(corner, clamps=(.24, .50, .76)):
+def corner_shade(corner):
+    """The shadows on the cornice, over the dark channel and over the pipes of a round corner. Without them the corner was brighter than the straight parts on both sides."""
+    out = [shade(np.linspace(0, 1, 33), lambda d, turn, z: corner.point(d, turn, z)) for shade in (corridor.cornice_shade, corridor.channel_shade)]
+    if not corner.rim:              # Between the box of the light and the two straight strips.
+        ring = np.concatenate([corner.point(d, np.linspace(a, b, n), 2.16) for d, a, b, n in ((1.142, 0, 0, 1), (1.18, 0, 1, 33), (1.142, 1, 1, 1))])
+        tip = np.array([[CENTRE + 1.142, AXIS - corner.way * 1.142, 2.16]])
+        points, n = np.concatenate([ring, tip]), np.arange(34)
+        faces = np.stack([n, n + 1, np.full(34, 35)], 1)
+        up = np.cross(points[faces[9, 1]] - points[faces[9, 0]], points[35] - points[faces[9, 0]])[2] > 0
+        out.append(out[1] | dict(positions=points, normals=np.tile([0., 0, -1], (36, 1)), uv=np.tile(out[1]['uv'][:1], (36, 1)), indices=faces[:, ::-1] if up else faces))
+    return out
+
+
+def corner_trim(corner, clamps=(.24, .50, .76), thick=False):
     """The red edge, the edges of the line of light and the dark channel with its pipes, round a corner."""
     out = [corner.surface(inside_edge(), RED, round_m=0)]
+    # Round a corner of two corridors the line of light hangs in a narrow box of its own. In a bend the red ceiling lies beside it.
+    beside = [([(1.135, 1.70), (1.165, 1.70)], HULL), ([(1.165, 1.70), (1.165, 1.80)], HULL), ([(1.105, 1.79), (1.105, 1.99)], HULL), ([(1.103, 1.99), (1.103, 1.79)], HULL)] if corner.rim else [
+        ([(1.215, 1.945), (1.19, 1.945)], HULL), ([(1.19, 1.945), (1.215, 1.945)], HULL), ([(1.19, 1.945), (1.19, 2.38)], HULL), ([(1.19, 2.38), (1.19, 1.945)], HULL)]
     # The first two close the room under the grate and behind the red edge.
-    for line, kind in (([(2.66, -1.05), (2.66, -1.40)], RED), ([(2.75, -1.38), (2.02, -1.38)], DARK), ([(1.135, 1.70), (1.165, 1.70)], HULL), ([(1.165, 1.70), (1.165, 1.80)], HULL), ([(1.105, 1.79), (1.105, 1.99)], HULL), ([(1.103, 1.99), (1.103, 1.79)], HULL),
+    for line, kind in (*beside, ([(2.66, -1.05), (2.66, -1.40)], RED), ([(2.75, -1.38), (2.02, -1.38)], DARK),
                        ([(1.405, 1.945), (1.405, 2.38)], SHADE), ([(1.405, 2.38), (1.405, 1.945)], SHADE), ([(1.405, 1.945), (1.43, 1.945)], SHADE),
-                       ([(1.43, 1.945), (1.43, 2.38)], SHADE), ([(1.09, 1.975), (1.44, 1.975)], SHADE), ([(1.20, 2.36), (2.72, 2.36)], DARK)):
+                       ([(1.43, 1.945), (1.43, 2.38)], SHADE), ([(1.09 if corner.rim else 1.19, 1.975), (1.44, 1.975)], SHADE), ([(1.20, 2.36), (2.72, 2.36)], DARK)):
         out.append(corner.surface(line, kind, round_m=0))
-    for d, radius in corridor.CHANNEL:
+    if thick:
+        out.append(corridor.thick_pipe(corner.point(corridor.THICK[0], np.linspace(-.004, 1.004, 49), corridor.THICK[1])))
+    for d, radius in corridor.BESIDE_THICK if thick else corridor.CHANNEL:
         out.append(corner.ring(d, 2.35 - radius, radius, DARK))
         for turn in (.18, .52, .86):
             at = corner.point(d, turn + np.array([-.010, -.009, .009, .010]), 2.35 - radius)
             out.append(tube(at, [radius, radius * 1.18, radius * 1.18, radius], DARK, 12))
     for turn in clamps:                                                      # The clamps that carry the pipes.
-        out.append(tube(corner.point(np.array([1.42, 2.62]), turn, 2.17), .018, DARK, 8))
+        out.append(tube(corner.point(np.array([1.42, 1.78 if thick else 2.62]), turn, 2.17), .018, DARK, 8))
     return out
 
 
 def fill(corner):
-    """The ceiling between the round line of light and the two straight middle strips. A pale band follows the light, and pipes run over a dark ground beside it."""
+    """The ceiling between the round line of light and the two straight middle strips. Pipes run under a dark ground there, as high as in the channels."""
     turn = np.linspace(0, 1, 49)
     x0, y0 = CENTRE + 1.14, AXIS - corner.way * 1.14
     beside = lambda p: np.stack([np.maximum(p[..., 0], x0), np.minimum(p[..., 1] * corner.way, y0 * corner.way) * corner.way, p[..., 2]], -1)
-    outer, inner = corner.point(1.136, turn, 1.70), beside(corner.point(.97, turn, 1.70))
     above = lambda line, z: np.concatenate([line[:, :2], np.full((len(line), 1), z)], 1)
     down, out = np.array([0, 0, -1.0]), []
 
@@ -563,25 +581,23 @@ def fill(corner):
         points = np.stack(rows)
         out.append(Grid(points, np.stack([points[..., 0] + points[..., 1] * .5, points[..., 1] + points[..., 2]], -1), np.full((len(rows) - 1, points.shape[1] - 1), kind), inward))
 
-    surface([outer, inner], HULL, down)
-    away = np.array([-1, corner.way, 0]) / np.sqrt(2)
-    surface([inner, above(inner, 2.08)], HULL, away)
-    corners = np.array([[x0, y0, 2.07]])
-    surface([above(corner.point(1.02, turn, 0), 2.07), np.repeat(corners, 49, 0)], DARK, down)
+    corners = np.array([[x0, y0, 2.36]])
+    edge = np.concatenate([corner.point(1.138, np.zeros(1), 2.36), corner.point(1.20, turn, 2.36), corner.point(1.138, np.ones(1), 2.36)])       # It begins and ends at the straight strips.
+    surface([edge, np.repeat(corners, 51, 0)], DARK, down)
     ends = beside(corner.point(.97, np.array([0.0, 1.0]), 1.70))
     for end, side in ((ends[0], [1, 0, 0]), (ends[1], [0, -corner.way, 0])):       # The edges of the straight strips.
         line = np.stack([end, corners[0]])
-        surface([above(line, 1.70), above(line, 2.08)], HULL, np.array(side, float))
+        surface([above(line, 1.70), above(line, 2.38)], HULL, np.array(side, float))
     rng, y = np.random.default_rng(7), .03
-    while y < 2.4:
+    while True:
         radius = rng.choice([.028, .040, .055, .070])
         at = y0 - corner.way * (y + radius)
-        reach = BACK - .90
+        reach = BACK - 1.30                                     # The pipes end inside the box of the light.
         far = (at - corner.at[1]) * corner.way
         x1 = corner.at[0] - np.sqrt(max(reach ** 2 - far ** 2, 0))
         if x1 - x0 < .25:
             break
-        out.append(tube(np.array([[x0, at, 2.03 - radius], [x1, at, 2.03 - radius]]), radius, rng.choice([SHADE, DARK]), 12))
+        out.append(tube(np.array([[x0, at, 2.35 - radius], [x1, at, 2.35 - radius]]), radius, rng.choice([SHADE, DARK, DARK]), 12))
         y += 2 * radius + rng.uniform(.004, .022)
     return out
 
@@ -683,7 +699,7 @@ def shades():
     for line, keeps, lift in ((UPPER, [.82, .69, .64, .62, .73, .84, .95], 0), (LOWER, [.93, .84, .72, .70, .84, .93, 1], .10)):
         dark = lambda share, s, keeps=keeps, lift=lift: dimmed(np.minimum(1, np.interp(share, along, keeps) + lift * np.clip(s / 2.2, 0, 1) ** 2))
         out.append(placed('main', veil(line, 1, .41, 5.16, dark, .045, 'rs_deepshade', .16)))
-    return out
+    return out + [part for y in TURNS for part in corner_shade(Corner(y))]
 
 
 def groups():

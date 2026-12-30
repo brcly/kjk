@@ -15,7 +15,7 @@ from corridor import down
 from quarters import DARK
 
 ROOM = 'm01aa_05a'
-LEVEL = .40                         # The brightness of the whole room.
+LEVEL = .47                         # The brightness of the whole room.
 WHITE = bend.WHITE
 BACK = crossing.BACK
 MIDDLE = np.array([.385, .165])     # The middle of the junction in the room.
@@ -26,7 +26,7 @@ STRETCHES = [(SOUTH, -12.295, 2), (-11.865, -7.575, 4), (-7.145, -BACK, 2)]
 RIBS = [(-12.295, -11.865), (-7.575, -7.145)]
 INNER = [(-3.87, -1.17), (1.17, 3.87)]             # The openings of the ceiling next to the middle, on both axes.
 WELLS = [(-13.355, -10.805), (-8.635, -6.085)]     # The openings over the south arm.
-SWAP = crossing.SWAP | {'h2_frame': 'h2_redwall'}
+SWAP = crossing.SWAP | {'h2_frame': 'h2_redwall', 'rs_pipe': 'rs_junctpipe', 'rs_palepipe': 'rs_junctpale'}      # Little light reaches the pipes over the middle, so their paint is brighter.
 
 
 def turned(part, quarters=1, back=(0, 0)):
@@ -71,7 +71,7 @@ def groups():
 def ceiling():
     """The flat parts of the ceiling along the south arm and across it."""
     plate = lambda a, b, half=1.14: down('rs_redplate', a, b, -half, half, 1.700, 1.728, .004)
-    joint = [down('rs_iron', -4.95, 4.95, *sorted((side * 1.09, side * 1.21)), 2.084, 2.12) for side in (-1, 1)]     # Over the joints beside the openings.
+    joint = [down('rs_iron', -4.95, 4.95, *sorted((side * 1.09, side * 1.138)), 2.084, 2.12) for side in (-1, 1)]     # Over the joints beside the openings.
     along = corridor.red_plates((SOUTH, -3.87), WELLS) + [plate(-1.19, 1.19), plate(3.85, BACK)] + joint       # The plates reach into the frames of the openings, so that no slit is left.
     along += straight.ceiling_end(SOUTH, 1) + straight.ceiling(ARM, STRETCHES, RIBS, WELLS + INNER)
     along.append(trims.block('rs_iron', (SOUTH - 1.0, -3.1, -1.5), (SOUTH - .93, 3.1, 2.0), (1, 2), .003))    # Behind the door, which never opens.
@@ -123,7 +123,8 @@ def stains(mesh):
 def flat(original):
     """All flat parts, in the room. `original` holds the meshes of the original room."""
     boxes, stand = housings(original)
-    return boxes + ceiling() + grates() + door_wall() + lamps_in_place(stand) + [arm(part) for part in straight.shades(STRETCHES)]
+    return boxes + ceiling() + grates() + door_wall() + lamps_in_place(stand) + [arm(part) for part in straight.shades(STRETCHES)] + [
+        in_corner(n)(part) for n in range(4) for part in crossing.corner_shade(crossing.Corner(crossing.TURNS[0]))]
 
 
 def lights(offset):
@@ -136,7 +137,7 @@ def lights(offset):
         out.append(dict(at=turn((x, d, z)) + [*MIDDLE, 0] + offset, colour=colour, radius=radius, aim=turn(aim), cone=0, way=turn(way), half=half, air=air))
 
     straight.lights(lamp, ARM, STRETCHES, RIBS)
-    straight.door_lights(lamp, SOUTH, 1)
+    straight.door_lights(lambda x, d, z, colour, *rest: lamp(x, d, z, colour * 1.6, *rest), SOUTH, 1)          # The soft shadows on the wall take some of this light away.
     for x, d in ((0, 2.6), (0, -2.6), (2.6, 0), (-2.6, 0), (-7.4, 0), (-12.1, 0)):       # The deck throws light up into the openings of the ceiling.
         lamp(x, d, -.9, WHITE * (.60 if x > -5 else .17), 3.6, (0, 0, 1), half=.8)
     for x, d in ((0, 0), (1.6, 0), (-1.6, 0)):                                           # The round lines of light meet over the middle of the deck.
@@ -151,3 +152,9 @@ def lights(offset):
 
 # Where the original's own lamps go dark.
 DARKENED = [(corridor.SHIP_LAMPS, (.385 + x, .165 + y, .3), r) for x, y, r in [(0, 0, 5.0), (0, -7.0, 5.9), (0, -12.0, 5.9)] + [(x, y, 2.6) for x in (-3.4, 3.4) for y in (-3.4, 3.4)]]
+
+
+def paints(folder):
+    """The brighter pipes of this ceiling."""
+    corridor.tinted(folder, 'rs_iron', 'rs_junctpipe', (2.35, 2.17, 1.95))
+    corridor.tinted(folder, 'rs_shaded', 'rs_junctpale', (2.70, 2.48, 2.22))

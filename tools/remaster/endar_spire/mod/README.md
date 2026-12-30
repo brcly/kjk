@@ -1,8 +1,8 @@
 # Endar Spire Remaster
 
-This mod gives the start of the Endar Spire in KOTOR new rooms, materials and baked light. The shapes, the colours and the layout follow the original game. The mod changes only what the player sees. Scripts, characters, sounds and the places where the player can walk stay the same.
+This mod gives the Endar Spire in KOTOR new rooms, materials and baked light. The shapes, the colours and the layout follow the original game. The mod changes only what the player sees. Scripts, characters, sounds and the places where the player can walk stay the same.
 
-These rooms are finished so far.
+These rooms are new.
 
 - The crew quarters, where the player wakes up.
 - The corridor outside the crew quarters.
@@ -17,8 +17,10 @@ These rooms are finished so far.
 - The short corridor east of the bridge.
 - The room of Trask's last stand.
 - The corridor south of the last stand.
-
-The other rooms of the ship are still the original's.
+- The Starboard Section, which starts with a long corridor and its curved part.
+- The cargo hall with its containers.
+- The power hall with the long console, where the last Sith soldiers wait.
+- The gallery of the escape pods, where Carth waits.
 
 ## How to use it
 
@@ -28,11 +30,11 @@ Open the mod manager of kjk, add this mod and turn it on. Then start a new game,
 
 | Folder | What it holds |
 | --- | --- |
-| `rooms` | The shapes of the thirteen rooms, and the stars round the ship |
+| `rooms` | The shapes of the eighteen rooms, and the stars round the ship |
 | `models` | The round door and its lamps, the damaged round door, the footlocker, the chair and the pipes |
 | `textures` | The materials |
 | `lights` and `lighting` | The lamps |
-| `bakes` | The baked light of the area |
+| `bakes` | The baked light of both areas |
 
 ## How to change it
 

@@ -205,3 +205,23 @@ reach = 4.0
 strength = 1.4
 cone = 0.2
 reason = "A lamp of the remaster."
+
+[[kind]]
+texture = "rs_lineglass"
+on = "room"
+form = "panel"
+colour = [0.86, 0.95, 1.0]
+reach = 4.0
+strength = 1.4
+cone = 0.2
+reason = "A lamp of the remaster."
+
+[[kind]]
+texture = "rs_galscreen"
+on = "room"
+form = "panel"
+colour = [1.0, 0.62, 0.16]
+reach = 1.0
+strength = 0.12
+cone = 0.2
+reason = "The small amber screens in the gallery of the pods hardly light the walls round them in the original."

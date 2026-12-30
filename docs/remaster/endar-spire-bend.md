@@ -73,20 +73,24 @@ The lower wall in the turn has 3, 4 and 3 panels between its red stripes. The up
 
 ## Checks
 
-This table compares the pictures from the first ten cameras. The first number in each pair is the new corridor, and the second is the original in Classic lighting. A pixel counts as dark if its brightness is below 60 of 255.
+This table compares the pictures from the fixed cameras. The first number in each pair is the new corridor, and the second is the original in Classic lighting. A pixel counts as dark if its brightness is below 60 of 255.
 
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
-| From the south door | 119 and 122 | 23% and 18% |
-| Back to the south door | 127 and 120 | 21% and 17% |
-| Into the turn | 100 and 96 | 27% and 23% |
-| From the junction | 96 and 92 | 34% and 29% |
-| Back out of the turn | 95 and 95 | 29% and 23% |
-| Along the outer wall | 104 and 96 | 29% and 25% |
-| Outer wall | 93 and 92 | 25% and 20% |
-| East wall | 130 and 125 | 21% and 16% |
-| West wall | 132 and 125 | 21% and 16% |
-| Overhead | 68 and 67 | 71% and 68% |
+| From the south door | 113 and 115 | 28% and 22% |
+| Back to the south door | 116 and 111 | 30% and 25% |
+| Into the turn | 91 and 94 | 34% and 28% |
+| From the junction | 88 and 89 | 37% and 34% |
+| Back out of the turn | 83 and 90 | 39% and 30% |
+| Along the outer wall | 88 and 89 | 41% and 34% |
+| Outer wall | 79 and 86 | 39% and 31% |
+| East wall | 128 and 127 | 22% and 13% |
+| West wall | 131 and 127 | 21% and 14% |
+| Overhead | 56 and 64 | 78% and 72% |
+| The deck | 78 and 82 | 28% and 23% |
+| Into the junction | 90 and 88 | 36% and 32% |
+
+The room changed again on 30 December 2026. [The pass through the whole ship](endar-spire-pass.md) describes the changes, and the table above has the numbers after them.
 
 These checks were made on 29 December 2026.
 
@@ -106,8 +110,7 @@ The pipes got a paler paint together with the pipes of the junction, and the lig
 
 ## Differences that are left
 
-- The outer low wall is up to 50% too bright at the end of the turn, beside the junction.
-- The pale edge under the ceiling is about 40% too bright in the straight parts.
-- The grates are about 40% too dark.
-- The round door is about twice as bright as the original's. All rooms share this door.
+- The view overhead is 13% darker than the original's.
+- The grates are darker than the original's.
+- The round door is brighter than the original's. All rooms share this door.
 - The red ceiling has only a few low plates. The original paints more lines there.

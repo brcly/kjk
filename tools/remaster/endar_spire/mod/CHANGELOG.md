@@ -16,6 +16,10 @@
 - The short corridor east of the bridge has new walls, lamps, dark pipes and grates.
 - The room of Trask's last stand has new arches, consoles, screens, pipes and lamps, and a new table.
 - The corridor south of the last stand has new walls, lamps and ceiling plates with real holes. The two red plates on its deck are thick and bent.
+- The corridor of the Starboard Section has new walls, curved ribs, lamps, pipes and grates.
+- The cargo hall has new arches, walls, windows, lamps and containers.
+- The power hall has new arches, lockers, windows and lamps. Its long console has new chairs.
+- The gallery of the escape pods has a new curved wall, new desks, new hatches and rings of lamps in the open pods.
 - The alcove in the crossing has a pale border round its door.
 - The stars outside the windows are sharper.
 - The damaged round door has a new model with torn holes.
@@ -23,4 +27,8 @@
 - The lamps in both corridors are white, and the wrecked ends of the crossing are dark.
 - The round doors, the footlocker and the chair have new models.
 - The pale parts of the round doors are neutral grey, and their red is duller.
+- The frames of the round doors have smooth edges and closed corners.
+- The curved lines of light at the round corners are visible again.
+- The poles on the desks of the bridge have a dark core and a pale shell.
+- The corridors have thick pipes in clamps under the ceiling, and soft shadows round their doors.
 - Classic lighting shows the original doors, furniture and stars.

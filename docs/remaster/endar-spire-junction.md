@@ -73,20 +73,24 @@ A dark plate stands behind the damaged door. The door never opens, so the player
 
 ## Checks
 
-This table compares the pictures from the first ten cameras. The first number in each pair is the new junction, and the second is the original in Classic lighting. A pixel counts as dark if its brightness is below 60 of 255.
+This table compares the pictures from the fixed cameras. The first number in each pair is the new junction, and the second is the original in Classic lighting. A pixel counts as dark if its brightness is below 60 of 255.
 
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
-| Out of the curved corridor | 90 and 93 | 28% and 25% |
-| From the south door | 91 and 97 | 27% and 21% |
-| Towards the south door | 117 and 111 | 25% and 19% |
-| From the west | 99 and 93 | 26% and 26% |
-| From the north | 102 and 98 | 23% and 22% |
-| The south-west corner | 92 and 94 | 31% and 24% |
-| The north-east corner | 93 and 87 | 29% and 30% |
-| East wall of the south arm | 117 and 111 | 21% and 16% |
-| West wall of the south arm | 119 and 110 | 25% and 21% |
-| Overhead | 67 and 84 | 53% and 39% |
+| Out of the curved corridor | 89 and 88 | 35% and 32% |
+| From the south door | 73 and 83 | 42% and 31% |
+| Towards the south door | 106 and 104 | 29% and 22% |
+| From the west | 87 and 88 | 36% and 32% |
+| From the north | 93 and 92 | 31% and 28% |
+| The south-west corner | 84 and 87 | 36% and 33% |
+| The north-east corner | 79 and 81 | 40% and 38% |
+| East wall of the south arm | 116 and 114 | 22% and 14% |
+| West wall of the south arm | 120 and 113 | 24% and 18% |
+| Overhead | 67 and 78 | 58% and 48% |
+| The deck | 90 and 85 | 18% and 20% |
+| Over the south arm | 98 and 95 | 37% and 32% |
+
+The room changed again on 30 December 2026. [The pass through the whole ship](endar-spire-pass.md) describes the changes, and the table above has the numbers after them.
 
 These checks were made on 29 December 2026.
 
@@ -100,8 +104,7 @@ The fight was not played, and no second person has reviewed the room.
 
 ## Differences that are left
 
-- The corridor to the west is still the original room. It looks blue beside the new junction, and a hard edge shows on the deck where it begins.
-- The view straight up is 20% darker than the original's. The pipes beside the middle square are the darkest part of it.
-- The pale edge under the ceiling is about 40% too bright in the south arm.
-- The grates are about 40% too dark.
-- The deck in the middle is up to 40% too dark in some places and up to 60% too bright in others. The original has soft dark and pale patches there, and the new deck is more even.
+- The view overhead is 13% darker than the original's, and the view from the south door is 11% darker.
+- Some pipes in the ceiling are paler than the original's.
+- The grates are darker than the original's.
+- The original has soft dark and pale patches on the deck. The new deck is more even.

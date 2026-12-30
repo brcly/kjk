@@ -10,10 +10,10 @@ from PIL import Image, ImageDraw, ImageFilter
 import carried
 import paint
 import trims
-from fittings import Door, louvred, over_lamps, service
+from fittings import Door, dimmed, louvred, over_lamps, service, soft
 from lamps import UP
 from quarters import DARK, HULL, NONE, PALE, RED, SHADE
-from relief import Curve, Relief, Rim, lines, rounded, tube
+from relief import Curve, Grid, Relief, Rim, lines, rounded, tube
 from trims import block
 
 ROOM = 'm01aa_02a'
@@ -33,7 +33,7 @@ PLAIN = 'rs_hall'  # The pale enamel of the corridor.
 JOINT = .045
 ALONG_X = (1, 0, 0)
 WHITE = np.array([.78, .92, 1.05])
-LEVEL = .495  # The brightness of the whole room. The bake makes all lamps stronger or weaker until the room reaches it.
+LEVEL = .497  # The brightness of the whole room. The bake makes all lamps stronger or weaker until the room reaches it.
 # Every kind of lamp that the original has here. kinds.toml makes their light blue, which is right for the crew quarters only. The small
 # amber display on each round door counts as a lamp too, and it painted the wall round the door yellow.
 SHIP_LAMPS = ('lhr_lit01', 'lhr_lit02', 'lhr_red01', 'lhr_trim03', 'lhr_wall01', 'lhr_wall04', 'lhr_wall05', 'lhr_wall06', 'lhr_wall09', 'lhr_panl01', 'lhr_dor01', 'lhr_dor02', 'hidden lamp')
@@ -419,7 +419,10 @@ def hatch():
     return out
 
 
+THICKPIPE = 13                                                     # The next number after the paints of hall.py.
+THICK = 2.03, 2.02, .21                                            # The thick pipe of the Starboard Section, as its place across, its height and its radius.
 CHANNEL = ((1.53, .050), (1.67, .075), (1.84, .050), (1.98, .075), (2.15, .060), (2.31, .080), (2.48, .055))  # The pipes in the dark channel, as their place across and their radius.
+BESIDE_THICK = tuple(pipe for pipe in CHANNEL if abs(pipe[0] - THICK[0]) > THICK[2] + pipe[1])   # The thin pipes that have room beside the thick one.
 
 
 def pipe(rng, x0, x1, y, z, radius, kind, sleeve=SHADE):
@@ -440,6 +443,47 @@ def well_pipes(rng, a, b):
         out += pipe(rng, a + .05, b - .05, y + radius, z, radius, rng.choice([SHADE, DARK], p=[.45, .55]))
         y += 2 * radius + rng.uniform(.004, .022)
     return out
+
+
+def thick_pipe(line, radius=THICK[2]):
+    """A thick pale pipe along points in the room. Every 1.2 metres it has two grooves close together."""
+    line = np.asarray(line, float)
+    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
+    groove = [(-.058, 0), (-.052, 1), (-.038, 1), (-.032, 0), (.032, 0), (.038, 1), (.052, 1), (.058, 0)]
+    grooves = [(at + e, deep) for at in np.arange(.55, s[-1] - .1, 1.18) for e, deep in groove]
+    at, deep = np.array(sorted(grooves + [(x, 0) for x in s if all(abs(x - g) > .012 for g, _ in grooves) and not any(abs(x - g) < .06 for g, d in grooves if d)])).T
+    out = tube(np.stack([np.interp(at, s, line[:, k]) for k in range(3)], -1), radius - .010 * deep, THICKPIPE, 24)
+    out.material[:, (deep[1:] > 0) & (deep[:-1] > 0)] = DARK
+    return out
+
+
+def thick_wells(a, b):
+    """The four thick pipes over one opening of the ceiling. Only their lower half is there, because a plate hides the rest."""
+    whole = [thick_pipe([(y, -a - .06, 2.045), (y, -b + .06, 2.045)], .236) for y in (-.75, -.25, .25, .75)]
+    return [Grid(pipe.points[12:], pipe.flat[12:], pipe.material[12:], pipe.points[12:] - np.array([pipe.points[:, 0, 0].mean(), 0, 2.045]) * [1, 0, 1] - pipe.points[12:] * [0, 1, 0]) for pipe in whole]
+
+
+def hanger(place):
+    """The pale bracket that carries a thick pipe. `place` turns a distance from the middle, a place along the way and a height into a point."""
+    line = np.array([(1.42, 2.32), (1.42, 1.96), (1.72, 1.775), (2.34, 1.775), (2.62, 1.94), (2.62, 2.32)])
+    points, normals = [], []
+    for p, q in zip(line, line[1:]):
+        way = (q - p) / np.linalg.norm(q - p)
+        up = np.array([-way[1], way[0]]) * .028
+        corner = lambda e, t, u: place(*(lambda v: (v[0], u * .065, v[1]))((p if e < 0 else q) + (up if t > 0 else 0)))
+        middle = np.mean([corner(e, t, u) for e in (-1, 1) for t in (-1, 1) for u in (-1, 1)], 0)
+        for axis in range(3):
+            for sign in (-1, 1):
+                face = [corner(*np.insert([e, t], axis, sign)) for e, t in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                n = np.cross(face[1] - face[0], face[2] - face[0])
+                n /= np.linalg.norm(n)
+                if n @ (np.mean(face, 0) - middle) < 0:
+                    n, face = -n, face[::-1]
+                points += [face[k] for k in (0, 1, 2, 0, 2, 3)]
+                normals += [n] * 6
+    points, normals = np.array(points), np.array(normals)
+    flat = np.where(abs(normals[:, 2:]) > .7, points[:, :2], points[:, [0, 2]] + points[:, [1, 1]] * [1, 0])
+    return dict(texture=PLAIN, lightmap=True, new=True, positions=points, normals=normals, uv=flat / 2, indices=np.arange(len(points)).reshape(-1, 3))
 
 
 def pipes():
@@ -471,8 +515,8 @@ def red_plates(ends, openings):
     return out
 
 
-def well(a, b):
-    """The frame of one opening, its dark back and the clamps that carry the pipes."""
+def well(a, b, thick=False):
+    """The frame of one opening, its dark back and the clamps that carry the pipes. Thick pipes have one pale bar under them instead."""
     out = []
     for side in (-1, 1):
         y0, y1 = sorted((side * .99, side * 1.14))
@@ -480,6 +524,8 @@ def well(a, b):
     for x0, x1 in ((a, a + .14), (b - .14, b)):
         out.append(down(PLAIN, x0, x1, -.99, .99, 1.67, 2.06, .02))
     out.append(down('rs_iron', a, b, -1.0, 1.0, 2.045, 2.08))
+    if thick:
+        return out + [down(PLAIN, (a + b) / 2 - .05, (a + b) / 2 + .05, -.99, .99, 1.735, 1.795)]
     return out + [down('rs_iron', x - .035, x + .035, -.99, .99, 1.895, 1.925) for x in (a + .85, b - .85)]
 
 
@@ -488,8 +534,8 @@ def upright(side, texture, x0, x1, d0, d1, z0, z1, way, bevel=.005):
     return block(texture, (x0, min(side * d0, side * d1), z0), (x1, max(side * d0, side * d1), z1), (1, way * side), bevel)
 
 
-def channel(side, x0, x1, spans, low=lambda x: None, edges=None):
-    """The dark channel on one side, with the edge of the line of light and the cornice. `spans` are the parts of the cornice, and `low` gives how far one hangs down. `edges` are the parts with a red edge over the grate, if it does not run all the way."""
+def channel(side, x0, x1, spans, low=lambda x: None, edges=None, shade=True, thick=False):
+    """The dark channel on one side, with the edge of the line of light and the cornice. `spans` are the parts of the cornice, and `low` gives how far one hangs down. `edges` are the parts with a red edge over the grate, if it does not run all the way. `shade` adds the soft shadows. With `thick` the clamps leave room for the thick pipe."""
     across = lambda a, b: sorted((side * a, side * b))
     out = [down('rs_iron', x0, x1, *across(1.20, 2.72), 2.36, 2.40),
            upright(side, PLAIN, x0, x1, 1.135, 1.165, 1.70, 1.80, 1),               # Low, so that the lamps can be seen from the deck.
@@ -499,21 +545,36 @@ def channel(side, x0, x1, spans, low=lambda x: None, edges=None):
            *(upright(side, 'rs_frame', a, b, 2.63, 2.68, -1.38, -1.06, -1) for a, b in ([(x0, x1)] if edges is None else edges)),        # Behind the red edge.
            upright(side, 'rs_shaded', x0, x1, 1.405, 1.43, 1.945, 2.38, 1)]
     for x in np.arange(x0 + 1.2, x1, 2.36):
-        out.append(down('rs_iron', x - .03, x + .03, *across(1.42, 2.62), 2.17, 2.20))
+        out.append(down('rs_iron', x - .03, x + .03, *across(1.42, 1.78 if thick else 2.62), 2.17, 2.20))
     out.append(upright(side, 'rs_iron', x0, x1, 2.662, 2.70, 1.66, 2.38, -1))       # Behind the joints of the cornice.
     for a, b in spans:
-        out += cornice(side, a, b, low(a) or 1.70)
+        out += cornice(side, a, b, low(a) or 1.70, shade)
+    if shade:                                                                       # The original's channel has about half of the light of the plates beside it.
+        out.append(channel_shade(np.linspace(x0, x1, max(3, round((x1 - x0) / .6) + 1)), lambda d, x, z: np.stack([x, side * d, z], -1)))
     return out
 
 
-def cornice(side, a, b, low=1.70):
-    """One pale block of the cornice, with its bolts."""
+def cornice(side, a, b, low=1.70, shade=True):
+    """One pale block of the cornice, with its bolts. `shade` adds the shadow that grows towards its upper edge."""
     out = [upright(side, PLAIN, a + .004, b - .004, 2.61, 2.66, low, 2.38, -1, .010)]
     for z in (low + .07, 2.12):
         for x in (a + .09, b - .09):
             for e in (-.022, .022):
                 out.append(upright(side, 'rs_iron', x + e - .008, x + e + .008, 2.606, 2.615, z - .008, z + .008, -1, .002))
+    if shade:
+        out.append(cornice_shade(np.linspace(a + .004, b - .004, max(3, round((b - a) / .6) + 1)), lambda d, x, z: np.stack([x, side * d, z], -1), low))
     return out
+
+
+def channel_shade(along, place):
+    """The shadow over the dark channel."""
+    return soft([(2.60, 2.16), (1.45, 2.16)], along, place, lambda x, d, z: 1 - .90 * dimmed(np.full(np.shape(x), .56)), above=.002)
+
+
+def cornice_shade(along, place, low=1.70):
+    """The shadow on the cornice, which grows towards its upper edge."""
+    keep = lambda x, d, z: 1 - .90 * dimmed(np.interp(z, (low, 1.95, 2.15, 2.38), (.95, .72, .50, .30)))
+    return soft([(2.61, low), (2.61, 2.157)], along, place, keep, above=.010)      # The shadow over the channel begins there. Two layers would darken the rest twice.
 
 
 def ceiling():

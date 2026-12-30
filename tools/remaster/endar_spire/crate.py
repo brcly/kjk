@@ -158,10 +158,10 @@ def edges():
     return out
 
 
-def crates():
-    """All six crates of the room."""
+def crates(places=PLACES, by=(0, 0, 0)):
+    """All crates of a room. `places` are in the space of the transfer station, and `by` moves them into another room."""
     one = [part for way in (-1, 1) for part in long_face(way) + end(way)] + top() + edges()
-    return [part | dict(new=True, positions=part['positions'] + [x, y, MIDDLE]) for x, y in PLACES for part in one]
+    return [part | dict(new=True, positions=part['positions'] + [x, y, MIDDLE] + np.asarray(by, float)) for x, y in places for part in one]
 
 
 def inside(points):

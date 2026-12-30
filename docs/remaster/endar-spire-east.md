@@ -77,18 +77,20 @@ This table compares the pictures from the fixed cameras. The first number in eac
 
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
-| From the north door | 106 and 111 | 25% and 19% |
-| From the south door | 111 and 111 | 24% and 20% |
-| The east wall | 117 and 115 | 25% and 19% |
-| The west wall | 116 and 110 | 26% and 22% |
-| Overhead | 115 and 109 | 33% and 25% |
-| The deck | 115 and 116 | 20% and 16% |
-| The south door | 104 and 102 | 23% and 21% |
-| The north door | 101 and 100 | 24% and 21% |
-| The amber corner | 122 and 111 | 25% and 24% |
-| The north-west corner | 118 and 99 | 26% and 28% |
-| The grate | 106 and 104 | 29% and 22% |
-| An opening in the ceiling | 109 and 106 | 31% and 24% |
+| From the north door | 111 and 106 | 27% and 24% |
+| From the south door | 111 and 108 | 27% and 21% |
+| The east wall | 100 and 103 | 37% and 25% |
+| The west wall | 100 and 98 | 37% and 28% |
+| Overhead | 103 and 104 | 41% and 31% |
+| The deck | 114 and 110 | 22% and 18% |
+| The south door | 93 and 100 | 34% and 24% |
+| The north door | 91 and 98 | 34% and 24% |
+| The amber corner | 125 and 113 | 24% and 21% |
+| The north-west corner | 120 and 100 | 26% and 25% |
+| The grate | 103 and 99 | 33% and 25% |
+| An opening in the ceiling | 95 and 99 | 41% and 30% |
+
+The room changed again on 30 December 2026. [The pass through the whole ship](endar-spire-pass.md) describes the changes, and the table above has the numbers after them.
 
 These checks were made on 29 December 2026.
 
@@ -105,7 +107,6 @@ The north door is locked outside the story, so nobody has looked through it whil
 
 ## Differences that are left
 
-- The north-west corner is 19% brighter than the original's, and the amber corner is 10% brighter. The original has darker shadows on the walls beside the doors.
-- The lower walls are about 11% brighter than the original's.
+- The north-west corner is 20% brighter than the original's, and the amber corner is 10% brighter. The original has darker shadows on the walls beside the doors.
 - The joints between the panels are darker and wider than the original's.
-- The red of the doors is still a little stronger than the original's.
+- The red of the doors is a little stronger than the original's.

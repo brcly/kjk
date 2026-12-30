@@ -17,7 +17,7 @@ from lamps import UP
 from quarters import DARK, SHADE
 
 ROOM = 'm01aa_10'
-LEVEL = .50                         # The brightness of the whole room.
+LEVEL = .527                         # The brightness of the whole room.
 WHITE = np.array([.72, .86, .96])   # The light of the lamps, as red, green and blue.
 BACK = crossing.BACK                # The bend turns round the back edge of its inner wall, and this is the radius of its middle.
 CENTRE = np.array([-4.115, -3.215])
@@ -40,11 +40,11 @@ PIPE, PALEPIPE = 9, 10              # The next numbers after the paints of corri
 
 
 class Way:
-    """A corridor with this bend. It begins at `start` with a door and ends at END. The bend itself lies between A and B in every one."""
+    """A corridor with this bend. It begins at `start` with a door and ends at `end`. `thick` gives it the thick pipes of the Starboard Section. The bend itself lies between A and B in every one."""
 
-    def __init__(self, start, stretches, ribs, wells):
-        self.start, self.stretches, self.ribs, self.wells = start, stretches, ribs, wells
-        self.straight = [(start, A), (B, END)]
+    def __init__(self, start, stretches, ribs, wells, end=END, thick=False):
+        self.start, self.stretches, self.ribs, self.wells, self.end, self.thick = start, stretches, ribs, wells, end, thick
+        self.straight = [run for run in ((start, A), (B, end)) if run[1] > run[0]]
 
 
 HERE = Way(0, STRETCHES, RIBS, WELLS)
@@ -153,6 +153,7 @@ def spans(name):
 
 class Round(crossing.Corner):
     """The frame of one side of the bend. `side` is 1 for the inner side."""
+    rim = True
 
     def __init__(self, side):
         self.side, self.way = side, 1
@@ -207,10 +208,12 @@ def outer_wall():
 def pipes(way=HERE):
     rng, out = np.random.default_rng(47), []
     for a, b in way.wells:
-        out += corridor.well_pipes(rng, a, b)
+        out += corridor.thick_wells(a, b) if way.thick else corridor.well_pipes(rng, a, b)
     for side in (-1, 1):
         for a, b in way.straight:
-            for y, radius in corridor.CHANNEL:
+            if way.thick:
+                out.append(corridor.thick_pipe([(side * corridor.THICK[0], -x, corridor.THICK[1]) for x in (a, b)]))
+            for y, radius in corridor.BESIDE_THICK if way.thick else corridor.CHANNEL:
                 out += corridor.pipe(rng, a, b, side * y, 2.35 - radius, radius, DARK, DARK)
     return out
 
@@ -218,7 +221,7 @@ def pipes(way=HERE):
 def groups(way=HERE, windows=None):
     """All curved shapes, each group with the way that brings its meshes to their place."""
     out = [(straight_walls(way.stretches, way.ribs, way.straight, windows) + pale_pipes(pipes(way)), lambda mesh: bent(corridor.turned(mesh)))] + outer_wall()
-    out.append((pale_pipes(crossing.corner_wall(Round(1)) + crossing.corner_trim(Round(-1), np.linspace(.08, .92, 6))), lambda mesh: mesh))
+    out.append((pale_pipes(crossing.corner_wall(Round(1), way.thick) + crossing.corner_trim(Round(-1), np.linspace(.08, .92, 6), way.thick)), lambda mesh: mesh))
     return out
 
 
@@ -241,13 +244,14 @@ def ceiling(way=HERE):
     x = way.start
     out = corridor.red_plates((x, END), way.wells) + plating(way) + [down(PLAIN, x - .06, x + .035, -2.66, 2.66, 1.635, 1.78), trims.block('rs_iron', (x - .04, -2.70, 1.95), (x + .04, 2.70, 2.42), (0, 1), .003)]
     out.append(trims.block('rs_shaded', (x - .19, -1.37, 1.446), (x - .03, 1.37, 1.60), (0, 1), .002))   # Closes the joint between the wall and the ring of lamps over the door.
+    out.append(down('rs_iron', x - .46, x + .05, -1.75, 1.75, 1.605, 1.633))                                # Stars were visible through the dark slots over the door.
     out.append(down('rs_redplate', END - .005, END + 1.102, -1.14, 1.14, 1.700, 1.728, .004))   # The red ceiling reaches into the junction, up to its first opening.
     for a, b in way.wells:
-        out += corridor.well(a, b)
+        out += corridor.well(a, b, way.thick)
     for side in (-1, 1):
         for a, b in way.straight:
             out += corridor.channel(side, a, b, [(x0, x1) for low, high, count in way.stretches if a <= low < b for x0, x1 in zip(*(lambda at: (at, at[1:]))(np.linspace(low, high, count + 1)))]
-                                    + [rib for rib in way.ribs if a <= rib[0] < b])
+                                    + [rib for rib in way.ribs if a <= rib[0] < b], shade=not way.thick, thick=way.thick)
     return out
 
 
@@ -276,7 +280,7 @@ def grates(way=HERE):
             for x in a + (np.arange(count) + .5) * (b - a) / count:
                 out.append(bar | dict(positions=bar['positions'] * [side * scale, side, 1] + [x, 0, 0], normals=bar['normals'] * [side, side, 1]))
         for d0, d1, texture, low, high in RAILS:
-            out.append(trims.block(texture, (way.start, min(side * d0, side * d1), low), (END, max(side * d0, side * d1), high), (2, 1), .003))
+            out.append(trims.block(texture, (way.start, min(side * d0, side * d1), low), (way.end, max(side * d0, side * d1), high), (2, 1), .003))
     return out
 
 
@@ -341,8 +345,8 @@ def shades(way, broken):
 def flat(original, way=HERE, door=door_wall, broken=lambda side, x: False):
     """All flat parts, in the room. `original` holds the meshes of the original room. `door` makes the wall round the door at the start."""
     boxes, stand = housings(original, way)
-    cornice = [outward(REACH['cornice'])(part) for x0, x1, _ in spans('cornice') for part in corridor.cornice(-1, x0, x1)]
-    return boxes + [bent(part) for part in ceiling(way) + grates(way)] + cornice + door() + lamps_in_place(stand, way) + shades(way, broken)
+    cornice = [outward(REACH['cornice'])(part) for x0, x1, _ in spans('cornice') for part in corridor.cornice(-1, x0, x1, shade=not way.thick)]
+    return boxes + [bent(part) for part in ceiling(way) + grates(way)] + cornice + door() + lamps_in_place(stand, way) + shades(way, broken) + ([] if way.thick else crossing.corner_shade(Round(1)) + crossing.corner_shade(Round(-1))[1:])
 
 
 def fading(x, side):
@@ -394,5 +398,5 @@ DARKENED = [(corridor.SHIP_LAMPS, (.86, y, .3), 5.9) for y in (-9.6, -4.6)] + [(
 def paints(folder):
     """The red ceiling and the pipes. They get only the light that the deck throws back."""
     corridor.tinted(folder, 'rs_redplate', 'rs_bendplate', (1.30, 1.42, 1.47))
-    corridor.tinted(folder, 'rs_iron', 'rs_pipe', 1.55)
-    corridor.tinted(folder, 'rs_shaded', 'rs_palepipe', 1.5)
+    corridor.tinted(folder, 'rs_iron', 'rs_pipe', (1.72, 1.58, 1.41))
+    corridor.tinted(folder, 'rs_shaded', 'rs_palepipe', (1.67, 1.53, 1.37))

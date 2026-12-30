@@ -320,6 +320,47 @@ def dimmed(share):
     return (1 - np.asarray(share, float) ** 2.2) / .90
 
 
+def soft(line, along, place, keep, texture='rs_deepshade', above=.045):
+    """A layer of soft shadow over a surface. `line` has the points across it as (distance, height), and `along` the places on the way.
+
+    `place` turns distances, places and heights into points. `keep` gives the share of the light that stays, for the places and the heights or distances."""
+    curve = Curve(line[::-1], round_m=.05)       # In this order its clean side looks into the room.
+    s = np.linspace(0, curve.length, max(3, round(curve.length / .09) + 1))
+    q = curve.at(s) + curve.normal(s) * above
+    x, d = np.meshgrid(np.asarray(along, float), q[:, 0], indexing='ij')
+    z = np.broadcast_to(q[:, 1], x.shape)
+    points, (n, m) = place(d, x, z), x.shape
+    normals = np.cross(np.gradient(points, axis=0), np.gradient(points, axis=1))
+    normals /= np.maximum(np.linalg.norm(normals, axis=-1, keepdims=True), 1e-9)
+    k = (np.arange(n - 1)[:, None] * m + np.arange(m - 1)).reshape(-1, 1)
+    faces = np.concatenate([k + [0, m, m + 1], k + [0, m + 1, 1]])
+    if normals[n // 2, m // 2] @ (place(d + curve.normal(s)[:, 0] * .05, x, z + curve.normal(s)[:, 1] * .05) - points)[n // 2, m // 2] < 0:
+        normals, faces = -normals, faces[:, ::-1]
+    shade = np.clip((1 - keep(x, d, z)) / .90, .02, .98)        # The paint covers 90% at its darkest end.
+    return dict(texture=texture, lightmap=False, new=True, positions=points.reshape(-1, 3), normals=normals.reshape(-1, 3), uv=np.c_[np.full(x.size, .5), shade.ravel()], indices=faces)
+
+
+def over_faces(part, facing, keep, above=.012, longest=.16):
+    """A layer of soft shadow over the faces of a part that look one way. `keep` gives the share of the brightness on the screen that stays at each point."""
+    c, facing = part['positions'][part['indices']], np.asarray(facing, float)
+    turn = np.cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0])
+    area = np.linalg.norm(turn, axis=1)
+    c = c[(area > 1e-9) & (turn @ facing > .7 * area)]
+    done = []
+    while len(c):                                               # Large faces are cut into halves, because the shadow lies in their corners.
+        edge = np.linalg.norm(c - np.roll(c, -1, 1), axis=2)
+        long = edge.max(1) > longest
+        done.append(c[~long])
+        c, k = c[long], edge[long].argmax(1)
+        c = np.stack([np.take_along_axis(c, ((k + n) % 3)[:, None, None], 1)[:, 0] for n in range(3)], 1)
+        middle = (c[:, 0] + c[:, 1]) / 2
+        c = np.concatenate([np.stack([c[:, 0], middle, c[:, 2]], 1), np.stack([middle, c[:, 1], c[:, 2]], 1)])
+    points = np.concatenate(done).reshape(-1, 3)
+    shade = np.clip(dimmed(keep(points)), .02, .98)
+    return dict(texture='rs_deepshade', lightmap=False, new=True, positions=points + facing * above, normals=np.tile(facing, (len(points), 1)),
+                uv=np.c_[np.full(len(points), .5), shade], indices=np.arange(len(points)).reshape(-1, 3))
+
+
 def over_lamps(line, sides, broken):
     """The shadow on the upper wall right over the line of lamps, on every stretch with whole panels.
 

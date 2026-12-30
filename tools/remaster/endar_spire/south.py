@@ -13,10 +13,11 @@ import paint
 import station
 import straight
 import trims
+from fittings import soft
 from corridor import PLAIN, down
 
 ROOM = 'm01aa_08b'
-LEVEL = .472                        # The brightness of the whole room.
+LEVEL = .515                       # The brightness of the whole room.
 SHIFT = np.array([.050, -.220, 0])  # From a place in `m01aa_08c` to the same place here.
 SWAP = east.SWAP | {'h2_passdeck': 'rs_southdeck', PLAIN: 'rs_southwall'}
 BEAM, PLATE, FALLENRED = 'rs_southbeam', 'rs_southplate', 'rs_fallenred'
@@ -132,7 +133,10 @@ def flat(original):
         if part['texture'] == PLAIN and low[2] > 2.88 and abs(np.array([low[0], high[0]]) - east.PLACE[0]).min() > 2.55:
             part['texture'] = BEAM
     sill = trims.block('rs_iron', (-3.2, 4.40, -.19), (3.5, 5.80, -.135), (2, 1), .003)       # Under both halves of the north doorway.
-    return [moved(part) for part in parts] + [sill] + [part for points in FALLEN for part in fallen(points)]
+    # The original paints the southern half of the deck darker.
+    line = [(x, 0) for x in np.linspace(-1.94, 2.24, 30)]
+    dark = soft(line, np.linspace(-4.30, 1.2, 40), lambda d, y, z: np.stack([d, y, z], -1), lambda y, d, z: 1 - (1 - np.interp(y, (-4.3, -3.2, -1.2, 1.2), (.86, .72, .74, 1))) * np.interp(abs(d - .15), (1.3, 2.05), (1, .4)), above=.0012)
+    return [moved(part) for part in parts] + [sill, dark] + [part for points in FALLEN for part in fallen(points)]
 
 
 def lights(offset):

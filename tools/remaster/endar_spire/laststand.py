@@ -19,7 +19,7 @@ ROOM = 'm01aa_08a'
 SHIFT = np.array([.34, -.82, 1.27])        # From the space of the transfer station to the space of this room.
 MIDDLE = station.MIDDLE + SHIFT[0]
 ARCHES = [y + SHIFT[1] for y in station.ARCHES]
-LEVEL = .343                               # The brightness of the whole room.
+LEVEL = .33                               # The brightness of the whole room.
 WHITE = station.WHITE
 AMBER = np.array([1.0, .60, .16])
 BOX = 3.88                                 # Where the middle arch meets the box over the east door, in the space of the crew quarters.
@@ -193,7 +193,10 @@ def lights(offset):
                 lamp((MIDDLE + side * 4.82, y, 1.40), WHITE * .9, 3.2, (-side, 0, 0), UP, .55, air=.4)
         for way in (-1, 1):                                                           # The light that the deck throws on both faces of the arch.
             if y + way * 1.9 < 6:
-                lamp((MIDDLE, y + way * 1.9, 2.27), WHITE * .45, 2.8, (0, -way * .6, .8), ACROSS, 2.4)
+                lamp((MIDDLE, y + way * 1.9, 2.27), WHITE * .58, 2.8, (0, -way * .6, .8), ACROSS, 2.4)
+        for side in (-1, 1):                                                          # The light of the room on the inner side of the arch.
+            if n != 1 or side < 0:
+                lamp((MIDDLE + side * 2.9, y, 1.3), WHITE * .42, 2.8, (side, 0, 0), UP, .5)
     for side in (-1, 1):
         for low, high in BAYS[side]:
             middle, half = (low + high) / 2 + SHIFT[1], (high - low) / 2

@@ -13,11 +13,13 @@ import corridor
 import crossing
 import trims
 from corridor import PLAIN, UPPER, down
-from fittings import over_lamps
+from fittings import over_faces, over_lamps
 from lamps import UP
 
 WHITE = bend.WHITE
 burning = lambda kind, side, x: False
+# The share of its brightness that the wall round a door keeps at each height, measured on the original's hall.
+WALL_SHADE = [(-1.28, .42), (-.96, .52), (-.67, .74), (-.39, .87), (0, 1), (.75, 1), (1.03, .88), (1.32, .60), (1.60, .47), (2.26, .42)]
 
 
 def panels(stretches):
@@ -56,7 +58,9 @@ def door_end(both=True):
             wall = part['texture'] in ('h2_kick', 'h2_pearl', 'h2_hull', 'h2_frame') and low[1] > 16.9
             if wall or part['texture'] == 'h2_footing' and low[1] > 15 or low[1] > 17.1:
                 out.append(part | dict(positions=p - [crossing.CENTRE, crossing.NORTH, 0], normals=part['normals'][used], uv=part['uv'][used], indices=own.reshape(-1, 3), new=True))
-    return out
+    keep = lambda p: np.interp(p[:, 2], *zip(*WALL_SHADE))      # The pale sheet also lies behind the red fields, so its shadow covers them too.
+    front = [part for part in out if part['texture'] in ('h2_pearl', 'h2_hull') and part['positions'][:, 1].min() < .1 and np.ptp(part['positions'][:, 0]) > .5]
+    return out + [over_faces(part, (0, -1, 0), keep) for part in front]
 
 
 def grates(ends, sides=(-1, 1)):

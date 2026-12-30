@@ -80,20 +80,22 @@ This table compares the pictures from the fixed cameras. The first number in eac
 
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
-| Out of the junction | 97 and 104 | 28% and 22% |
-| Into the bend | 95 and 93 | 26% and 24% |
-| Out of the bend to the north | 114 and 105 | 24% and 21% |
-| Towards the damaged door | 109 and 110 | 27% and 22% |
-| From the damaged door | 119 and 114 | 24% and 21% |
-| The windows | 114 and 111 | 32% and 26% |
-| The east wall | 133 and 132 | 19% and 14% |
-| The outer wall of the bend | 104 and 95 | 24% and 21% |
-| The inner wall of the bend | 94 and 90 | 33% and 32% |
-| Back to the junction | 103 and 106 | 32% and 22% |
-| Overhead | 116 and 98 | 27% and 32% |
-| The deck | 115 and 119 | 22% and 16% |
-| The damaged door | 105 and 106 | 26% and 16% |
-| Close to a window | 94 and 91 | 54% and 46% |
+| Out of the junction | 99 and 99 | 31% and 25% |
+| Into the bend | 89 and 89 | 36% and 32% |
+| Out of the bend to the north | 102 and 98 | 35% and 27% |
+| Towards the damaged door | 99 and 102 | 38% and 29% |
+| From the damaged door | 109 and 107 | 30% and 24% |
+| The windows | 120 and 115 | 30% and 22% |
+| The east wall | 135 and 131 | 19% and 12% |
+| The outer wall of the bend | 87 and 88 | 39% and 32% |
+| The inner wall of the bend | 92 and 93 | 39% and 34% |
+| Back to the junction | 95 and 99 | 39% and 27% |
+| Overhead | 91 and 89 | 50% and 42% |
+| The deck | 108 and 113 | 27% and 19% |
+| The damaged door | 90 and 104 | 35% and 18% |
+| Close to a window | 103 and 99 | 47% and 41% |
+
+The room changed again on 30 December 2026. [The pass through the whole ship](endar-spire-pass.md) describes the changes, and the table above has the numbers after them.
 
 These checks were made on 29 December 2026.
 
@@ -109,7 +111,5 @@ The playthrough runs without pictures, so nobody has looked at a fight in this r
 
 ## Differences that are left
 
-- The view overhead is 18% brighter than the original's. The pale edge under the ceiling causes most of this.
-- The pipes overhead look bluer than the original's.
-- The damaged door is still 15% darker than in the original here, and 24% darker in the junction.
+- The damaged door is 13% darker than the original's.
 - The holes in the damaged door show straight pipes. The original's picture has more broken pieces.

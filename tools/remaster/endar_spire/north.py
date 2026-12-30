@@ -15,7 +15,7 @@ from corridor import LOWER, PLAIN, UPPER
 from fittings import dimmed, veil
 
 ROOM = 'm01aa_06b'
-LEVEL = .36                         # The brightness of the whole room.
+LEVEL = .49                         # The brightness of the whole room.
 MIDDLE = -.051                      # The middle of the corridor on the X of the room. X of the frame is Y of the room.
 ENDS = (-9.004, 9.866)
 RISE = 1.235 / 18.87                # The floor climbs by this share of the way.

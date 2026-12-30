@@ -13,7 +13,7 @@ from quarters import DARK, HULL, SHADE, span
 from relief import Rim, rounded
 
 ROOM = 'm01aa_09'
-LEVEL = .475                        # The brightness of the whole room.
+LEVEL = .511                        # The brightness of the whole room.
 CENTRE = np.array([5.485, -3.265])  # The bend turns round this place in the room.
 DOOR = np.array([CENTRE[0] - bend.BACK, 10.85, 0])
 START = bend.A + CENTRE[1] - DOOR[1]

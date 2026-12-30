@@ -81,22 +81,24 @@ This table compares the pictures from the fixed cameras. The first number in eac
 
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
-| Over the middle desk | 51 and 53 | 71% and 69% |
-| To the front window | 57 and 62 | 63% and 60% |
-| Back from the front | 51 and 50 | 72% and 67% |
-| Back to the doors | 54 and 48 | 70% and 74% |
-| To the east side | 49 and 49 | 73% and 71% |
-| To the west side | 52 and 52 | 70% and 66% |
-| The east star chart | 58 and 57 | 66% and 70% |
-| The west star chart | 57 and 59 | 69% and 64% |
-| The ceiling of the middle | 51 and 47 | 67% and 72% |
-| The ceiling of the front | 50 and 55 | 67% and 62% |
-| A pit and the east desks | 58 and 46 | 63% and 70% |
-| The west door | 53 and 55 | 68% and 65% |
-| The front desks | 47 and 46 | 77% and 73% |
-| Across from the west | 52 and 56 | 72% and 64% |
-| In from the west door | 39 and 40 | 87% and 79% |
-| The deck of the front | 60 and 53 | 63% and 67% |
+| Over the middle desk | 49 and 54 | 74% and 67% |
+| To the front window | 58 and 66 | 64% and 54% |
+| Back from the front | 52 and 55 | 70% and 62% |
+| Back to the doors | 50 and 48 | 74% and 76% |
+| To the east side | 50 and 52 | 73% and 66% |
+| To the west side | 52 and 55 | 71% and 62% |
+| The east star chart | 55 and 53 | 67% and 71% |
+| The west star chart | 58 and 55 | 65% and 68% |
+| The ceiling of the middle | 50 and 43 | 71% and 77% |
+| The ceiling of the front | 50 and 57 | 68% and 60% |
+| A pit and the east desks | 52 and 44 | 69% and 72% |
+| The west door | 52 and 51 | 70% and 71% |
+| The front desks | 47 and 49 | 75% and 69% |
+| Across from the west | 48 and 57 | 76% and 59% |
+| In from the west door | 37 and 39 | 89% and 79% |
+| The deck of the front | 54 and 51 | 69% and 68% |
+
+The room changed again on 30 December 2026. [The pass through the whole ship](endar-spire-pass.md) describes the changes, and the table above has the numbers after them.
 
 These checks were made on 29 December 2026.
 
@@ -120,7 +122,7 @@ The playthrough runs without pictures. Nobody has looked through the open doors 
 
 ## Differences that are left
 
-- The view of the pit and the east desks is 26% brighter than the original's, because the deck there gets more light.
-- All chair backs have the same olive grey. In the original, some are olive and some are almost black.
+- The view of the pit and the east desks is 19% brighter than the original's, because the deck there gets more light. The ceiling of the middle is 16% brighter.
+- The view across from the west is 15% darker, the ceiling of the front is 13% darker, and the view to the front window is 11% darker.
 - The walls beside the star charts are grey green. The original's are a stronger green.
 - The pressed panels on those walls are smaller than the original's.

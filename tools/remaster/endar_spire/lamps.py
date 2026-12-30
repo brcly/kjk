@@ -5,7 +5,7 @@ from quarters import ARCHES, MIDDLE, ROOM, SIDES
 
 BLUE, COOL, CLEAR, WARM, AMBER = (np.array(c) for c in ([.40, .62, 1], [.62, .82, 1], [.84, .95, 1], [1, .86, .64], [1, .48, .10]))
 ACROSS, ALONG, UP = (1, 0, 0), (0, 1, 0), (0, 0, 1)
-LEVEL = .375  # The brightness of the whole room.
+LEVEL = .405  # The brightness of the whole room.
 
 
 def lights(offset):
@@ -67,7 +67,7 @@ def lights(offset):
 
 
 def light_file(path, offset, others=()):
-    """`others` are more rooms of the area, each with its name, its level, its offset, its lamps and the places where the original's go dark."""
+    """The light of the first area. `others` are its rooms besides the crew quarters, as in `rooms`."""
     line = lambda v: '[' + ', '.join(f'{x:.3f}' for x in v) + ']'
     text = f'# Written by tools/remaster/endar_spire/lamps.py.\n\n[[level]]\nroom = "{ROOM}"\nlevel = {LEVEL}\n'
     # The original's lamps in this room go dark. So do the lamps that it hides behind its walls, which would shine
@@ -78,14 +78,21 @@ def light_file(path, offset, others=()):
         for y in places:
             text += (f'\n[[change]]\ntexture = "{texture}"\nnear = {line(np.add((-.5, y, .3), offset))}\nwithin = 6.2\n'
                      'strength = 0.0\nreason = "The new room has lamps of its own."\n')
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text + rooms(others, lights(offset)))
+
+
+def rooms(others, first=()):
+    """The lines for several rooms, each with its name, its level, its offset, its lamps and the places where the original's go dark. `first` holds lamps that come before those of the rooms."""
+    line = lambda v: '[' + ', '.join(f'{x:.3f}' for x in v) + ']'
+    text = ''
     for room, level, at, _, darkened in others:
         text += f'\n[[level]]\nroom = "{room}"\nlevel = {level}\n'
         for textures, near, within in darkened:
             for texture in textures:
                 text += (f'\n[[change]]\ntexture = "{texture}"\nnear = {line(np.add(near, at))}\nwithin = {within}\n'
                          'strength = 0.0\nreason = "The new room has lamps of its own."\n')
-    for lamp in lights(offset) + [lamp for *_, own, _ in others for lamp in own]:
+    for lamp in [*first] + [lamp for *_, own, _ in others for lamp in own]:
         text += '\n[[placed]]\n' + ''.join(f'{k} = {line(v) if np.ndim(v) else round(float(v), 3)}\n' for k, v in lamp.items())
         text += 'reason = "A lamp of the new room."\n'
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    return text

@@ -20,7 +20,7 @@ from quarters import DARK, HULL, RED, SHADE
 from relief import Grid, tube
 
 ROOM = 'm01aa_06a'
-LEVEL = .41                         # The brightness of the whole room.
+LEVEL = .541                         # The brightness of the whole room.
 WHITE = bend.WHITE
 LIFT = 1.27                         # The deck of this room is its zero.
 CENTRE, AXIS = 6.775, .085          # The middle of the main corridor and of the arm.
@@ -238,7 +238,7 @@ def groups():
 def ceiling():
     """The flat parts of the ceiling."""
     middle = {'main': AXIS, 'arm': CENTRE}
-    joint = lambda way, a, b, sides: [down('rs_iron', middle[way] + a, middle[way] + b, *sorted((side * 1.09, side * 1.21)), 2.084, 2.12) for side in sides]
+    joint = lambda way, a, b, sides: [down('rs_iron', middle[way] + a, middle[way] + b, *sorted((side * 1.09, side * 1.138)), 2.084, 2.12) for side in sides]
     main = corridor.red_plates((SOUTH, NORTH), WELLS['main']) + straight.ceiling_end(SOUTH, 1) + straight.ceiling_end(NORTH, -1) + joint('main', -4.95, 4.95, (1,))
     arm = corridor.red_plates((WEST, WELLS['arm'][2][0]), WELLS['arm'][:2]) + straight.ceiling_end(WEST, 1) + joint('arm', -4.95, -1.1, (-1, 1))
     arm.append(down('rs_redplate', CENTRE - 1.19, CENTRE - 1.13, -1.14, 1.14, 1.700, 1.728, .004))       # Between the last opening and the main corridor.
@@ -287,14 +287,17 @@ def flat(original):
     for (way, side), runs in RUNS.items():
         out += [placed(way, part) for run in runs for part in straight.grates(run, (side,))]
         out += [placed(way, part) for part in straight.shades(STRETCHES[way, side], (side,))]
-    out += [shifted(part) for part in junction.corner_grates(CORNERS)]
+    out += [shifted(part) for part in junction.corner_grates(CORNERS)] + [in_corner(n)(part) for n in CORNERS for part in crossing.corner_shade(crossing.Corner(crossing.TURNS[0]))]
     out += [part | dict(positions=part['positions'] + [CENTRE, NORTH, LIFT]) for part in straight.door_end(both=False)]
     about = lambda v: v * [-1, -1, 1]
     boards = [((CENTRE - 2.2, SOUTH - .3, -.06), (CENTRE + 2.2, NORTH + .3, -.012)), ((WEST, AXIS - 2.2, -.06), (CENTRE, AXIS + 2.2, -.012)),        # Under the hairlines between the plates of the deck.
               ((2.6, AXIS - 4.8, -.26), (CENTRE - 1.6, AXIS + 4.8, -.20)),                                                                           # Under the grates of the two corners.
               ((WEST - .30, AXIS - 5.4, -.32), (WEST - .24, AXIS + 5.4, 3.45)), ((WEST - .30, AXIS - 5.4, -.32), (WEST + .35, AXIS + 5.4, -.26)),      # A box round the seams of the west end.
               ((WEST - .30, AXIS - 5.4, 3.39), (WEST + .35, AXIS + 5.4, 3.45)), ((WEST - .30, AXIS - 5.4, -.32), (WEST + .35, AXIS - 5.34, 3.45)), ((WEST - .30, AXIS + 5.34, -.32), (WEST + .35, AXIS + 5.4, 3.45))]
-    out += [trims.block('rs_iron', low, high, (2, 1), .001) for low, high in boards]
+    x0, x1, back = -6.80, -1.50, -5.98                  # A box behind the wall of the alcove. Its door never opens.
+    boards += [((x0, back, -.06), (x1, -5.50, -.012)), ((x0, back, 2.78), (x1, -5.50, 2.83)), ((x0, back - .05, -.06), (x1, back, 2.83)),
+               ((x0 - .05, back, -.06), (x0, -5.53, 2.83)), ((x1, back, -.06), (x1 + .05, -5.53, 2.83))]
+    out += [trims.block('rs_iron', low, high, (2, -1 if low[2] > 2 else 1), .001) for low, high in boards]      # A block is open at its rear, so the upper ones face down.
     return out + [part | dict(positions=about(part['positions']) + [CENTRE, SOUTH, LIFT], normals=about(part['normals'])) for part in straight.door_end(both=False)]
 
 

@@ -74,20 +74,25 @@ The damaged door is the new round door, turned round. The two halves of its red 
 
 ## Checks
 
-This table compares the pictures from the first ten cameras. The first number in each pair is the new corridor, and the second is the original in Classic lighting. A pixel counts as dark if its brightness is below 60 of 255.
+This table compares the pictures from the fixed cameras. The first number in each pair is the new corridor, and the second is the original in Classic lighting. A pixel counts as dark if its brightness is below 60 of 255.
 
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
-| Out of the junction | 45 and 50 | 81% and 71% |
-| Towards the north door | 113 and 111 | 22% and 16% |
-| From the north door | 110 and 105 | 27% and 23% |
-| Back to the junction | 64 and 65 | 62% and 54% |
-| East wall in the south | 70 and 73 | 59% and 50% |
-| West wall in the south | 52 and 58 | 73% and 61% |
-| East wall in the north | 114 and 112 | 26% and 20% |
-| West wall in the north | 102 and 103 | 39% and 28% |
-| Overhead | 103 and 101 | 35% and 27% |
-| The deck | 79 and 93 | 33% and 17% |
+| Out of the junction | 41 and 47 | 81% and 73% |
+| Towards the north door | 109 and 109 | 26% and 19% |
+| From the north door | 108 and 102 | 31% and 25% |
+| Back to the junction | 55 and 58 | 68% and 61% |
+| East wall in the south | 73 and 74 | 57% and 45% |
+| West wall in the south | 50 and 55 | 75% and 66% |
+| East wall in the north | 121 and 112 | 21% and 17% |
+| West wall in the north | 112 and 109 | 32% and 24% |
+| Overhead | 91 and 93 | 45% and 35% |
+| The deck | 88 and 95 | 31% and 18% |
+| The north door | 96 and 85 | 35% and 35% |
+| Beside the north door | 110 and 97 | 28% and 22% |
+| The damaged door | 83 and 83 | 38% and 19% |
+
+The room changed again on 30 December 2026. [The pass through the whole ship](endar-spire-pass.md) describes the changes, and the table above has the numbers after them.
 
 These checks were made on 29 December 2026.
 
@@ -110,8 +115,5 @@ These three changes were made on 29 December 2026, together with the west corrid
 
 ## Differences that are left
 
-- The soldier and the trooper in the dark half are much darker than in the original. The original lights people there with lamps that do not light the room. Switching those lamps on again made the walls blue and did not make the people brighter.
-- The view of the deck is 15% darker than the original's.
+- The view out of the junction is 12% darker than the original's. Both views of the north door are 13% brighter.
 - The holes in the damaged door show straight pipes. The original's picture has more broken pieces.
-
-The room behind the north door was the original room when these pictures were taken. It is remade now, and `endar-spire-hall.md` describes it. The doorway between the two rooms changed with it.

@@ -14,7 +14,7 @@ import trims
 from crossing import to_main
 
 ROOM = 'm01aa_08c'
-LEVEL = .32                         # The brightness of the whole room.
+LEVEL = .514                         # The brightness of the whole room.
 PLACE = np.array([.090, 0, 1.27])   # The middle of the corridor on the X of the room, and the height of the frame over the deck.
 ENDS = (-4.671, 4.721)
 STRETCHES = [(ENDS[0], -2.550, 2), (-2.120, 2.170, 4), (2.600, ENDS[1], 2)]
@@ -76,7 +76,7 @@ def lights(offset, openings=WELLS, amber=True):
         out.append(dict(at=to_main(np.array([x, d, z], float)) + PLACE + offset, colour=colour * WARM, radius=radius, aim=to_main(np.array(aim, float)), cone=0, way=to_main(np.array(way, float)), half=half, air=air))
 
     straight.lights(lamp, ENDS, STRETCHES, RIBS)
-    faint = lambda x, d, z, colour, *rest: lamp(x, d, z, colour * (.25 if d else .85), *rest)      # The walls beside the doors are darker than the doors.
+    faint = lambda x, d, z, colour, *rest: lamp(x, d, z, colour * (.60 if d else 1.25), *rest)      # The walls beside the doors are darker than the doors.
     straight.door_lights(faint, ENDS[0], 1)
     straight.door_lights(faint, ENDS[1], -1)
     for a, b in openings:                           # The deck throws light up into the openings of the ceiling.
