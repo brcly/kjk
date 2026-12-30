@@ -13,6 +13,7 @@ import corridor
 import grate
 import paint
 import trims
+import wreckage
 from corridor import HULL, JOINT, LOWER, MAROON, PERFORATED, PLAIN, SLOPE, STRIP, UPPER, down, near, plate, upright, wall
 from fittings import Door, dimmed, over_lamps, service, veil
 from lamps import UP
@@ -29,7 +30,7 @@ ENTRY = (-15.58, -9.46)             # The opening of the first corridor in the w
 DEAD = [('main', -1, -15.58), ('main', 1, .40), ('main', 1, 3.05)]    # The stretches of wall without a burning lamp.
 FINS = (2.53, 3.05)                 # The dark strip in the west wall.
 EDGE = [(2.615, -1.275), (2.615, -1.115), (2.625, -1.085), (2.652, -1.055)]  # The red edge over the grates.
-LEVEL = .357                         # The brightness of the whole room. The bake makes all lamps stronger or weaker until the room reaches it.
+LEVEL = .287                         # The brightness of the whole room. The bake makes all lamps stronger or weaker until the room reaches it.
 WHITE = np.array([.58, .68, .73])  # The light of the lamps, as red, green and blue.
 SWAP = corridor.SWAP | {'h2_passdeck': 'h2_passdeck', 'h2_frame': 'rs_shadered', 'h3_grate': 'rs_gratepale', 'rs_maroon': 'rs_wine'}
 
@@ -469,7 +470,7 @@ def lamps_in_place(stand):
             deep = a < DEAD_RIB['main'] if way == 'main' else a > DEAD_RIB['branch']
             # The small lamp near the ceiling is also out on the first rib of the branch.
             out += set_lamp(rib_lamp(kits['rib'], stand[way, side, a]), way, side, (a + b) / 2, 1, lambda part, deep=deep: deep or way == 'branch' and part['texture'] == 'h2_white')
-        runs = [(MOUTH, 9.71, False), (9.71, EAST, True)] if way == 'branch' else [(SOUTH, -18.17, True), (-18.17, NORTH if side > 0 else TURNS[0], False)] + (
+        runs = [(MOUTH, EAST, True)] if way == 'branch' else [(SOUTH, -18.17, True), (-18.17, NORTH if side > 0 else TURNS[0], False)] + (
             [(TURNS[1], NORTH, False)] if side < 0 else [])
         for a, b, dead in runs:
             count = round((b - a) / 1.178)
@@ -707,11 +708,21 @@ def shades():
     return out + [part for y in TURNS for part in corner_shade(Corner(y))]
 
 
+def fallen(end, part):
+    """A part of the wreckage from the frame of its end to the room."""
+    keys = ('positions', 'normals') if 'positions' in part else ('points', 'normals')
+    if end == 'east':
+        part = part | {key: np.stack([-part[key][:, 1], part[key][:, 0], part[key][:, 2]], -1) for key in keys}
+    return part | {keys[0]: part[keys[0]] + ((CENTRE, SOUTH, 0) if end == 'south' else (EAST, AXIS, 0))}
+
+
 def groups():
     """All curved shapes, each group with the way that brings its meshes to their place."""
     turn = lambda way: lambda mesh: placed(way, mesh)
     out = [(side_wall(way, side), turn(way)) for way, side in STRETCHES] + [(fin_strip(), turn('main'))]
     out += [(shapes, turn(way)) for way, shapes in pipes()]
+    for end in wreckage.ENDS:
+        out += [(shapes, lambda mesh, end=end, way=way, shift=shift: fallen(end, corridor.moved(mesh, way, shift))) for shapes, way, shift in wreckage.build(end)[1]]
     out += [(shapes, turn(way)) for way, shapes in red_edges().items()] + [(entry_edge() + entry_rims(), turn('main')), (entry_sides() + entry_border() + fallen_plate(), lambda mesh: mesh)]
     corners = [Corner(y) for y in TURNS]
     out.append(([part for corner in corners for part in corner_wall(corner) + fill(corner)], lambda mesh: mesh))
@@ -736,7 +747,7 @@ def grates():
 def flat(original):
     """All flat parts, in the room. `original` holds the meshes of the original room."""
     boxes, stand = housings(original)
-    return boxes + [placed(way, part) for way, parts in ceiling() for part in parts] + grates() + rubble() + entry() + lamps_in_place(stand)
+    return boxes + [placed(way, part) for way, parts in ceiling() for part in parts] + grates() + rubble() + [fallen(end, part) for end in wreckage.ENDS for part in wreckage.build(end)[0]] + entry() + lamps_in_place(stand)
 
 
 def lights(offset):
@@ -749,12 +760,12 @@ def lights(offset):
     along = {'main': (0, 1, 0), 'branch': (1, 0, 0)}
     place = lambda way, x, d, z: (CENTRE - d, x, z) if way == 'main' else (x, AXIS + d, z)
     face = lambda way, d, z: (-d, 0, z) if way == 'main' else (0, d, z)
-    # The lines of light in the ceiling. They are out over the south end and in the branch.
+    # The lines of light in the ceiling. They are out over the south end and in the branch, where a weak light stands for what falls in from the corridor.
     for way, side, runs in (('main', 1, [(-18.17, NORTH)]), ('main', -1, [(-18.17, TURNS[0]), (TURNS[1], NORTH)]), ('branch', 1, [(MOUTH, 9.71)]), ('branch', -1, [(MOUTH, 9.71)])):
         for a, b in runs:
             count = max(1, round((b - a) / 2.36))
             for x in a + (np.arange(count) + .5) * (b - a) / count:
-                lamp(place(way, x, side * 1.26, 1.90), WHITE * 1.08, 4.6, (0, 0, -1), along[way], (b - a) / count / 2, air=.3)
+                lamp(place(way, x, side * 1.26, 1.90), WHITE * (1.08 if way == 'main' else .62), 4.6, (0, 0, -1), along[way], (b - a) / count / 2, air=.3)
     for y in TURNS:
         corner = Corner(y)
         for turn in (1 / 6, .5, 5 / 6):
@@ -783,6 +794,12 @@ def lights(offset):
     lamp((CENTRE, 14.9, .5), WHITE * .75, 3.6, (0, 1, -.1), (1, 0, 0), 1.6)
     for side in (-1, 1):
         lamp((CENTRE + side * 2.35, 17.25, .1), WHITE * .45, 2.2, (0, -1, 0), UP, .5)
+    for end in wreckage.ENDS:
+        for at, colour, radius, aim in wreckage.light(end, WHITE):
+            part = fallen(end, dict(positions=np.array([at]), normals=np.array([aim])))
+            lamp(part['positions'][0], colour, radius, part['normals'][0], UP, .3, air=.3)
+    for side in (-1, 1):                                                  # What falls from the corridor on the southern heap.
+        lamp((CENTRE + side * 1.26, -20.4, 1.85), WHITE * .27, 5.2, (0, -.45, -.89), (0, 1, 0), .9)
     return out
 
 

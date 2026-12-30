@@ -92,16 +92,16 @@ This table compares the pictures from the fixed cameras. The first number in eac
 
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
-| Out of the first corridor | 88 and 87 | 37% and 37% |
-| Towards the north door | 94 and 93 | 35% and 29% |
-| Back from the north door | 98 and 97 | 33% and 27% |
-| The branch | 73 and 73 | 41% and 38% |
-| The southern corner | 88 and 88 | 38% and 34% |
-| The south end | 41 and 41 | 81% and 77% |
-| The strip of fins | 87 and 85 | 40% and 29% |
-| The deck | 93 and 94 | 19% and 15% |
-| Overhead | 60 and 65 | 68% and 62% |
-| The entry | 91 and 88 | 36% and 33% |
+| Out of the first corridor | 84 and 81 | 39% and 41% |
+| Towards the north door | 92 and 91 | 34% and 29% |
+| Back from the north door | 96 and 96 | 33% and 27% |
+| The branch | 67 and 73 | 41% and 37% |
+| The southern corner | 88 and 88 | 36% and 32% |
+| The south end | 53 and 44 | 64% and 71% |
+| The strip of fins | 81 and 81 | 45% and 33% |
+| The deck | 89 and 89 | 20% and 19% |
+| Overhead | 67 and 67 | 62% and 58% |
+| The entry | 87 and 87 | 34% and 32% |
 
 The room changed again on 30 December 2026. [The pass through the whole ship](endar-spire-pass.md) describes the changes, and the table above has the numbers after them.
 
@@ -126,7 +126,7 @@ These checks were made at 1600 by 900 with ray tracing on.
 - The door to the first corridor opens. The scene with the Sith troopers plays in the new room. Both were checked before the last change of the light and the lamps.
 - The north door is locked until that fight is won. It was not checked open.
 
-The room file has 31 MB and 1.21 million triangles. It holds 16-bit numbers, and `lightmap.slim` may move a surface by up to 1 mm. A `.kjkmod` package takes no file above 32 MB.
+The room file has 38 MB and 1.40 million triangles. It holds 16-bit numbers, and `lightmap.slim` may move a surface by up to 1 mm. A `.kjkmod` package takes no file above 32 MB, so the mod has to be shared as a folder or as a .zip file.
 
 ## After the merge with the newest remaster branch
 
@@ -134,7 +134,7 @@ The newest work of the kjk team was merged on 28 December 2026, and the light wa
 
 These differences are left.
 
-- The view "Overhead" is 7% darker than the original's. All other views are within 3%.
+- The south end is 20% brighter than the original, so that the heap can be seen. The branch is 8% darker and the view "Overhead" 6% darker. All other views are within 3%.
 - The big smooth panels at the round corners are plain, as in the original. They look empty beside the detailed panels.
 
 ## The shadow over the lamps
@@ -150,3 +150,30 @@ The bay with the strip of fins has no lamps that burn, but its walls were as bri
 ## The alcove after the hall was built
 
 The alcove with the round door in the west wall was compared with the original again. It had a red kerb across its deck that the original does not have, so the kerb is gone. The original has a pale border round the door, and the alcove has one now too.
+
+## The heaps of wreckage
+
+The user asked for a real pile of wreckage at both broken ends. The original closes them with a flat black sheet behind the smoke, and a player could see that nothing blocks the way. Both ends now have a heap of ship parts that reaches from the deck almost to the ceiling.
+
+Each heap has these parts.
+
+- Covers from the walls, with their perforated backs
+- Torn and crumpled plates in the white, red and grey paint of the ship
+- Girders and beams, some of which hang from the ceiling
+- Broken pipes and loose cables
+- A broken piece of the ceiling's line of light, which still burns in its upper half
+
+The shapes are in `wreckage.py`. The script `wreckage_sim.py` drops 100 loose parts at each end in Blender and saves where they come to rest in `wreckage.json`. The normal build reads that file and does not need Blender. Run these commands from `tools/remaster/endar_spire` after a change to the shapes. The last command also has to run for `east`. Then write both lists into `wreckage.json` under the names `south` and `east`.
+
+```sh
+python3 wreckage.py /tmp/colliders.json
+blender -b --factory-startup -P wreckage_sim.py -- /tmp/colliders.json south /tmp/south.json
+```
+
+The heaps lie behind the edge of the floor that the player can walk on, so the player's way does not change. The smoke, the bodies, the eight covers on the deck and the bent red plate stay where they were.
+
+The lines of light in the ceiling of the east branch are out now, as in the original. They burned by mistake before, and the branch was up to 50% too bright.
+
+The dark insides of the heaps lower the average brightness of the room. The bake then makes all lamps stronger, so `LEVEL` in `crossing.py` had to go down from 0.357 to 0.287. Check `LEVEL` again after every change to the heaps.
+
+These checks were made on 30 December 2026. A frame takes 16.72 ms in front of both heaps at 1600 by 900 with ray tracing on. The playthrough reaches all 55 goals. 74 of 5.8 million test rays leave the room, and 68 did before the heaps were built.

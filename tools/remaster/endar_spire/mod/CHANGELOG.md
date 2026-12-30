@@ -4,7 +4,8 @@
 
 - The crew quarters have new walls, arches, beds, sofas, desks and lamps.
 - The first corridor has new walls, ribs, pipes and lamps.
-- The crossing has new walls, round corners, lamps and wreckage.
+- The crossing has new walls, round corners and lamps.
+- Heaps of wreckage from the ship block both broken ends of the crossing. They have wall covers, torn plates, girders, pipes, cables and a broken lamp.
 - The transfer station has new arches, walls, consoles, lamps and a new table.
 - The transfer station also has new crates, and its deck has pale pools of light.
 - The curved corridor behind the station has new walls, round ceiling lamps, pipes and grates.
@@ -24,6 +25,7 @@
 - The stars outside the windows are sharper.
 - The damaged round door has a new model with torn holes.
 - The walls of both corridors have a soft shadow above the line of lamps.
+- The lines of light in the ceiling of the crossing's short branch are out, as in the original.
 - The lamps in both corridors are white, and the wrecked ends of the crossing are dark.
 - The round doors, the footlocker and the chair have new models.
 - The pale parts of the round doors are neutral grey, and their red is duller.
