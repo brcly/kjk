@@ -84,8 +84,8 @@ This table compares the pictures from the fixed cameras. The first number in eac
 | Back out of the turn | 83 and 90 | 39% and 30% |
 | Along the outer wall | 88 and 89 | 41% and 34% |
 | Outer wall | 79 and 86 | 39% and 31% |
-| East wall | 128 and 127 | 22% and 13% |
-| West wall | 131 and 127 | 21% and 14% |
+| East wall | 129 and 127 | 22% and 13% |
+| West wall | 130 and 127 | 21% and 14% |
 | Overhead | 56 and 64 | 78% and 72% |
 | The deck | 78 and 82 | 28% and 23% |
 | Into the junction | 90 and 88 | 36% and 32% |
@@ -110,7 +110,6 @@ The pipes got a paler paint together with the pipes of the junction, and the lig
 
 ## Differences that are left
 
-- The view overhead is 13% darker than the original's.
-- The grates are darker than the original's.
+- The view overhead is 12% darker than the original's.
+- The grates have even bars. The original paints wide pale plates and groups of dark slots there.
 - The round door is brighter than the original's. All rooms share this door.
-- The red ceiling has only a few low plates. The original paints more lines there.

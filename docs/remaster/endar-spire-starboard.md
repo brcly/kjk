@@ -88,16 +88,16 @@ This table compares the pictures from the fixed cameras. The first number in eac
 | Down the long corridor | 64 and 62 | 53% and 49% |
 | North in the dark part | 63 and 59 | 53% and 51% |
 | South in the dark part | 95 and 89 | 29% and 35% |
-| Into the arm | 96 and 89 | 24% and 33% |
+| Into the arm | 96 and 89 | 23% and 33% |
 | North from the damaged door | 106 and 108 | 27% and 25% |
-| The damaged door | 108 and 100 | 31% and 25% |
+| The damaged door | 108 and 100 | 30% and 25% |
 | Into the arm from the west | 97 and 102 | 27% and 26% |
 | The bend of the arm | 90 and 92 | 34% and 29% |
 | The south door of the arm | 112 and 113 | 23% and 18% |
-| Back from the south door | 109 and 111 | 27% and 23% |
+| Back from the south door | 109 and 111 | 26% and 23% |
 | Overhead in the dark part | 91 and 87 | 32% and 38% |
 | Back to the long corridor | 103 and 92 | 22% and 32% |
-| The deck from above | 98 and 90 | 23% and 24% |
+| The deck from above | 97 and 90 | 23% and 24% |
 
 These checks were made on 30 December 2026.
 
@@ -113,5 +113,4 @@ No second person has reviewed the room.
 ## Differences that are left
 
 - The view back to the long corridor is 12% brighter than the original's.
-- The red plates of the ceiling have light scratches that the original does not have.
 - The thick pipes have fewer thin pipes beside them than in the original.

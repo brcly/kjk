@@ -74,21 +74,21 @@ This table compares the pictures from the fixed cameras. The first number in eac
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
 | In from the north door | 76 and 80 | 42% and 31% |
-| Back from the south | 80 and 78 | 37% and 39% |
-| Across to the pods | 80 and 87 | 41% and 33% |
-| Across to the west wall | 83 and 96 | 37% and 15% |
-| The south bays | 76 and 77 | 53% and 54% |
-| The north bays | 83 and 79 | 43% and 48% |
-| A pod with its rings of lamps | 71 and 75 | 57% and 51% |
-| The closed pod | 72 and 67 | 58% and 61% |
-| The south pods | 75 and 72 | 54% and 59% |
+| Back from the south | 81 and 78 | 37% and 39% |
+| Across to the pods | 82 and 87 | 40% and 33% |
+| Across to the west wall | 84 and 96 | 38% and 15% |
+| The south bays | 78 and 77 | 52% and 54% |
+| The north bays | 85 and 79 | 42% and 48% |
+| A pod with its rings of lamps | 73 and 75 | 56% and 51% |
+| The closed pod | 74 and 67 | 58% and 61% |
+| The south pods | 77 and 72 | 53% and 59% |
 | Overhead | 99 and 102 | 30% and 26% |
-| The deck from above | 85 and 80 | 33% and 33% |
-| The west wall | 77 and 67 | 39% and 36% |
-| The north door | 84 and 86 | 37% and 29% |
-| The south end | 51 and 58 | 73% and 59% |
-| The desks | 67 and 79 | 57% and 47% |
-| From the south-west corner | 86 and 82 | 34% and 30% |
+| The deck from above | 87 and 80 | 32% and 33% |
+| The west wall | 75 and 67 | 40% and 36% |
+| The north door | 85 and 86 | 38% and 29% |
+| The south end | 52 and 58 | 72% and 59% |
+| The desks | 69 and 79 | 55% and 47% |
+| From the south-west corner | 87 and 82 | 34% and 30% |
 
 These checks were made on 30 December 2026.
 
@@ -104,7 +104,5 @@ No second person has reviewed the room.
 
 ## Differences that are left
 
-- The view of the desks is 15% darker than the original's, and the view across to the west wall is 14% darker. The view of the west wall is 15% brighter.
-- The closed doorway in the south has plain dark rings. The original shows pipes there.
-- The small screens on the desks are black. The original's are a dark amber.
-- The hatch of the closed pod has thinner brown parts than the original's.
+- The view of the desks and the view across to the west wall are 13% darker than the original's. The west wall and the closed pod are 11% brighter.
+- The rails round the closed doorway in the south are smooth. The original shows thin pipes there.

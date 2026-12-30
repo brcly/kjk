@@ -81,12 +81,12 @@ This table compares the pictures from the fixed cameras. The first number in eac
 | --- | --- | --- |
 | From the south door | 114 and 117 | 30% and 22% |
 | From the north door | 114 and 105 | 31% and 27% |
-| Along the west arm | 106 and 108 | 30% and 22% |
+| Along the west arm | 105 and 108 | 30% and 22% |
 | Out of the west arm | 107 and 104 | 31% and 26% |
 | The west end | 84 and 82 | 40% and 35% |
 | Close to the west end | 93 and 91 | 34% and 28% |
 | The alcove | 106 and 108 | 33% and 26% |
-| The ceiling of the alcove | 110 and 110 | 30% and 22% |
+| The ceiling of the alcove | 109 and 110 | 30% and 22% |
 | The dark strip in the east wall | 127 and 119 | 27% and 19% |
 | The north-west corner | 89 and 95 | 37% and 28% |
 | The south-west corner | 86 and 96 | 39% and 28% |

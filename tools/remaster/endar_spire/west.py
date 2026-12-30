@@ -60,7 +60,7 @@ def lights(offset):
     """One light for every lamp."""
     turned = lambda v: np.array([-v[0], -v[1], v[2]], float)
     out = []
-    for lamp in bend.lights(np.zeros(3), WAY, lambda x, side: 1, .45):
+    for lamp in bend.lights(np.zeros(3), WAY, lambda x, side: 1, .62):
         at = np.array(lamp['at'], float)
         at[:2] = bend.CENTRE + CENTRE - at[:2]
         out.append(lamp | dict(at=at + offset, aim=turned(lamp['aim']), way=turned(lamp['way'])))

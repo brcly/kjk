@@ -79,17 +79,17 @@ This table compares the pictures from the fixed cameras. The first number in eac
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
 | Out of the junction | 41 and 47 | 81% and 73% |
-| Towards the north door | 109 and 109 | 26% and 19% |
-| From the north door | 108 and 102 | 31% and 25% |
+| Towards the north door | 108 and 109 | 27% and 19% |
+| From the north door | 107 and 102 | 31% and 25% |
 | Back to the junction | 55 and 58 | 68% and 61% |
-| East wall in the south | 73 and 74 | 57% and 45% |
-| West wall in the south | 50 and 55 | 75% and 66% |
-| East wall in the north | 121 and 112 | 21% and 17% |
-| West wall in the north | 112 and 109 | 32% and 24% |
-| Overhead | 91 and 93 | 45% and 35% |
-| The deck | 88 and 95 | 31% and 18% |
-| The north door | 96 and 85 | 35% and 35% |
-| Beside the north door | 110 and 97 | 28% and 22% |
+| East wall in the south | 73 and 74 | 56% and 45% |
+| West wall in the south | 51 and 55 | 74% and 66% |
+| East wall in the north | 121 and 112 | 22% and 17% |
+| West wall in the north | 111 and 109 | 32% and 24% |
+| Overhead | 92 and 93 | 45% and 35% |
+| The deck | 89 and 95 | 31% and 18% |
+| The north door | 91 and 85 | 38% and 35% |
+| Beside the north door | 104 and 97 | 31% and 22% |
 | The damaged door | 83 and 83 | 38% and 19% |
 
 The room changed again on 30 December 2026. [The pass through the whole ship](endar-spire-pass.md) describes the changes, and the table above has the numbers after them.
@@ -115,5 +115,5 @@ These three changes were made on 29 December 2026, together with the west corrid
 
 ## Differences that are left
 
-- The view out of the junction is 12% darker than the original's. Both views of the north door are 13% brighter.
+- The view out of the junction is 11% darker than the original's.
 - The holes in the damaged door show straight pipes. The original's picture has more broken pieces.

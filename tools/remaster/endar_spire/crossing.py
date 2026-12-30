@@ -761,8 +761,8 @@ def lights(offset):
             if way == 'main':
                 lamp(place(way, x, side * 3.62, 1.52), WHITE * .5, 2.2, face(way, -side * .4, -.92), along[way], .2)
     # The bright plates in the floor of the entry, and the lamps round both doors.
-    lamp((-4.2, -12.52, -1.20), WHITE * 1.0, 4.2, (.6, 0, .8), (0, 1, 0), 1.8, air=.2)
-    lamp((-3.4, -12.52, .5), WHITE * .75, 3.6, (-1, 0, -.1), (0, 1, 0), 1.6)  # The deck and the lamps light the doors at both ends.
+    lamp((-4.2, -12.52, -1.20), WHITE * .8, 4.2, (.6, 0, .8), (0, 1, 0), 1.8, air=.2)
+    lamp((-3.4, -12.52, .5), WHITE * .55, 3.6, (-1, 0, -.1), (0, 1, 0), 1.6)  # The deck and the lamps light the doors at both ends.
     lamp((CENTRE, 14.9, .5), WHITE * .75, 3.6, (0, 1, -.1), (1, 0, 0), 1.6)
     for side in (-1, 1):
         lamp((CENTRE + side * 2.35, 17.25, .1), WHITE * .45, 2.2, (0, -1, 0), UP, .5)

@@ -93,15 +93,15 @@ This table compares the pictures from the fixed cameras. The first number in eac
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
 | Out of the first corridor | 90 and 87 | 38% and 37% |
-| Towards the north door | 95 and 93 | 36% and 29% |
-| Back from the north door | 91 and 97 | 35% and 27% |
+| Towards the north door | 93 and 93 | 37% and 29% |
+| Back from the north door | 92 and 97 | 35% and 27% |
 | The branch | 75 and 73 | 40% and 38% |
 | The southern corner | 85 and 88 | 39% and 34% |
 | The south end | 35 and 41 | 85% and 77% |
-| The strip of fins | 91 and 85 | 37% and 29% |
+| The strip of fins | 92 and 85 | 36% and 29% |
 | The deck | 91 and 94 | 20% and 15% |
 | Overhead | 59 and 65 | 69% and 62% |
-| The entry | 100 and 88 | 33% and 33% |
+| The entry | 94 and 88 | 35% and 33% |
 
 The room changed again on 30 December 2026. [The pass through the whole ship](endar-spire-pass.md) describes the changes, and the table above has the numbers after them.
 

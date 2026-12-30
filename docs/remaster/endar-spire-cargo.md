@@ -75,22 +75,22 @@ This table compares the pictures from the fixed cameras. The first number in eac
 
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
-| In from the north door | 95 and 95 | 30% and 22% |
+| In from the north door | 96 and 95 | 30% and 22% |
 | Back from the south door | 101 and 97 | 20% and 23% |
-| The windows | 103 and 97 | 26% and 24% |
+| The windows | 103 and 97 | 27% and 24% |
 | The west side | 102 and 97 | 24% and 22% |
-| Overhead | 121 and 117 | 16% and 11% |
+| Overhead | 122 and 117 | 16% and 11% |
 | From above in the north | 84 and 87 | 32% and 29% |
 | To the south-west | 99 and 95 | 29% and 27% |
-| To the north-east | 98 and 93 | 28% and 30% |
+| To the north-east | 98 and 93 | 29% and 30% |
 | The south end | 102 and 105 | 31% and 26% |
-| The north end | 105 and 108 | 30% and 23% |
-| The west wall | 93 and 106 | 34% and 26% |
-| The windows from near | 79 and 85 | 47% and 42% |
+| The north end | 105 and 108 | 29% and 23% |
+| The west wall | 94 and 106 | 33% and 26% |
+| The windows from near | 80 and 85 | 47% and 42% |
 | The deck | 86 and 82 | 39% and 45% |
-| The ceiling of the middle | 146 and 144 | 11% and 8% |
-| The north door | 97 and 99 | 28% and 20% |
-| The south door | 86 and 88 | 40% and 32% |
+| The ceiling of the middle | 147 and 144 | 11% and 8% |
+| The north door | 97 and 99 | 27% and 20% |
+| The south door | 78 and 88 | 45% and 32% |
 
 These checks were made on 30 December 2026.
 
@@ -106,6 +106,5 @@ No second person has reviewed the room.
 
 ## Differences that are left
 
-- The west wall is 12% darker than the original's.
-- The lines of lamps have small green marks.
+- The view of the west wall and the view of the south door are 11% darker than the original's.
 - The picture in the ceiling over the windows shows larger plates than the original's.

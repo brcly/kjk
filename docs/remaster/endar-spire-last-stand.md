@@ -90,22 +90,22 @@ This table compares the pictures from the fixed cameras. The first number in eac
 
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
-| From the north door | 85 and 90 | 34% and 26% |
-| From the south door | 100 and 97 | 19% and 21% |
-| From the west wall | 96 and 90 | 27% and 24% |
-| From the east door | 94 and 87 | 24% and 26% |
+| From the north door | 84 and 90 | 40% and 26% |
+| From the south door | 95 and 97 | 22% and 21% |
+| From the west wall | 92 and 90 | 30% and 24% |
+| From the east door | 91 and 87 | 26% and 26% |
 | Overhead | 102 and 101 | 17% and 16% |
-| The table from above | 90 and 93 | 26% and 23% |
-| The screens in the north and the east door | 91 and 82 | 31% and 30% |
-| The south-east corner | 87 and 84 | 28% and 34% |
-| The screens and the lockers in the south-west | 89 and 87 | 27% and 24% |
-| The middle arch | 90 and 108 | 30% and 18% |
-| The console | 84 and 84 | 35% and 32% |
-| The north door | 108 and 92 | 16% and 19% |
-| The south door | 77 and 89 | 45% and 27% |
-| The east door | 91 and 93 | 24% and 27% |
+| The table from above | 90 and 93 | 25% and 23% |
+| The screens in the north and the east door | 87 and 82 | 33% and 30% |
+| The south-east corner | 97 and 84 | 23% and 34% |
+| The screens and the lockers in the south-west | 94 and 87 | 25% and 24% |
+| The middle arch | 96 and 108 | 27% and 18% |
+| The console | 86 and 84 | 35% and 32% |
+| The north door | 104 and 92 | 18% and 19% |
+| The south door | 80 and 89 | 44% and 27% |
+| The east door | 87 and 93 | 26% and 27% |
 | Along the table | 83 and 92 | 34% and 24% |
-| Across the room | 90 and 91 | 21% and 18% |
+| Across the room | 89 and 91 | 23% and 18% |
 
 The room changed again on 30 December 2026. [The pass through the whole ship](endar-spire-pass.md) describes the changes, and the table above has the numbers after them.
 
@@ -127,8 +127,7 @@ Pictures through the open south door were taken when `m01aa_08b` was finished, a
 
 ## Differences that are left
 
-- The view of the middle arch is 17% darker than the original's, and the south door is 14% darker.
-- The north door is 18% brighter, and the screens in the north are 11% brighter.
+- The south-east corner is 15% brighter than the original's, and the north door is 13% brighter. The view of the middle arch is 11% darker.
 - The upper and lower lockers in the south-west are less amber than the original's.
-- The new screens are a little larger and more orange than the original's.
+- The frames of the round screens are grey. The original's are nearly black.
 - The ceiling over both end arches is lighter and redder. The original has nearly black strips there.

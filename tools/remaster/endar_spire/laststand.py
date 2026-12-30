@@ -44,8 +44,27 @@ def kept(original):
             part['uv'] = np.where(way == 1, points[:, [0, 2]], np.where(way == 0, points[:, 1:], points[:, :2])) * station.LINES
         if part['texture'] == SCREEN:
             part = on_screens(part, original)
-        out.append(part)
+        part = smaller(part)
+        out += part if isinstance(part, list) else [part]
     return out
+
+
+def smaller(part, share=.80):
+    """The screens and their frames. In the original they lie deep in the round openings and look smaller, and their frames are dark."""
+    if part['texture'] not in (SCREEN, 'h2_alloy', 'h2_belt', 'h2_iron'):
+        return part
+    points = part['positions'].copy()
+    for x, y in ((2.522, 6.67), (3.880, 6.67), (-3.081, -8.50), (-1.724, -8.50)):
+        for z in (.871, 2.274):
+            near = (abs(points[:, 0] - x) < .42) & (abs(points[:, 1] - y) < .08) & (abs(points[:, 2] - z) < .42)
+            points[near] = (points[near] - [x, 0, z]) * [share, 1, share] + [x, 0, z]
+    if part['texture'] == 'h2_belt':                      # The frame round the glass, nearly black as in the original.
+        return part | dict(positions=points)
+    frames = part['texture'] == 'h2_alloy' and [abs(points[part['indices']].mean(1)[:, 1] - y) < .04 for y in (6.667, -8.493)]
+    if not frames or not np.any(frames):
+        return part | dict(positions=points)
+    dark = np.any(frames, 0)
+    return [part | dict(positions=points, indices=part['indices'][~dark]), part | dict(positions=points, indices=part['indices'][dark], texture='h2_iron')]
 
 
 def on_screens(part, original):
@@ -133,7 +152,7 @@ def fillers():
     out = []
     for low, high, front in (((6.62, -1.56, -.20), (9.32, -1.50, 3.10), (1, 1)), ((6.62, 5.32, -.20), (9.32, 5.38, 3.10), (1, -1)), ((6.62, -1.56, 3.04), (9.32, 5.38, 3.10), (2, -1)),
                              ((6.62, -1.56, -.20), (9.32, 5.38, -.14), (2, 1)), ((5.72, -1.5, 3.13), (5.78, 5.3, 4.06), (0, -1)), ((3.4, -1.5, 4.00), (5.78, 5.3, 4.06), (2, -1)),
-                             ((5.72, -5.3, 3.13), (6.90, -1.0, 3.19), (2, -1))):
+                             ((5.72, -5.3, 3.13), (6.90, -1.0, 3.19), (2, -1)), ((9.20, .6, -.055), (9.80, 3.5, -.012), (2, 1))):
         out.append(trims.block('rs_iron', low, high, front, .003) | dict(new=True))
     return out
 
@@ -200,7 +219,8 @@ def lights(offset):
     for side in (-1, 1):
         for low, high in BAYS[side]:
             middle, half = (low + high) / 2 + SHIFT[1], (high - low) / 2
-            lamp((MIDDLE + side * 5.95, middle, 1.57), WHITE * .60, 2.7, (-side * .9, 0, -.45), ALONG, half - 1.2 if half > 1.5 else .3, air=.3)      # The strip over the consoles.
+            lamp((MIDDLE + side * 5.95, middle, 1.57), WHITE * .78, 2.7, (-side * .9, 0, -.45), ALONG, half - 1.2 if half > 1.5 else .3, air=.3)      # The strip over the consoles.
+            lamp((MIDDLE + side * 4.1, middle, 1.9), WHITE * .30, 2.8, (side, 0, -.4), ALONG, half * .6)                                            # The light of the room on the consoles.
             lamp((MIDDLE + side * 3.6, middle, 2.17), WHITE * .48, 2.8, (side * .15, 0, 1), ALONG, half * .5)                                       # The light that the deck throws back.
     for side in (-1, 1):
         for y in ARCHES:                                                              # The pale pools on the deck at the feet of the arches.
@@ -211,7 +231,7 @@ def lights(offset):
         for side in (-1, 1):
             lamp((MIDDLE + side * 2.2, y, .42), WHITE * .16, 3.0, (side, 0, .45), ALONG, .9)
     lamp((MIDDLE + 3.6, 1.95, 2.0), WHITE * .30, 2.8, (.3, 0, 1), ALONG, 1.2)
-    for x, y, way, bright in ((-.96, 6.0, 1, .6), (1.76, -7.9, -1, .95)):                              # The light on the north door and the south door.
+    for x, y, way, bright in ((-.96, 6.0, 1, .30), (1.76, -7.9, -1, 1.3)):                              # The light on the north door and the south door.
         lamp((x, y - way * .6, 1.75), WHITE * bright, 2.8, (0, way, .1), ACROSS, .8, .5)
         for side in (-1, 1):
             lamp((x + side * 2.45, y + way * .5, 1.4), WHITE * .2, 2.2, (0, way, 0), UP, .5)

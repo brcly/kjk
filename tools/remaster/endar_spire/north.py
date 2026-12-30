@@ -136,7 +136,7 @@ def lights(offset):
         out.append(dict(at=turn((x, d, z + RISE * (x - ENDS[0]))) + [MIDDLE, 0, 0] + offset, colour=colour, radius=radius, aim=turn(aim), cone=0, way=turn(way), half=half, air=air))
 
     straight.lights(lamp, ENDS, STRETCHES, RIBS, gives_no_light)
-    straight.door_lights(lamp, ENDS[1], -1)
+    straight.door_lights(lambda x, d, z, colour, *rest: lamp(x, d, z, colour * .72, *rest), ENDS[1], -1)
     for a, b in WELLS[1:]:                          # The deck throws light up into the openings of the ceiling.
         lamp((a + b) / 2, 0, -.9, straight.WHITE * .17, 3.6, (0, 0, 1), half=.8)
     return out

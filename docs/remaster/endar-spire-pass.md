@@ -27,9 +27,26 @@ This file describes the pass from one end of the Endar Spire to the other on 30 
 | The corridor south of the last stand | The southern half of the deck was up to 50% too bright. | A soft shadow lies on it. |
 | Several rooms | The pipes under the ceiling were too blue, and the walls round the doors had no shadow. | The pipes have neutral colours, and the walls have soft shadows. |
 
+## The second round
+
+The user asked for the differences that were left after the pass. These changes were made on the same day.
+
+| Place | Difference | Change |
+| --- | --- | --- |
+| The red ceilings of all corridors and of the gallery | The red had dark blotches and hardly any lines. | A new red paint has low plates with thin shadows, small slots and fine chips. |
+| The arches in the four halls | The red had the same blotches. | The arches have the new red paint. |
+| The fallen plates south of the last stand | The red had cloudy stains. | The plates have the red paint with small chips and without lines. |
+| The gallery | The strips with pipes had no end plates, the upper panels had one row and wide joints, and the small desk screens were black. | Each strip has a red plate at its foot and a brown one under the ceiling. The panels have two rows and narrow joints. The screens are a dim amber. |
+| The gallery | The desks had a dark box and two small blocks in front. | Each desk has a sloped front with a groove and a brown pad, as in the original. |
+| The gallery | The hatch of the closed pod had long brown wedges. | It has a hub, six brown fields, pale plates and six pale spokes, as in the original. |
+| The room of the last stand | The round screens looked too large. | They are 20% smaller. |
+| The room of the last stand | Test rays left the room at the sill of the east door. | A plate closes the sill. |
+| The three halls with consoles | The long lamps had small green marks. | The lamps are plain white. |
+| The corridors beside the bridge and south of the last stand | The recess round the small lamps on the ribs was pale, and the channels beside the ceiling were black. | The recess is dark, and the pipes in the channels are grey. |
+
 ## Result
 
-- The brightness of the 215 views differs from the original by 6% on average, and 180 views are within 10%. The crew quarters are not counted here.
+- The brightness of the 215 views differs from the original by 5.3% on average, and 186 views are within 10%. The crew quarters are not counted here.
 - `kjk playthrough` met all 55 goals from the crew quarters to Taris.
 - The game holds 60 frames per second at 1600 by 900 with ray tracing on.
 - The game did not crash during the last runs.

@@ -63,6 +63,7 @@ def flat(original, openings=WELLS, end=None):
     about = [-1, -1, 1]
     doors = [part | dict(positions=part['positions'] + PLACE + [0, ENDS[1], 0]) for part in north]
     doors += [part | dict(positions=part['positions'] * about + PLACE + [0, ENDS[0], 0], normals=part['normals'] * about) for part in south]
+    boxes = [part | dict(texture='rs_iron') if part['texture'] == corridor.PLAIN else part for part in boxes]      # The original shows a black recess round the small lamps.
     return boxes + [placed(part) for part in parts] + doors + cavities()
 
 
@@ -76,7 +77,7 @@ def lights(offset, openings=WELLS, amber=True):
         out.append(dict(at=to_main(np.array([x, d, z], float)) + PLACE + offset, colour=colour * WARM, radius=radius, aim=to_main(np.array(aim, float)), cone=0, way=to_main(np.array(way, float)), half=half, air=air))
 
     straight.lights(lamp, ENDS, STRETCHES, RIBS)
-    faint = lambda x, d, z, colour, *rest: lamp(x, d, z, colour * (.60 if d else 1.25), *rest)      # The walls beside the doors are darker than the doors.
+    faint = lambda x, d, z, colour, *rest: lamp(x, d, z, colour * (.42 if d else 1.25), *rest)      # The walls beside the doors are darker than the doors.
     straight.door_lights(faint, ENDS[0], 1)
     straight.door_lights(faint, ENDS[1], -1)
     for a, b in openings:                           # The deck throws light up into the openings of the ceiling.
@@ -90,7 +91,7 @@ def paints(folder):
     """The dark pipes over the ceiling, and the deck and the red in the duller tones of this corridor."""
     corridor.tinted(folder, 'h2_passdeck', 'rs_eastdeck', (.91, .90, .90))
     corridor.tinted(folder, 'rs_frame', 'rs_eastred', (1.25, 1.96, 1.50))
-    corridor.tinted(folder, 'rs_shaded', 'rs_blackpipe', (.52, .50, .47))
+    corridor.tinted(folder, 'rs_shaded', 'rs_blackpipe', (.92, .90, .85))
     corridor.tinted(folder, 'rs_shaded', 'rs_greypipe', (.98, .95, .89))
 
 

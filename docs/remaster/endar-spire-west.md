@@ -80,20 +80,20 @@ This table compares the pictures from the fixed cameras. The first number in eac
 
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
-| Out of the junction | 99 and 99 | 31% and 25% |
-| Into the bend | 89 and 89 | 36% and 32% |
-| Out of the bend to the north | 102 and 98 | 35% and 27% |
-| Towards the damaged door | 99 and 102 | 38% and 29% |
+| Out of the junction | 98 and 99 | 31% and 25% |
+| Into the bend | 88 and 89 | 36% and 32% |
+| Out of the bend to the north | 101 and 98 | 35% and 27% |
+| Towards the damaged door | 100 and 102 | 38% and 29% |
 | From the damaged door | 109 and 107 | 30% and 24% |
-| The windows | 120 and 115 | 30% and 22% |
-| The east wall | 135 and 131 | 19% and 12% |
-| The outer wall of the bend | 87 and 88 | 39% and 32% |
-| The inner wall of the bend | 92 and 93 | 39% and 34% |
+| The windows | 119 and 115 | 30% and 22% |
+| The east wall | 134 and 131 | 19% and 12% |
+| The outer wall of the bend | 86 and 88 | 39% and 32% |
+| The inner wall of the bend | 91 and 93 | 39% and 34% |
 | Back to the junction | 95 and 99 | 39% and 27% |
 | Overhead | 91 and 89 | 50% and 42% |
-| The deck | 108 and 113 | 27% and 19% |
-| The damaged door | 90 and 104 | 35% and 18% |
-| Close to a window | 103 and 99 | 47% and 41% |
+| The deck | 109 and 113 | 26% and 19% |
+| The damaged door | 92 and 104 | 35% and 18% |
+| Close to a window | 102 and 99 | 47% and 41% |
 
 The room changed again on 30 December 2026. [The pass through the whole ship](endar-spire-pass.md) describes the changes, and the table above has the numbers after them.
 
@@ -111,5 +111,5 @@ The playthrough runs without pictures, so nobody has looked at a fight in this r
 
 ## Differences that are left
 
-- The damaged door is 13% darker than the original's.
+- The damaged door is 11% darker than the original's.
 - The holes in the damaged door show straight pipes. The original's picture has more broken pieces.

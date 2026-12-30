@@ -44,6 +44,7 @@ import paint  # noqa: E402
 import power  # noqa: E402
 import gallery  # noqa: E402
 import quarters  # noqa: E402
+import redpaint  # noqa: E402
 import room_file  # noqa: E402
 import south  # noqa: E402
 import starboard  # noqa: E402
@@ -115,7 +116,7 @@ POWER_KEPT = (2,)
 GALLERY_LIT, GALLERY_UNLIT = 36, 31
 GALLERY_KEPT = (0, 1)
 GALLERY_DECK = (36,)
-HALL_SWAP = {corridor.PLAIN: 'rs_worn', 'rs_floorpad': 'rs_hallpad'}        # The pads on both decks are nearly black.
+HALL_SWAP = {'h2_guide': 'h2_cove', corridor.PLAIN: 'rs_worn', 'rs_floorpad': 'rs_hallpad'}        # The pads on both decks are nearly black.
 # The same for the corridors of the Starboard Section.
 STARBOARD_LIT, STARBOARD_UNLIT = 1, 4
 STARBOARD_KEPT = (0,)
@@ -315,6 +316,7 @@ def write_paints(folder):
     starboard.paints(folder)
     power.paints(folder)
     gallery.paints(folder)
+    redpaint.paints(folder)
     stars.paints(folder)
 
 
@@ -371,7 +373,7 @@ def crossing_room(export, mod):
 
 
 def station_room(export, mod):
-    return passage(export, mod, station.ROOM, (STATION_LIT, STATION_UNLIT), STATION_KEPT, station.parts(), station.groups(), {corridor.PLAIN: 'rs_worn'})
+    return passage(export, mod, station.ROOM, (STATION_LIT, STATION_UNLIT), STATION_KEPT, station.plain_strips(station.parts()), station.groups(), {corridor.PLAIN: 'rs_worn', 'h2_guide': 'h2_cove'})
 
 
 def bend_room(export, mod):
@@ -417,7 +419,7 @@ def east_room(export, mod):
 
 def stand_room(export, mod):
     original = room_file.read(export / f'{laststand.ROOM}.glb')[1]
-    return passage(export, mod, laststand.ROOM, (STAND_LIT, STAND_UNLIT), STAND_KEPT, laststand.parts(original), laststand.groups(), {corridor.PLAIN: 'rs_worn'})
+    return passage(export, mod, laststand.ROOM, (STAND_LIT, STAND_UNLIT), STAND_KEPT, station.plain_strips(laststand.parts(original)), laststand.groups(), {corridor.PLAIN: 'rs_worn', 'h2_guide': 'h2_cove'})
 
 
 def south_room(export, mod):
@@ -434,7 +436,7 @@ def starboard_room(export, mod):
 
 
 def cargo_room(export, mod):
-    return passage(export, mod, cargo.ROOM, (CARGO_LIT, CARGO_UNLIT), CARGO_KEPT, cargo.parts(), cargo.groups(), HALL_SWAP)
+    return passage(export, mod, cargo.ROOM, (CARGO_LIT, CARGO_UNLIT), CARGO_KEPT, station.plain_strips(cargo.parts()), cargo.groups(), HALL_SWAP)
 
 
 def power_room(export, mod):

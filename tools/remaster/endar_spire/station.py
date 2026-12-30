@@ -215,6 +215,16 @@ def paints(folder):
         tinted(folder, source, name, colour)
 
 
+def plain_strips(parts):
+    """The first version had small green dashes on the long lamps over the consoles. The original's lamps are plain white."""
+    out = []
+    for part in parts:
+        if part['texture'] == 'rs_led':
+            part = part | dict(indices=part['indices'][abs(part['positions'][part['indices']].mean(1)[:, 0] - MIDDLE) < 5.4])
+        out.append(part)
+    return [part for part in out if len(part['indices'])]
+
+
 def kept():
     """The parts that were carried over. The lamp ring round the north door appears once more on the side of the next corridor."""
     out = []
@@ -300,7 +310,7 @@ def lights(offset):
     for x in (-3.7, 1.1):  # The lamps round the north door.
         lamp((x, 7.35, .1), WHITE * .15, 2.0, (0, -1, 0), UP, .5)
         lamp((x, 8.50, .1), WHITE * .45, 2.4, (0, 1, 0), UP, .5)
-    lamp((1.42, -6.0, .5), WHITE * 1.05, 2.8, (0, -1, .1), ACROSS, .8, .5)  # The same light on the south door.
+    lamp((1.42, -6.0, .5), WHITE * .55, 2.8, (0, -1, .1), ACROSS, .8, .5)  # The same light on the south door.
     for x in (-.95, 3.78):  # The lamps round the south door.
-        lamp((x, -7.35, .1), WHITE * .22, 2.6, (0, 1, 0), UP, .5)
+        lamp((x, -7.35, .1), WHITE * .15, 2.6, (0, 1, 0), UP, .5)
     return out

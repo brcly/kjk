@@ -82,22 +82,22 @@ This table compares the pictures from the fixed cameras. The first number in eac
 
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
-| From the north door | 96 and 100 | 26% and 21% |
-| From the south door | 91 and 99 | 33% and 25% |
+| From the north door | 98 and 100 | 28% and 21% |
+| From the south door | 92 and 99 | 34% and 25% |
 | The east wall | 93 and 92 | 34% and 24% |
-| The west wall | 94 and 92 | 34% and 25% |
-| Overhead | 93 and 97 | 41% and 31% |
-| The deck | 109 and 105 | 19% and 18% |
-| The south door | 94 and 103 | 35% and 21% |
-| The north door | 86 and 98 | 33% and 22% |
-| The south-east corner | 118 and 107 | 20% and 19% |
-| The north-west corner | 118 and 104 | 21% and 23% |
-| The grate and a fallen plate | 101 and 93 | 29% and 26% |
-| A ceiling plate | 92 and 90 | 40% and 31% |
-| The southern fallen plate | 108 and 94 | 16% and 17% |
-| The northern fallen plate | 109 and 100 | 13% and 12% |
-| The deck in front of the south door | 106 and 94 | 15% and 14% |
-| A ceiling plate from below | 66 and 75 | 65% and 52% |
+| The west wall | 93 and 92 | 35% and 25% |
+| Overhead | 91 and 97 | 42% and 31% |
+| The deck | 102 and 105 | 21% and 18% |
+| The south door | 90 and 103 | 38% and 21% |
+| The north door | 84 and 98 | 35% and 22% |
+| The south-east corner | 109 and 107 | 24% and 19% |
+| The north-west corner | 108 and 104 | 25% and 23% |
+| The grate and a fallen plate | 95 and 93 | 31% and 26% |
+| A ceiling plate | 91 and 90 | 41% and 31% |
+| The southern fallen plate | 102 and 94 | 18% and 17% |
+| The northern fallen plate | 104 and 100 | 14% and 12% |
+| The deck in front of the south door | 99 and 94 | 16% and 14% |
+| A ceiling plate from below | 73 and 75 | 63% and 52% |
 
 The room changed again on 30 December 2026. [The pass through the whole ship](endar-spire-pass.md) describes the changes, and the table above has the numbers after them.
 
@@ -115,8 +115,5 @@ No second person has reviewed the room.
 
 ## Differences that are left
 
-- The north-west corner, the southern fallen plate and the deck in front of the south door are 13% or 14% brighter than the original's. The south-east corner is 10% brighter.
-- The north door is 12% darker, and the ceiling plate from below is 13% darker.
-- The fallen plates have dark, cloudy stains. The original shows small chips in the paint.
-- The holes in the ceiling plates look dark grey and not black.
+- The north door is 15% darker than the original's, and the south door is 12% darker.
 - A weak amber tint is left in the north-west corner while ray tracing is on.

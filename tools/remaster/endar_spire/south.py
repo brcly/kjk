@@ -17,7 +17,7 @@ from fittings import soft
 from corridor import PLAIN, down
 
 ROOM = 'm01aa_08b'
-LEVEL = .515                       # The brightness of the whole room.
+LEVEL = .495                       # The brightness of the whole room.
 SHIFT = np.array([.050, -.220, 0])  # From a place in `m01aa_08c` to the same place here.
 SWAP = east.SWAP | {'h2_passdeck': 'rs_southdeck', PLAIN: 'rs_southwall'}
 BEAM, PLATE, FALLENRED = 'rs_southbeam', 'rs_southplate', 'rs_fallenred'
@@ -135,7 +135,7 @@ def flat(original):
     sill = trims.block('rs_iron', (-3.2, 4.40, -.19), (3.5, 5.80, -.135), (2, 1), .003)       # Under both halves of the north doorway.
     # The original paints the southern half of the deck darker.
     line = [(x, 0) for x in np.linspace(-1.94, 2.24, 30)]
-    dark = soft(line, np.linspace(-4.30, 1.2, 40), lambda d, y, z: np.stack([d, y, z], -1), lambda y, d, z: 1 - (1 - np.interp(y, (-4.3, -3.2, -1.2, 1.2), (.86, .72, .74, 1))) * np.interp(abs(d - .15), (1.3, 2.05), (1, .4)), above=.0012)
+    dark = soft(line, np.linspace(-4.30, 1.2, 40), lambda d, y, z: np.stack([d, y, z], -1), lambda y, d, z: 1 - (1 - np.interp(y, (-4.3, -3.2, -1.2, 1.2), (.80, .65, .67, 1))) * np.interp(abs(d - .15), (1.3, 2.05), (1, .4)), above=.0012)
     return [moved(part) for part in parts] + [sill, dark] + [part for points in FALLEN for part in fallen(points)]
 
 
@@ -143,12 +143,12 @@ def lights(offset):
     # The bake never makes lamps weaker than half of what is given here, so they start at half.
     # The lamps in the middle of the corridor light the doors and stay a little stronger.
     middle = offset[0] + SHIFT[0] + east.PLACE[0]
-    return [lamp | dict(colour=lamp['colour'] * (.62 if abs(lamp['at'][0] - middle) < .01 else .5)) for lamp in east.lights(offset + SHIFT, (), amber=False)]
+    return [lamp | dict(colour=lamp['colour'] * (.74 if abs(lamp['at'][0] - middle) < .01 else .5)) for lamp in east.lights(offset + SHIFT, (), amber=False)]
 
 
 def paints(folder):
     """The grey beams and ceiling plates, the red of the fallen plates and a deck with stronger signs."""
-    corridor.tinted(folder, PLAIN, BEAM, (.60, .62, .63))
+    corridor.tinted(folder, PLAIN, BEAM, (.80, .83, .84))
     corridor.tinted(folder, PLAIN, PLATE, (.80, .83, .84))
     corridor.tinted(folder, PLAIN, 'rs_southwall', (.90, .89, .90))
     station.tinted(folder, deskwall.ARCH_RED, FALLENRED, (138, 90, 95))

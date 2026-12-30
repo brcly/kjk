@@ -71,22 +71,22 @@ This table compares the pictures from the fixed cameras. The first number in eac
 
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
-| In from the north door | 110 and 95 | 27% and 27% |
-| Back from the south door | 94 and 91 | 30% and 24% |
-| Across to the east | 94 and 98 | 35% and 24% |
-| Across to the west | 98 and 100 | 31% and 21% |
+| In from the north door | 109 and 95 | 27% and 27% |
+| Back from the south door | 95 and 91 | 29% and 24% |
+| Across to the east | 93 and 98 | 35% and 24% |
+| Across to the west | 97 and 100 | 32% and 21% |
 | Overhead | 116 and 107 | 17% and 17% |
-| From above in the north-west | 89 and 89 | 38% and 29% |
-| To the south-west | 100 and 94 | 32% and 28% |
-| To the north-east | 95 and 86 | 34% and 33% |
-| The south end | 97 and 101 | 32% and 22% |
-| The north end | 97 and 96 | 32% and 30% |
-| The west wall | 90 and 100 | 42% and 23% |
-| The east wall | 76 and 87 | 53% and 28% |
-| The deck | 99 and 105 | 32% and 27% |
-| The ceiling of the middle | 107 and 101 | 26% and 13% |
+| From above in the north-west | 87 and 89 | 38% and 29% |
+| To the south-west | 99 and 94 | 32% and 28% |
+| To the north-east | 96 and 86 | 34% and 33% |
+| The south end | 96 and 101 | 31% and 22% |
+| The north end | 98 and 96 | 32% and 30% |
+| The west wall | 91 and 100 | 41% and 23% |
+| The east wall | 77 and 87 | 52% and 28% |
+| The deck | 98 and 105 | 32% and 27% |
+| The ceiling of the middle | 106 and 101 | 27% and 13% |
 | The north door | 83 and 91 | 44% and 28% |
-| The south door | 78 and 87 | 42% and 23% |
+| The south door | 79 and 87 | 41% and 23% |
 
 These checks were made on 30 December 2026.
 
@@ -102,6 +102,6 @@ No second person has reviewed the room.
 
 ## Differences that are left
 
-- The view from the north door is 17% brighter than the original's, because the ceiling there gets more light.
-- The east wall is 13% darker, and the west wall is 10% darker.
+- The view from the north door is 15% brighter than the original's, because the ceiling there gets more light. The view to the north-east is 12% brighter.
+- The east wall is 12% darker.
 - The slats under the windows end with dark gaps on their left side.

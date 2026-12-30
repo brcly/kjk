@@ -31,4 +31,6 @@
 - The curved lines of light at the round corners are visible again.
 - The poles on the desks of the bridge have a dark core and a pale shell.
 - The corridors have thick pipes in clamps under the ceiling, and soft shadows round their doors.
+- The red ceilings and arches have low plates, thin shadows and small chips in the paint.
+- The desks and the closed hatch in the gallery of the escape pods have the shapes of the original.
 - Classic lighting shows the original doors, furniture and stars.

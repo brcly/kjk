@@ -182,9 +182,9 @@ def lights(offset):
             lamp((MIDDLE + side * 4.82, y, 1.40), WHITE, 3.4, (-side, 0, 0), UP, .55, air=.4)
         for way in (-1, 1):
             if y + way * 1.9 < 6.5:
-                lamp((MIDDLE, y + way * 1.9, 2.2), WHITE * (.80 if y + way * 1.9 < 4.5 else .36), 2.9, (0, -way * .6, .8), ACROSS, 2.4)
+                lamp((MIDDLE, y + way * 1.9, 2.2), WHITE * (.72 if y + way * 1.9 < 4.5 else .30), 2.9, (0, -way * .6, .8), ACROSS, 2.4)
     for y, way in ((-4.45, -1), (3.70, 1)):                               # The large lamps at both ends of the console.
-        lamp((MIDDLE, y, .75), WHITE * 1.5, 4.2, (0, way, .1), ACROSS, .7, air=.4)
+        lamp((MIDDLE, y, .75), WHITE * (1.05 if way > 0 else 1.5), 4.2, (0, way, .1), ACROSS, .7, air=.4)
         for side in (-1, 1):
             lamp((MIDDLE + side * 1.25, y - way * .8, .75), WHITE * .8, 3.4, (side, way * .3, .1), ALONG, .4)
     for y in (-1.78, -.85, .08, 1.02):                                    # The small lamps between the chairs.
