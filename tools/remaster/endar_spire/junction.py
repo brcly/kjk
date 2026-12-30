@@ -9,9 +9,11 @@ import numpy as np
 import bend
 import corridor
 import crossing
+import grate
 import straight
 import trims
 from corridor import down
+from fittings import dimmed
 from quarters import DARK
 
 ROOM = 'm01aa_05a'
@@ -87,12 +89,10 @@ def grates():
 
 
 def corner_grates(quarters):
-    """The grates round some of the corners."""
+    """The grates round some of the corners. Their number is one higher than the one that `in_corner` gives the same corner."""
     # The inner side of the curved corridor has the same corner. Its bend begins at bend.A.
-    bar, middle = bend.grate_bar(), bend.CENTRE + BACK
-    scale = BACK / (BACK - 2.345)
-    count = round((bend.B - bend.A) / scale / .1059)
-    ring = [bar | dict(positions=bar['positions'] * [scale, 1, 1] + [x, 0, 0]) for x in bend.A + (np.arange(count) + .5) * (bend.B - bend.A) / count]
+    middle = bend.CENTRE + BACK
+    ring = grate.strip(bend.A, bend.B, BACK / (BACK - 2.345))
     ring += [trims.block(texture, (bend.A, d0, low), (bend.B, d1, high), (2, 1), .003) for d0, d1, texture, low, high in bend.RAILS]
     ring = [bend.bent(part) for part in ring]
     return [turned(part, n, middle) for n in quarters for part in ring]
@@ -123,8 +123,18 @@ def stains(mesh):
 def flat(original):
     """All flat parts, in the room. `original` holds the meshes of the original room."""
     boxes, stand = housings(original)
-    return boxes + ceiling() + grates() + door_wall() + lamps_in_place(stand) + [arm(part) for part in straight.shades(STRETCHES)] + [
+    return [deck_shade()] + boxes + ceiling() + grates() + door_wall() + lamps_in_place(stand) + [arm(part) for part in straight.shades(STRETCHES)] + [
         in_corner(n)(part) for n in range(4) for part in crossing.corner_shade(crossing.Corner(crossing.TURNS[0]))]
+
+
+def deck_shade():
+    """The soft dark ring on the deck round the middle of the junction. The original paints it there."""
+    r, w = np.meshgrid(np.linspace(0, 3.6, 25), np.linspace(0, 2 * np.pi, 65), indexing='ij')
+    n = (np.arange(24)[:, None] * 65 + np.arange(64)).reshape(-1, 1)
+    points = np.stack([r * np.cos(w) + MIDDLE[0], r * np.sin(w) + MIDDLE[1], np.full(r.shape, -1.2695)], -1).reshape(-1, 3)
+    keep = np.interp(r, [0, .6, 1.2, 1.6, 2.0, 2.4, 2.9, 3.5], [1, 1, .91, .80, .77, .80, .89, 1])
+    return dict(texture='rs_deepshade', lightmap=False, new=True, positions=points, normals=np.tile([0.0, 0, 1], (len(points), 1)),
+                uv=np.c_[np.full(len(points), .5), np.clip(dimmed(keep), .02, .98).ravel()], indices=np.concatenate([n + [0, 65, 66], n + [0, 66, 1]]))
 
 
 def lights(offset):
@@ -157,4 +167,4 @@ DARKENED = [(corridor.SHIP_LAMPS, (.385 + x, .165 + y, .3), r) for x, y, r in [(
 def paints(folder):
     """The brighter pipes of this ceiling."""
     corridor.tinted(folder, 'rs_iron', 'rs_junctpipe', (2.35, 2.17, 1.95))
-    corridor.tinted(folder, 'rs_shaded', 'rs_junctpale', (2.70, 2.48, 2.22))
+    corridor.tinted(folder, 'rs_shaded', 'rs_junctpale', (1.86, 1.80, 1.74))

@@ -10,6 +10,7 @@ import numpy as np
 
 import carried
 import corridor
+import grate
 import paint
 import trims
 from corridor import HULL, JOINT, LOWER, MAROON, PERFORATED, PLAIN, SLOPE, STRIP, UPPER, down, near, plate, upright, wall
@@ -30,7 +31,7 @@ FINS = (2.53, 3.05)                 # The dark strip in the west wall.
 EDGE = [(2.615, -1.275), (2.615, -1.115), (2.625, -1.085), (2.652, -1.055)]  # The red edge over the grates.
 LEVEL = .357                         # The brightness of the whole room. The bake makes all lamps stronger or weaker until the room reaches it.
 WHITE = np.array([.58, .68, .73])  # The light of the lamps, as red, green and blue.
-SWAP = corridor.SWAP | {'h2_passdeck': 'h2_passdeck', 'h2_frame': 'rs_shadered', 'h3_grate': 'rs_louvre', 'rs_maroon': 'rs_wine'}  # The grates of the original are plain plates without holes.
+SWAP = corridor.SWAP | {'h2_passdeck': 'h2_passdeck', 'h2_frame': 'rs_shadered', 'h3_grate': 'rs_gratepale', 'rs_maroon': 'rs_wine'}
 
 # The stretches of wall between the ribs, with the number of panels of each one.
 STRETCHES = {
@@ -47,6 +48,7 @@ RIBS = {
     ('branch', 1): [(7.12, 7.54), (11.84, 12.26)],
     ('branch', -1): [(7.12, 7.54), (11.84, 12.26)],
 }
+GRATES = [('main', 1, SOUTH, 17.16), ('main', -1, SOUTH, TURNS[0]), ('main', -1, TURNS[1], 17.16), ('branch', 1, MOUTH, 14.39), ('branch', -1, MOUTH, 14.39)]
 WELLS = {'main': [(-21.78, -19.23), (-17.06, -14.51), (-10.52, -7.97), (-5.80, -3.25), (-1.08, 1.62), (3.96, 6.66), (8.83, 11.38), (13.55, 16.10)],
          'branch': [(1.18, 3.89), (6.06, 8.61), (10.77, 13.32)]}
 HANGING = (-26.46, -23.91)          # The well over the south end, which has come down.
@@ -559,6 +561,7 @@ def corner_trim(corner, clamps=(.24, .50, .76), thick=False):
         out.append(corner.surface(line, kind, round_m=0))
     if thick:
         out.append(corridor.thick_pipe(corner.point(corridor.THICK[0], np.linspace(-.004, 1.004, 49), corridor.THICK[1])))
+        out += [corner.ring(d, z, radius, SHADE) for d, radius, z in corridor.SLIM]
     for d, radius in corridor.BESIDE_THICK if thick else corridor.CHANNEL:
         out.append(corner.ring(d, 2.35 - radius, radius, DARK))
         for turn in (.18, .52, .86):
@@ -588,6 +591,8 @@ def fill(corner):
     for end, side in ((ends[0], [1, 0, 0]), (ends[1], [0, -corner.way, 0])):       # The edges of the straight strips.
         line = np.stack([end, corners[0]])
         surface([above(line, 1.70), above(line, 2.38)], HULL, np.array(side, float))
+        cap = np.stack([end, end - .040 * np.array(side, float)])          # The straight strip stands 35 mm further back. Without this end a black slot shows there.
+        surface([above(cap, 1.70), above(cap, 2.38)], HULL, (end - corners[0]) * [1, 1, 0] / np.linalg.norm((end - corners[0])[:2]))
     rng, y = np.random.default_rng(7), .03
     while True:
         radius = rng.choice([.028, .040, .055, .070])
@@ -716,10 +721,22 @@ def groups():
     return out
 
 
+def grates():
+    """The grates of both corridors and round the two corners. They take the place of the bars of the first version."""
+    import bend
+    out = [placed(way, grate.on_side(part, side)) for way, side, a, b in GRATES for part in grate.strip(a, b, floor=True)]
+    ring = [bend.bent(part) for part in grate.strip(bend.A, bend.B, BACK / (BACK - 2.345), floor=True)]
+    for corner in map(Corner, TURNS):          # The bend turns from +X to +Y. This corner begins at -X.
+        turn = np.array([-1, corner.way, 1])
+        out += [part | dict(positions=(part['positions'] - [*bend.CENTRE, 0]) * turn + [*corner.at, 0], normals=part['normals'] * turn,
+                            indices=part['indices'][:, ::-corner.way]) for part in ring]
+    return out
+
+
 def flat(original):
     """All flat parts, in the room. `original` holds the meshes of the original room."""
     boxes, stand = housings(original)
-    return boxes + [placed(way, part) for way, parts in ceiling() for part in parts] + rubble() + entry() + lamps_in_place(stand)
+    return boxes + [placed(way, part) for way, parts in ceiling() for part in parts] + grates() + rubble() + entry() + lamps_in_place(stand)
 
 
 def lights(offset):
@@ -780,6 +797,7 @@ def paints(folder):
     v = abs(np.linspace(-1, 1, side))[:, None]
     tone = (1 - .35 * v ** 4) * np.ones((1, side))
     corridor.tinted(folder, PLAIN, 'rs_louvre', .72)
+    corridor.tinted(folder, PLAIN, 'rs_gratepale', (1.02, 1.03, 1.09))      # The plates of the grates are as pale as the walls.
     corridor.tinted(folder, 'h2_frame', 'rs_shadered', .72)    # The walls round the doors lie in shadow.
     corridor.tinted(folder, 'rs_frame', 'rs_wine', .85)       # The strip under the lamps.
     paint.tga(folder / 'rs_dim.tga', np.array([.245, .215, .140]) * tone[..., None])

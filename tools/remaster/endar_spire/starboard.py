@@ -79,6 +79,7 @@ def pipes():
         out += corridor.thick_wells(a, b)
     for side, ends in ((1, (START, A)), (1, RUNS[3][0]), (-1, RUNS[0][0]), (-1, RUNS[2][0]), (-1, RUNS[3][0])):
         out.append(corridor.thick_pipe([(side * corridor.THICK[0], -x, corridor.THICK[1]) for x in ends]))
+        out += corridor.slim_pipes(rng, *ends, side)
         for y, radius in corridor.BESIDE_THICK:
             out += corridor.pipe(rng, *ends, side * y, 2.35 - radius, radius, DARK, DARK)
     return bend.pale_pipes(out), over_arm
@@ -106,7 +107,7 @@ def groups():
 
 def ceiling():
     """The flat parts of the ceiling, in the space of bend.py, and those over the beginning of the arm."""
-    long = corridor.red_plates((START, END), WELLS) + bend.plating(bend.Way(A, [], [], WELLS[:-1])) + straight.ceiling_end(START, 1) + straight.ceiling_end(END, -1)
+    long = corridor.red_plates((START, END), WELLS) + straight.ceiling_end(START, 1) + straight.ceiling_end(END, -1)
     for a, b in WELLS:
         long += corridor.well(a, b, True)
     for side, ends, runs in ((1, (START, A), RUNS[:3]), (-1, RUNS[0][0], RUNS[:1]), (-1, RUNS[2][0], RUNS[2:3]), (1, RUNS[3][0], RUNS[3:]), (-1, RUNS[3][0], RUNS[3:])):

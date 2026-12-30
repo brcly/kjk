@@ -77,18 +77,18 @@ This table compares the pictures from the fixed cameras. The first number in eac
 
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
-| Out of the curved corridor | 89 and 88 | 35% and 32% |
-| From the south door | 74 and 83 | 42% and 31% |
-| Towards the south door | 106 and 104 | 29% and 22% |
-| From the west | 87 and 88 | 36% and 32% |
-| From the north | 92 and 92 | 31% and 28% |
-| The south-west corner | 84 and 87 | 36% and 33% |
-| The north-east corner | 79 and 81 | 40% and 38% |
-| East wall of the south arm | 116 and 114 | 22% and 14% |
-| West wall of the south arm | 120 and 113 | 24% and 18% |
-| Overhead | 67 and 78 | 59% and 48% |
-| The deck | 89 and 85 | 18% and 20% |
-| Over the south arm | 98 and 95 | 37% and 32% |
+| Out of the curved corridor | 92 and 88 | 34% and 32% |
+| From the south door | 77 and 83 | 38% and 31% |
+| Towards the south door | 103 and 104 | 30% and 22% |
+| From the west | 90 and 88 | 35% and 32% |
+| From the north | 98 and 92 | 29% and 28% |
+| The south-west corner | 86 and 87 | 35% and 33% |
+| The north-east corner | 83 and 81 | 38% and 38% |
+| East wall of the south arm | 118 and 114 | 21% and 14% |
+| West wall of the south arm | 114 and 113 | 25% and 18% |
+| Overhead | 69 and 78 | 57% and 48% |
+| The deck | 93 and 85 | 17% and 20% |
+| Over the south arm | 93 and 95 | 38% and 32% |
 
 The room changed again on 30 December 2026. [The pass through the whole ship](endar-spire-pass.md) describes the changes, and the table above has the numbers after them.
 
@@ -104,7 +104,5 @@ The fight was not played, and no second person has reviewed the room.
 
 ## Differences that are left
 
-- The view overhead is 14% darker than the original's, and the view from the south door is 11% darker.
-- Some pipes in the ceiling are paler than the original's.
-- The grates have even bars. The original paints wide pale plates and groups of dark slots there.
-- The original has soft dark and pale patches on the deck. The new deck is more even.
+- The view "Overhead" is 10% darker than the original's.
+- The dark ring and the pale spot on the deck are weaker than the original's.

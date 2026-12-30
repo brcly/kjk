@@ -77,18 +77,18 @@ This table compares the pictures from the fixed cameras. The first number in eac
 
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
-| From the north door | 111 and 106 | 28% and 24% |
-| From the south door | 111 and 108 | 28% and 21% |
-| The east wall | 100 and 103 | 37% and 25% |
-| The west wall | 99 and 98 | 37% and 28% |
-| Overhead | 103 and 104 | 42% and 31% |
-| The deck | 114 and 110 | 23% and 18% |
-| The south door | 92 and 100 | 35% and 24% |
-| The north door | 91 and 98 | 35% and 24% |
-| The amber corner | 121 and 113 | 26% and 21% |
-| The north-west corner | 117 and 100 | 28% and 25% |
-| The grate | 103 and 99 | 34% and 25% |
-| An opening in the ceiling | 97 and 99 | 40% and 30% |
+| From the north door | 105 and 106 | 27% and 24% |
+| From the south door | 106 and 108 | 27% and 21% |
+| The east wall | 101 and 103 | 35% and 25% |
+| The west wall | 98 and 98 | 37% and 28% |
+| Overhead | 97 and 104 | 43% and 31% |
+| The deck | 111 and 110 | 22% and 18% |
+| The south door | 97 and 100 | 32% and 24% |
+| The north door | 88 and 98 | 38% and 24% |
+| The amber corner | 118 and 113 | 26% and 21% |
+| The north-west corner | 102 and 100 | 31% and 25% |
+| The grate | 102 and 99 | 32% and 25% |
+| An opening in the ceiling | 98 and 99 | 36% and 30% |
 
 The room changed again on 30 December 2026. [The pass through the whole ship](endar-spire-pass.md) describes the changes, and the table above has the numbers after them.
 
@@ -107,6 +107,5 @@ The north door is locked outside the story, so nobody has looked through it whil
 
 ## Differences that are left
 
-- The north-west corner is 16% brighter than the original's. The original has darker shadows on the walls beside the doors.
-- The joints between the panels are darker and wider than the original's.
+- The view "The north door" is 10% darker than the original's.
 - The red of the doors is a little stronger than the original's.

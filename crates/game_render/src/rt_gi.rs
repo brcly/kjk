@@ -85,6 +85,8 @@ const ALPHA_FAR: f32 = 0.08;
 const ORIGIN_HYSTERESIS: f32 = 0.25;
 /// Frames after the last combat light during which dynamic bounce GI decays to zero.
 const COMBAT_TAIL_FRAMES: u32 = 48;
+/// Frames in which new probes gather bounces before surfaces use them.
+const WARM_FRAMES: u32 = 45;
 /// Extra bounce reach (m) added around the active combat light bounding sphere.
 const COMBAT_BOUNCE_MARGIN: f32 = 12.0;
 
@@ -174,6 +176,8 @@ pub struct RtGiResources {
     near_pipeline: CachedComputePipelineId,
     bind_groups: Vec<([BufferId; 4], BindGroup)>,
     was_active: bool,
+    /// Frames since the probes started.
+    warm: u32,
     frame_counter: u32,
 }
 
@@ -495,6 +499,7 @@ fn init(mut commands: Commands, device: Res<RenderDevice>, cache: Res<PipelineCa
         near_pipeline,
         bind_groups: Vec::with_capacity(4),
         was_active: false,
+        warm: 0,
         frame_counter: 0,
     });
 }
@@ -650,11 +655,15 @@ fn update_pass(
             compiled.compute(&cache, res.near_pipeline),
         )
     });
-    if !state.active || !queries.traced || queries.held {
+    // Rays that find no rooms bring back no light. Probes that ran before the rooms were ready
+    // made ceilings black for seconds after a load. Until then surfaces use their other light.
+    let rooms_traced = structures.as_deref().is_some_and(RayStructures::rooms_traced);
+    if !state.active || !queries.traced || queries.held || !rooms_traced {
         if res.was_active {
             queue.write_buffer(&res.volume, 0, &[0u8; HEADER_BYTES as usize]);
             res.was_active = false;
         }
+        res.warm = 0;
         return;
     }
     // The Core3d schedule runs once per camera. The volume is updated only for the marked
@@ -672,10 +681,15 @@ fn update_pass(
 
     res.frame_counter = res.frame_counter.wrapping_add(1);
     res.was_active = true;
-    let params_bytes = pack_params(&state, res.frame_counter);
+    let mut params_bytes = pack_params(&state, res.frame_counter);
     queue.write_buffer(&res.params_buf, 0, &params_bytes);
     // Write the 128-byte DdgiHeader directly from the CPU before dispatching so no workgroup
-    // has a special-case header write requirement.
+    // has a special-case header write requirement. While the probes warm up, surfaces read a
+    // header without the flag that turns the volume on (bit 0 of the fourth word).
+    if res.warm < WARM_FRAMES {
+        res.warm += 1;
+        params_bytes[12] &= !1;
+    }
     queue.write_buffer(&res.volume, 0, &params_bytes[..HEADER_BYTES as usize]);
     let res = &mut *res;
     let key = [

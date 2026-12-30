@@ -82,22 +82,22 @@ This table compares the pictures from the fixed cameras. The first number in eac
 
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
-| In from the west door | 104 and 109 | 24% and 20% |
-| Into the first bend | 69 and 76 | 48% and 40% |
-| Out of the long corridor to the north | 71 and 75 | 45% and 43% |
-| Down the long corridor | 64 and 62 | 53% and 49% |
-| North in the dark part | 63 and 59 | 53% and 51% |
-| South in the dark part | 95 and 89 | 29% and 35% |
-| Into the arm | 96 and 89 | 23% and 33% |
-| North from the damaged door | 106 and 108 | 27% and 25% |
-| The damaged door | 108 and 100 | 30% and 25% |
-| Into the arm from the west | 97 and 102 | 27% and 26% |
-| The bend of the arm | 90 and 92 | 34% and 29% |
-| The south door of the arm | 112 and 113 | 23% and 18% |
-| Back from the south door | 109 and 111 | 26% and 23% |
-| Overhead in the dark part | 91 and 87 | 32% and 38% |
-| Back to the long corridor | 103 and 92 | 22% and 32% |
-| The deck from above | 97 and 90 | 23% and 24% |
+| In from the west door | 110 and 109 | 20% and 20% |
+| Into the first bend | 75 and 76 | 44% and 40% |
+| Out of the long corridor to the north | 74 and 75 | 41% and 43% |
+| Down the long corridor | 62 and 62 | 54% and 49% |
+| North in the dark part | 61 and 59 | 55% and 51% |
+| South in the dark part | 89 and 89 | 31% and 35% |
+| Into the arm | 89 and 89 | 28% and 33% |
+| North from the damaged door | 110 and 108 | 25% and 25% |
+| The damaged door | 103 and 100 | 31% and 25% |
+| Into the arm from the west | 100 and 102 | 26% and 26% |
+| The bend of the arm | 90 and 92 | 33% and 29% |
+| The south door of the arm | 112 and 113 | 22% and 18% |
+| Back from the south door | 110 and 111 | 25% and 23% |
+| Overhead in the dark part | 87 and 87 | 34% and 38% |
+| Back to the long corridor | 93 and 92 | 29% and 32% |
+| The deck from above | 91 and 90 | 23% and 24% |
 
 These checks were made on 30 December 2026.
 
@@ -112,5 +112,4 @@ No second person has reviewed the room.
 
 ## Differences that are left
 
-- The view back to the long corridor is 12% brighter than the original's.
-- The thick pipes have fewer thin pipes beside them than in the original.
+- No view differs from the original in brightness by 10% or more.

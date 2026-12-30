@@ -44,17 +44,40 @@ The user asked for the differences that were left after the pass. These changes 
 | The three halls with consoles | The long lamps had small green marks. | The lamps are plain white. |
 | The corridors beside the bridge and south of the last stand | The recess round the small lamps on the ribs was pale, and the channels beside the ceiling were black. | The recess is dark, and the pipes in the channels are grey. |
 
+## The third round
+
+The user asked for the things that were still wrong. These changes were made on the same day.
+
+| Place | Difference | Change |
+| --- | --- | --- |
+| All areas with ray tracing | Ceilings were nearly black for 2 to 3 seconds after the game had loaded. | The engine now waits until the rooms are ready before it traces the bounced light. The red ceiling of the curved corridor has a brightness of 44 in the first picture after loading. It was 11 before. |
+| All rooms | The brightness of many views differed from the original. | The strength of each lamp was worked out from the pictures of all views. The factors are in `balance.json`. Seven doors that were too dark have a soft lamp in front of them. |
+| The grates of all corridors except the first | The bars were even. | They have wide pale plates and pairs of dark slots every 60 centimetres, as in the original. |
+| The damaged round doors | The holes showed straight pipes. | The holes have torn metal, bright shot holes and torn pipes. |
+| All corridors | The joints between the wall panels were too wide. | They are 30 millimetres wide instead of 45. |
+| The hall and the gallery | The closed doorway had smooth conduits and a shutter with nine even fields. | It has 18 lanes of pipes with cross pipes and small boxes, and a smooth red shutter with pressed plates. |
+| The junction | The deck was even. | A soft dark ring lies round a pale spot in the middle. |
+| The junction | Some pipes under the ceiling were too pale. | They are greyer. |
+| The curved corridor and the starboard corridor | Thin plates under the red ceiling caught the light and showed bright pink lines. | The plates are gone. The red paint shows such plates already. |
+| The starboard corridor | Thin pipes were missing beside the thick pipes. | Three thin pipes run between the thick pipe and the line of light. |
+| The three halls with consoles | The poles were pale all round, too thin or in the wrong place. | They have a dark core and a grey half shell, and they stand where the original's stand. |
+| The power hall | Two short pipes hung from the ceiling and held nothing. | They are gone. |
+| The power hall | The slats under the windows were too black, and the long console had plain blocks. | The slats are grey, and the blocks have pressed plates. |
+| The bridge | The walls beside the star charts had small panels and were not green enough. | The panels are larger, and the paint is darker and greener. |
+| The room of the last stand | The frames of the round screens were grey. | They are nearly black. |
+| Several rooms | Stars were visible through thin gaps, for example over the south door of the curved corridor. | Dark plates lie behind the gaps. Their places are in `stoppers.json`. |
+
 ## Result
 
-- The brightness of the 215 views differs from the original by 5.3% on average, and 186 views are within 10%. The crew quarters are not counted here.
+- The brightness of the 215 views differs from the original by 2.9% on average. 207 views are within 10%, and the largest difference is 14%. The crew quarters are not counted here.
 - `kjk playthrough` met all 55 goals from the crew quarters to Taris.
 - The game holds 60 frames per second at 1600 by 900 with ray tracing on.
 - The game did not crash during the last runs.
-- A few single test rays still leave through hairlines in most rooms. No hole shows in the pictures.
+- 26 of about 2.6 million test rays still leave the ship through hairlines. Before the dark plates were added, it was 69 of about 4.4 million.
 
 ## What is left
 
-- With ray tracing on, the light in the ceiling needs 2 to 3 seconds to settle after the game has loaded. The red ceiling of the curved corridor is nearly black until then. This also happens with the earlier rooms. It is a matter of the engine and not of the rooms.
+- With ray tracing on, the light on the ceiling still changes a little during the first 3 seconds after loading. In the junction the brightness falls from 69 to 55.
 - The door to the escape pods was photographed only while it was closed, because the game keeps it locked while enemies are near. The playthrough walks through it.
 - The brief of each room lists its own differences.
 - No second person has reviewed the ship.

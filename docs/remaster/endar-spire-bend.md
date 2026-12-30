@@ -77,18 +77,18 @@ This table compares the pictures from the fixed cameras. The first number in eac
 
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
-| From the south door | 113 and 115 | 28% and 22% |
-| Back to the south door | 116 and 111 | 30% and 25% |
-| Into the turn | 91 and 94 | 34% and 28% |
-| From the junction | 88 and 89 | 37% and 34% |
-| Back out of the turn | 83 and 90 | 39% and 30% |
-| Along the outer wall | 88 and 89 | 41% and 34% |
-| Outer wall | 79 and 86 | 39% and 31% |
-| East wall | 129 and 127 | 22% and 13% |
-| West wall | 130 and 127 | 21% and 14% |
-| Overhead | 56 and 64 | 78% and 72% |
-| The deck | 78 and 82 | 28% and 23% |
-| Into the junction | 90 and 88 | 36% and 32% |
+| From the south door | 124 and 115 | 26% and 22% |
+| Back to the south door | 118 and 111 | 30% and 25% |
+| Into the turn | 96 and 94 | 32% and 28% |
+| From the junction | 90 and 89 | 35% and 34% |
+| Back out of the turn | 89 and 90 | 34% and 30% |
+| Along the outer wall | 87 and 89 | 42% and 34% |
+| Outer wall | 86 and 86 | 34% and 31% |
+| East wall | 121 and 127 | 23% and 13% |
+| West wall | 122 and 127 | 22% and 14% |
+| Overhead | 61 and 64 | 76% and 72% |
+| The deck | 86 and 82 | 24% and 23% |
+| Into the junction | 93 and 88 | 35% and 32% |
 
 The room changed again on 30 December 2026. [The pass through the whole ship](endar-spire-pass.md) describes the changes, and the table above has the numbers after them.
 
@@ -110,6 +110,5 @@ The pipes got a paler paint together with the pipes of the junction, and the lig
 
 ## Differences that are left
 
-- The view overhead is 12% darker than the original's.
-- The grates have even bars. The original paints wide pale plates and groups of dark slots there.
-- The round door is brighter than the original's. All rooms share this door.
+- No view differs from the original in brightness by 10% or more.
+- The round door is a little brighter than the original's. All rooms share this door.

@@ -9,6 +9,7 @@ import numpy as np
 
 import carried
 import corridor
+import hall
 import paint
 import station
 from bedwall import GLOW
@@ -297,10 +298,30 @@ def screens():
     return out
 
 
+DOORWAY, SOUTHWALL = .163, -8.30        # The middle of the closed doorway in the south, and the wall there.
+
+
+def in_south(part):
+    """A part of the hall's west end in the closed doorway in the south. The original has the same shapes in both places."""
+    key = 'positions' if 'positions' in part else 'points'
+    p, n = np.asarray(part[key], float), np.asarray(part['normals'], float)
+    return part | {key: np.stack([DOORWAY + hall.AXIS - p[..., 1], SOUTHWALL + p[..., 0] - hall.WEST, p[..., 2]], -1), 'normals': np.stack([-n[..., 1], n[..., 0], n[..., 2]], -1)}
+
+
+def without_south(part):
+    """The plain rings and the shutter of the first version go."""
+    if part['texture'] not in ('h2_rim', 'h2_alloy', 'h2_iron', 'h2_belt', 'h2_seal', 'rs_galback', 'rs_deskbrown', 'rs_shadered'):
+        return part
+    middle = part['positions'][part['indices']].mean(1)
+    x, z = abs(middle[:, 0] - DOORWAY), middle[:, 2] - 1.36
+    inside = np.where(x < 1.1625, abs(z) < 1.45, np.hypot(x - 1.1625, z) < 1.55)
+    return part | dict(indices=part['indices'][~(inside & (middle[:, 1] < -7.6) & (middle[:, 1] > -8.45))])
+
+
 def parts():
     # The pressed lines on the floors of the bays are as large as those on the deck.
     old = [part | dict(uv=part['uv'] * .42) if part['texture'] == 'rs_galfloor' else part for whole in carried.corridor('gallery') for piece in tubes(without_fronts(without_strips(whole))) for part in without_hatch(piece)]
-    old = [part for part in old if len(part['indices'])] + pipes()
+    old = [part for part in map(without_south, old) if len(part['indices'])] + pipes() + [in_south(part) | dict(new=True) for part in hall.west_bolts() + hall.cases()]
     return old + end_shades(old) + [ring(y, x, z) for y in PODS for x, z in RINGS] + [BACK, SILL, UNDER] + ENDS + screens() + fronts() + hatch()
 
 
@@ -344,13 +365,13 @@ def groups():
     for low, high in FIELDS:
         edges = np.linspace(-high, -low, 3)                               # The wall runs from north to south.
         for x0, x1 in zip(edges, edges[1:]):
-            x0, x1 = x0 - .012, x1 + .012                                 # The joints are as narrow as in the original.
+            x0, x1 = x0 - .004, x1 + .004                                 # The joints are as narrow as in the original.
             for row in UPPER:
                 walls += corridor.door(corridor.slatted, corridor.wall(row, -1), x0, x1)
             for row in LOWER:
                 walls += corridor.door(sunken, corridor.wall(row, -1), x0, x1)
         walls += strip(corridor.wall(RED, -1), -high, -low)
-    return [(walls, lambda mesh: mesh)]
+    return [(walls, lambda mesh: mesh), ([hall.west_frame(), hall.shutter()] + hall.conduits(), in_south)]
 
 
 def lights(offset):

@@ -55,7 +55,14 @@ def red(folder, name, colour, seed, lines):
     paint.tile(folder, name, (TILE, TILE), picture, .0022 * high - .0006 * chip + .00006 * grain, .66 + .10 * chip + .05 * (grain - .5), cavity=1 - .3 * shade)
 
 
+def dark(folder):
+    """The closed doorway in the south of the gallery has the same reds as the one in the hall, and stands in deep shadow."""
+    import corridor
+    corridor.tinted(folder, 'rs_shutter', 'rs_galshutter', .58)
+    corridor.tinted(folder, 'rs_frame', 'rs_galframe', .62)
+
+
 def paints(folder):
     """The reds of the first version had dark blotches. They get this paint and keep their mean colour."""
-    for seed, (name, lines) in enumerate((('rs_redplate', True), ('rs_bendplate', True), ('rs_galred', True), ('rs_redpanel', True), ('rs_rosered', True), ('rs_standred', True), ('rs_fallenred', False))):
+    for seed, (name, lines) in enumerate((('rs_redplate', True), ('rs_bendplate', True), ('rs_galred', True), ('rs_redpanel', True), ('rs_rosered', True), ('rs_standred', True), ('rs_shutter', True), ('rs_fallenred', False))):
         red(folder, name, paint.read(folder / f'{name}.tga')[..., :3].mean((0, 1)) * 255, 50 + 10 * seed, lines)

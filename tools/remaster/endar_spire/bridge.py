@@ -26,8 +26,8 @@ ZONES = (-1.2, 7.6)                        # Where the three light textures of t
 
 RED, DARKRED, BROWN, PAD, DECK, ROOF, WHITEROOF, PANEL, REDPANEL, BANK, SCREEN, LIT = (
     'rs_bridgered', 'rs_bridgewine', 'rs_deskbrown', 'rs_deckpad', 'rs_bridgedeck', 'rs_greyroof', 'rs_paleroof', 'rs_palepanel', 'rs_redpanel', 'rs_tubebank', 'rs_screens', 'rs_amberlit')
-CHAIR, DARKCHAIR = 'rs_chairback', 'rs_darkchair'
-POLE, POLEDARK = 'rs_polepale', 'rs_poledark'
+CHAIR, DARKCHAIR, CHARTWALL = 'rs_chairback', 'rs_darkchair', 'rs_chartwall'
+POLE, POLEDARK, HALLPOLE = 'rs_polepale', 'rs_poledark', 'rs_hallpole'      # The poles in the halls are greyer than those on the bridge.
 OLIVE = (0, 1, 4, 8, 10, 12, 14)           # The chairs with olive backs, in the order of the original's pieces. The other nine look dark grey.
 SEATS = (21, 70)                           # The original meshes of the pale chair backs.
 # The paint for each picture of the original, and how it lies: 'box' has 2 metres to a picture, 'lines' has the lines of the ceiling, and 'own' keeps the original's place.
@@ -62,7 +62,7 @@ def pieces(original):
             up = part['normals'][faces].mean(1)
             wall = (points[faces][:, :, 1].max(1) < -1.6) & (abs(up[:, 2]) < .3)
             flat = np.where(abs(part['normals'][:, :1]) > .7, points[:, 1:], points[:, [0, 2]])
-            out.append(part | dict(texture=PANEL, uv=flat / 2.3, indices=faces[wall]))
+            out.append(part | dict(texture=CHARTWALL, uv=flat / 3.6, indices=faces[wall]))
             part = part | dict(indices=faces[~wall])
         if part['texture'] not in ('h2_arch', DARKRED):
             out.append(on_original(part, original) if part['texture'] == DECK else part)
@@ -125,7 +125,7 @@ def shell(points, radii, first, wide, middle, paint, count=28):
 
 
 def poles(original, parts):
-    """The poles on the consoles. A pale shell goes all the way round the foot. Higher up it covers only one side of a dark core, as in the original."""
+    """The poles on the consoles of the bridge and of the halls. A pale shell goes all the way round the foot. Higher up it covers only one side of a dark core, as in the original."""
     found, cores = [], []
     for mesh in original:
         if mesh['texture'] not in ('lhr_wall07', 'lhr_wall08'):
@@ -139,28 +139,30 @@ def poles(original, parts):
                 continue
             middle = (low + high)[:2] / 2
             if mesh['texture'] == 'lhr_wall07':
-                cores.append((middle, high[2]))
+                cores.append((middle, low[2], high[2]))
                 continue
             corners = points[faces[apart == n]]
             normal = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])[:, :2]
             away = corners.mean(1)[:, :2] - middle
-            side = normal[(corners[:, :, 2].min(1) > 1.3) & ((normal * away).sum(1) > 0) & (np.hypot(*away.T) > .035)].sum(0)
+            side = normal[(np.ptp(corners[:, :, 2], 1) > .8) & ((normal * away).sum(1) > 0) & (np.hypot(*away.T) > .035)].sum(0)
             found.append((middle, np.degrees(np.arctan2(*side[::-1])), low[2], high[2]))
     new, kept = [], []
     for middle, side, low, high in found:
-        top = max([z for at, z in cores if np.hypot(*(at - middle)) < .06] or [high])
+        core = [(a, b) for at, a, b in cores if np.hypot(*(at - middle)) < .06]
+        top = max([b for _, b in core] or [high])
+        foot = min([a for a, _ in core] or [1.435]) + .005                                        # Here the shell opens.
         around = lambda heights, radii, paint: new.append(shell(heights, radii, 0, 360, middle, paint))
-        around((low, 1.425, 1.440, 1.440), (.058, .058, .052, .040), POLE)
-        around((1.430, top), (.040, .040), POLEDARK)
+        around((low, foot - .015, foot, foot), (.058, .058, .052, .040), POLE)
+        around((foot - .010, top), (.040, .040), POLEDARK)
         for radius, turned in ((.058, 1), (.050, -1)):                                           # Both sides of the shell.
-            part = shell((1.440, high), (radius, radius), side - 100, 200, middle, POLE)
+            part = shell((foot, high), (radius, radius), side - 100, 200, middle, POLE)
             new.append(part if turned > 0 else part | dict(normals=-part['normals'], indices=part['indices'][:, ::-1]))
-        for z, turned in ((high, 1), (1.4401, -1)):                                               # Its upper and lower edge.
+        for z, turned in ((high, 1), (foot + .0001, -1)):                                               # Its upper and lower edge.
             part = shell((z, z), (.058, .050), side - 100, 200, middle, POLE)
             new.append(part | dict(normals=np.tile([0., 0, turned], (len(part['normals']), 1)), indices=part['indices'] if turned > 0 else part['indices'][:, ::-1]))
         for z in np.arange(low + .30, high - .1, .52):                                            # The thin joints.
             for x in (z, z + .035):
-                new.append(shell((x, x + .006), (.0586, .0586), 0 if x < 1.43 else side - 100, 360 if x < 1.43 else 200, middle, POLEDARK))
+                new.append(shell((x, x + .006), (.0586, .0586), 0 if x < foot - .01 else side - 100, 360 if x < foot - .01 else 200, middle, POLEDARK))
     places = np.array([middle for middle, *_ in found])
     for part in parts:                                                                            # The poles of the first version go.
         points, faces = part['positions'], part['indices']
@@ -384,8 +386,8 @@ def screens_picture(size=2048):
 
 def paints(folder):
     """The paints that only this room has. The numbers are the mean colours of the original's pictures."""
-    for source, name, colour in (('rs_crown', POLE, (226, 219, 202)), ('rs_worn', POLEDARK, (52, 44, 46)), ('h2_passdeck', DECK, (109, 117, 118)), ('rs_tread', PAD, (74, 66, 67)), ('rs_desk', BROWN, (90, 78, 80)), ('rs_frame', RED, (140, 85, 93)), ('h2_oxide', DARKRED, (92, 66, 71)),
-                                 ('rs_crown', ROOF, (170, 176, 177)), ('rs_crown', WHITEROOF, (218, 225, 226)), ('rs_tread', CHAIR, (134, 137, 120)), ('rs_tread', DARKCHAIR, (84, 90, 89)), ('rs_panels', PANEL, (215, 221, 221)), ('rs_panels', REDPANEL, (158, 95, 104))):
+    for source, name, colour in (('rs_crown', POLE, (226, 219, 202)), ('rs_crown', HALLPOLE, (168, 182, 190)), ('rs_worn', POLEDARK, (52, 44, 46)), ('h2_passdeck', DECK, (109, 117, 118)), ('rs_tread', PAD, (74, 66, 67)), ('rs_desk', BROWN, (90, 78, 80)), ('rs_frame', RED, (140, 85, 93)), ('h2_oxide', DARKRED, (92, 66, 71)),
+                                 ('rs_crown', ROOF, (170, 176, 177)), ('rs_crown', WHITEROOF, (218, 225, 226)), ('rs_tread', CHAIR, (134, 137, 120)), ('rs_tread', DARKCHAIR, (84, 90, 89)), ('rs_panels', PANEL, (215, 221, 221)), ('rs_panels', CHARTWALL, (135, 159, 161)), ('rs_panels', REDPANEL, (158, 95, 104))):
         station.tinted(folder, source, name, colour)
     corridor.pale_fields(folder, DECK, 1.07)                                                              # The original's signs shine, so they look paler than the deck round them.
     for name, picture, strength in ((BANK, bank_picture(), .7), (SCREEN, screens_picture(), .8), (LIT, np.ones((16, 16, 3)) * [1.0, .72, .34], .5)):

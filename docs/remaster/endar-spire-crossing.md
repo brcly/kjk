@@ -92,16 +92,16 @@ This table compares the pictures from the fixed cameras. The first number in eac
 
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
-| Out of the first corridor | 90 and 87 | 38% and 37% |
-| Towards the north door | 93 and 93 | 37% and 29% |
-| Back from the north door | 92 and 97 | 35% and 27% |
-| The branch | 75 and 73 | 40% and 38% |
-| The southern corner | 85 and 88 | 39% and 34% |
-| The south end | 35 and 41 | 85% and 77% |
-| The strip of fins | 92 and 85 | 36% and 29% |
-| The deck | 91 and 94 | 20% and 15% |
-| Overhead | 59 and 65 | 69% and 62% |
-| The entry | 94 and 88 | 35% and 33% |
+| Out of the first corridor | 88 and 87 | 37% and 37% |
+| Towards the north door | 94 and 93 | 35% and 29% |
+| Back from the north door | 98 and 97 | 33% and 27% |
+| The branch | 73 and 73 | 41% and 38% |
+| The southern corner | 88 and 88 | 38% and 34% |
+| The south end | 41 and 41 | 81% and 77% |
+| The strip of fins | 87 and 85 | 40% and 29% |
+| The deck | 93 and 94 | 19% and 15% |
+| Overhead | 60 and 65 | 68% and 62% |
+| The entry | 91 and 88 | 36% and 33% |
 
 The room changed again on 30 December 2026. [The pass through the whole ship](endar-spire-pass.md) describes the changes, and the table above has the numbers after them.
 
@@ -134,7 +134,7 @@ The newest work of the kjk team was merged on 28 December 2026, and the light wa
 
 These differences are left.
 
-- The branch is a little brighter than the original's. Its mean brightness is 77, and the original has 68.
+- The view "Overhead" is 7% darker than the original's. All other views are within 3%.
 - The big smooth panels at the round corners are plain, as in the original. They look empty beside the detailed panels.
 
 ## The shadow over the lamps

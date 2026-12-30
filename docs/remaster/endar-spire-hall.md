@@ -79,20 +79,20 @@ This table compares the pictures from the fixed cameras. The first number in eac
 
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
-| From the south door | 114 and 117 | 30% and 22% |
-| From the north door | 114 and 105 | 31% and 27% |
-| Along the west arm | 105 and 108 | 30% and 22% |
-| Out of the west arm | 107 and 104 | 31% and 26% |
-| The west end | 84 and 82 | 40% and 35% |
-| Close to the west end | 93 and 91 | 34% and 28% |
-| The alcove | 106 and 108 | 33% and 26% |
-| The ceiling of the alcove | 109 and 110 | 30% and 22% |
-| The dark strip in the east wall | 127 and 119 | 27% and 19% |
-| The north-west corner | 89 and 95 | 37% and 28% |
-| The south-west corner | 86 and 96 | 39% and 28% |
-| Overhead | 86 and 93 | 53% and 38% |
-| The deck | 105 and 93 | 21% and 18% |
-| The north door | 89 and 87 | 39% and 32% |
+| From the south door | 117 and 117 | 29% and 22% |
+| From the north door | 107 and 105 | 32% and 27% |
+| Along the west arm | 110 and 108 | 28% and 22% |
+| Out of the west arm | 103 and 104 | 31% and 26% |
+| The west end | 81 and 82 | 41% and 35% |
+| Close to the west end | 90 and 91 | 35% and 28% |
+| The alcove | 107 and 108 | 32% and 26% |
+| The ceiling of the alcove | 107 and 110 | 30% and 22% |
+| The dark strip in the east wall | 118 and 119 | 28% and 19% |
+| The north-west corner | 94 and 95 | 34% and 28% |
+| The south-west corner | 90 and 96 | 36% and 28% |
+| Overhead | 86 and 93 | 52% and 38% |
+| The deck | 103 and 93 | 20% and 18% |
+| The north door | 87 and 87 | 40% and 32% |
 
 The room changed again on 30 December 2026. [The pass through the whole ship](endar-spire-pass.md) describes the changes, and the table above has the numbers after them.
 
@@ -110,9 +110,7 @@ The playthrough runs without pictures, so nobody has looked at the fight in this
 
 ## Differences that are left
 
-- The view of the deck is 12% brighter than the original's, and the south-west corner is 10% darker.
-- The conduits of the west end lie in smooth lines. The original's picture shows a denser tangle with small boxes.
-- The shutter has nine even fields. The original's picture has more and smaller lines.
+- The view "The deck" is 11% brighter than the original's.
 
 ## Doors and props in Classic lighting
 

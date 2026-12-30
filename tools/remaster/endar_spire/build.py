@@ -34,6 +34,7 @@ import doorframe  # noqa: E402
 import east  # noqa: E402
 import fittings  # noqa: E402
 import furnishings  # noqa: E402
+import stoppers  # noqa: E402
 import hall  # noqa: E402
 import junction  # noqa: E402
 import lamps  # noqa: E402
@@ -43,6 +44,7 @@ import north  # noqa: E402
 import paint  # noqa: E402
 import power  # noqa: E402
 import gallery  # noqa: E402
+import grate  # noqa: E402
 import quarters  # noqa: E402
 import redpaint  # noqa: E402
 import room_file  # noqa: E402
@@ -116,7 +118,7 @@ POWER_KEPT = (2,)
 GALLERY_LIT, GALLERY_UNLIT = 36, 31
 GALLERY_KEPT = (0, 1)
 GALLERY_DECK = (36,)
-HALL_SWAP = {'h2_guide': 'h2_cove', corridor.PLAIN: 'rs_worn', 'rs_floorpad': 'rs_hallpad'}        # The pads on both decks are nearly black.
+HALL_SWAP = {'h2_guide': 'h2_cove', corridor.PLAIN: 'rs_worn', 'rs_floorpad': 'rs_hallpad', bridge.POLE: bridge.HALLPOLE}        # The pads on both decks are nearly black.
 # The same for the corridors of the Starboard Section.
 STARBOARD_LIT, STARBOARD_UNLIT = 1, 4
 STARBOARD_KEPT = (0,)
@@ -317,6 +319,7 @@ def write_paints(folder):
     power.paints(folder)
     gallery.paints(folder)
     redpaint.paints(folder)
+    redpaint.dark(folder)
     stars.paints(folder)
 
 
@@ -331,7 +334,7 @@ def finish(mod):
 def passage(export, mod, room, templates, kept, parts, groups, swap, stained=None, coarse={}, light=None, **slim):
     """A room with curved walls. `swap` names the paints that this room has instead of others. `parts` lie in the room, and each group has its walls and the way to their place. `stained` is the original mesh whose settings the moved scorch marks take. `coarse` has the paints whose meshes may be simplified more, each with its limit in metres. Returns the place of the room in the area."""
     facts, original = room_file.read(export / f'{room}.glb')
-    parts = [part | dict(texture=swap.get(part['texture'], part['texture'])) for part in parts]
+    parts = [part | dict(texture=swap.get(part['texture'], part['texture'])) for part in parts] + stoppers.plates(room)
     meshes = [mesh | dict(template=stained) if mesh['texture'].startswith('lhr_blst') else mesh for mesh in solid_meshes(parts, light or room, templates)]
     soft = [way(wall.mesh(quarters.SHADOW, None)) for walls, way in groups for wall in walls if wall.uvs is not None]
     if soft:
@@ -368,7 +371,7 @@ def passage_deck(original, numbers=CROSSING_DECK):
 def crossing_room(export, mod):
     original = room_file.read(export / f'{crossing.ROOM}.glb')[1]
     flat = [part | dict(new=True) for part in crossing.flat(original) + passage_deck(original) + crossing.shades()]
-    return passage(export, mod, crossing.ROOM, (CROSSING_LIT, CROSSING_UNLIT), CROSSING_KEPT, carried.corridor('crossing') + flat, crossing.groups(), crossing.SWAP,
+    return passage(export, mod, crossing.ROOM, (CROSSING_LIT, CROSSING_UNLIT), CROSSING_KEPT, [part for part in carried.corridor('crossing') if part['texture'] != grate.PLATE] + flat, crossing.groups(), crossing.SWAP,
                    limit=.001, edges=False)  # Otherwise the file is too large for a mod package.
 
 
@@ -419,7 +422,7 @@ def east_room(export, mod):
 
 def stand_room(export, mod):
     original = room_file.read(export / f'{laststand.ROOM}.glb')[1]
-    return passage(export, mod, laststand.ROOM, (STAND_LIT, STAND_UNLIT), STAND_KEPT, station.plain_strips(laststand.parts(original)), laststand.groups(), {corridor.PLAIN: 'rs_worn', 'h2_guide': 'h2_cove'})
+    return passage(export, mod, laststand.ROOM, (STAND_LIT, STAND_UNLIT), STAND_KEPT, bridge.poles(original, station.plain_strips(laststand.parts(original))), laststand.groups(), {corridor.PLAIN: 'rs_worn', 'h2_guide': 'h2_cove', bridge.POLE: bridge.HALLPOLE})
 
 
 def south_room(export, mod):
@@ -432,21 +435,21 @@ def starboard_room(export, mod):
     original = room_file.read(export / f'{starboard.ROOM}.glb')[1]
     flat = [part | dict(new=True) for part in starboard.flat(original) + passage_deck(original, STARBOARD_DECK) + junction.stains(original[STARBOARD_STAINS])]
     return passage(export, mod, starboard.ROOM, (STARBOARD_LIT, STARBOARD_UNLIT), STARBOARD_KEPT, flat, starboard.groups(), starboard.SWAP, STARBOARD_STAINS, limit=.0012, edges=False,
-                   coarse={'rs_shadow': .006, 'rs_iron': .003, 'h2_iron': .003, 'h2_alloy': .003, 'rs_louvre': .003, bridge.DARKRED: .003, 'rs_starpipe': .002, 'rs_starpipe2': .002})     # The game loads at most two million triangles from one file.
+                   coarse={'rs_shadow': .006, 'rs_iron': .003, 'h2_iron': .003, 'h2_alloy': .003, 'rs_louvre': .003, 'rs_gratepale': .003, bridge.DARKRED: .003, 'rs_starpipe': .002, 'rs_starpipe2': .002})     # The game loads at most two million triangles from one file.
 
 
 def cargo_room(export, mod):
-    return passage(export, mod, cargo.ROOM, (CARGO_LIT, CARGO_UNLIT), CARGO_KEPT, station.plain_strips(cargo.parts()), cargo.groups(), HALL_SWAP)
+    return passage(export, mod, cargo.ROOM, (CARGO_LIT, CARGO_UNLIT), CARGO_KEPT, bridge.poles(room_file.read(export / f'{cargo.ROOM}.glb')[1], station.plain_strips(cargo.parts())), cargo.groups(), HALL_SWAP)
 
 
 def power_room(export, mod):
-    return passage(export, mod, power.ROOM, (POWER_LIT, POWER_UNLIT), POWER_KEPT, power.parts(), power.groups(), HALL_SWAP | {'rs_maroon': station.RED})
+    return passage(export, mod, power.ROOM, (POWER_LIT, POWER_UNLIT), POWER_KEPT, bridge.poles(room_file.read(export / f'{power.ROOM}.glb')[1], power.parts()), power.groups(), HALL_SWAP | {'rs_maroon': station.RED})
 
 
 def gallery_room(export, mod):
     original = room_file.read(export / f'{gallery.ROOM}.glb')[1]
     flat = gallery.parts() + [gallery.aisle(part) for part in passage_deck(original, GALLERY_DECK)]
-    return passage(export, mod, gallery.ROOM, (GALLERY_LIT, GALLERY_UNLIT), GALLERY_KEPT, flat, gallery.groups(), HALL_SWAP | {'h2_passdeck': 'rs_galdeck', 'rs_maroon': station.RED, 'rs_palepipe': 'rs_galpipe'})
+    return passage(export, mod, gallery.ROOM, (GALLERY_LIT, GALLERY_UNLIT), GALLERY_KEPT, flat, gallery.groups(), HALL_SWAP | {'h2_passdeck': 'rs_galdeck', 'rs_maroon': station.RED, 'rs_palepipe': 'rs_galpipe', 'rs_shutter': 'rs_galshutter', 'rs_frame': 'rs_galframe'})
 
 
 def frame_room(export, mod):
@@ -472,7 +475,7 @@ def build(export, mod):
         shutil.rmtree(mod / name, ignore_errors=True)
     parts, crown = solid_parts()
     walls = side_walls()
-    meshes = solid_meshes(parts)
+    meshes = solid_meshes(parts + stoppers.plates(ROOM))
     meshes.append(shadows([wall for wall in walls if wall.uvs is not None], crown))
     meshes += original_faces(original)
     meshes += side_meshes([([wall for wall in walls if wall.uvs is None], lambda mesh: mesh)], PAINTS)

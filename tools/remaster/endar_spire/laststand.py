@@ -64,7 +64,7 @@ def smaller(part, share=.80):
     if not frames or not np.any(frames):
         return part | dict(positions=points)
     dark = np.any(frames, 0)
-    return [part | dict(positions=points, indices=part['indices'][~dark]), part | dict(positions=points, indices=part['indices'][dark], texture='h2_iron')]
+    return [part | dict(positions=points, indices=part['indices'][~dark]), part | dict(positions=points, indices=part['indices'][dark], texture='h2_belt')]
 
 
 def on_screens(part, original):

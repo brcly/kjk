@@ -1,4 +1,7 @@
 """The lamps of the crew quarters, and the light file that puts them into the mod."""
+import json
+from pathlib import Path
+
 import numpy as np
 
 from quarters import ARCHES, MIDDLE, ROOM, SIDES
@@ -6,6 +9,10 @@ from quarters import ARCHES, MIDDLE, ROOM, SIDES
 BLUE, COOL, CLEAR, WARM, AMBER = (np.array(c) for c in ([.40, .62, 1], [.62, .82, 1], [.84, .95, 1], [1, .86, .64], [1, .48, .10]))
 ACROSS, ALONG, UP = (1, 0, 0), (0, 1, 0), (0, 0, 1)
 LEVEL = .405  # The brightness of the whole room.
+# For some rooms, one factor for the level and one for the strength of each lamp, in the order of the room's `lights`. They were solved
+# from pictures of the original and of ours. A room whose lamps change in number must be solved again or taken out of the file.
+# `doors` are soft lamps in front of the doors that were too dark. They stand in the coordinates of the area.
+BALANCE = json.loads((Path(__file__).parent / 'balance.json').read_text())
 
 
 def lights(offset):
@@ -85,14 +92,18 @@ def light_file(path, offset, others=()):
 def rooms(others, first=()):
     """The lines for several rooms, each with its name, its level, its offset, its lamps and the places where the original's go dark. `first` holds lamps that come before those of the rooms."""
     line = lambda v: '[' + ', '.join(f'{x:.3f}' for x in v) + ']'
-    text = ''
-    for room, level, at, _, darkened in others:
-        text += f'\n[[level]]\nroom = "{room}"\nlevel = {level}\n'
+    text, balanced = '', []
+    for room, level, at, own, darkened in others:
+        fit = BALANCE.get(room, dict(level=1, lamps=[1] * len(own)))
+        assert len(fit['lamps']) == len(own), f'balance.json has {len(fit["lamps"])} lamps for {room}, and the room has {len(own)}.'
+        balanced += [lamp | dict(colour=np.multiply(lamp['colour'], k)) for lamp, k in zip(own, fit['lamps'])]
+        balanced += fit.get('doors', [])
+        text += f'\n[[level]]\nroom = "{room}"\nlevel = {round(level * fit["level"], 4)}\n'
         for textures, near, within in darkened:
             for texture in textures:
                 text += (f'\n[[change]]\ntexture = "{texture}"\nnear = {line(np.add(near, at))}\nwithin = {within}\n'
                          'strength = 0.0\nreason = "The new room has lamps of its own."\n')
-    for lamp in [*first] + [lamp for *_, own, _ in others for lamp in own]:
+    for lamp in [*first] + balanced:
         text += '\n[[placed]]\n' + ''.join(f'{k} = {line(v) if np.ndim(v) else round(float(v), 3)}\n' for k, v in lamp.items())
         text += 'reason = "A lamp of the new room."\n'
     return text

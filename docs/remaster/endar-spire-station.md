@@ -78,16 +78,16 @@ This table compares the pictures from the fixed cameras. The first number in eac
 
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
-| Towards the north door | 103 and 102 | 21% and 20% |
-| Back from the north door | 96 and 96 | 27% and 20% |
-| Along the east side | 103 and 100 | 31% and 27% |
-| The boxes | 104 and 107 | 24% and 22% |
-| The consoles | 100 and 101 | 24% and 21% |
-| The table | 90 and 96 | 30% and 25% |
-| Overhead | 139 and 133 | 11% and 10% |
-| Across the room | 93 and 99 | 27% and 20% |
-| The south end | 93 and 82 | 29% and 29% |
-| From the south-west corner | 101 and 99 | 24% and 24% |
+| Towards the north door | 103 and 102 | 22% and 20% |
+| Back from the north door | 97 and 96 | 27% and 20% |
+| Along the east side | 101 and 100 | 31% and 27% |
+| The boxes | 108 and 107 | 23% and 22% |
+| The consoles | 100 and 101 | 25% and 21% |
+| The table | 95 and 96 | 28% and 25% |
+| Overhead | 134 and 133 | 12% and 10% |
+| Across the room | 96 and 99 | 24% and 20% |
+| The south end | 85 and 82 | 32% and 29% |
+| From the south-west corner | 99 and 99 | 25% and 24% |
 
 The room changed again on 30 December 2026. [The pass through the whole ship](endar-spire-pass.md) describes the changes, and the table above has the numbers after them.
 
@@ -108,6 +108,6 @@ The fight in this room and an independent review have not been done.
 These differences are left.
 
 - The pale pools of light on the deck are weaker than the original's, and their edges are softer.
-- The view of the south end is 14% brighter than the original's. No other view differs by 10% or more.
+- No view differs from the original in brightness by 10% or more.
 
 An earlier list said that the sides of the consoles were 72% too bright. The measured spot was on the low lockers in the south bays and not on a console. Those lockers are now within 3% of the original. The same list said that the dark pad on the table was 73% too dark. That spot lay across the edge of the pad. The top of the pad is within 1%.

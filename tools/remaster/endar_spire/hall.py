@@ -112,10 +112,6 @@ FRAME = [(-.045, -.06, RED), (-.045, .076, RED), (-.040, .081, RED), (-.012, .08
 SHUTTER = np.array([(1.215, 1.035, .130), (1.53, 1.035, .200), (1.84, 1.10, .250), (2.11, 1.25, .262), (2.51, 1.615, .262), (2.735, 1.70, .240)])
 
 
-# Its raised fields, as places from its middle and heights over the deck.
-FIELDS = [(-.86, -.38, 1.40, 1.78), (-.30, .32, 1.36, 1.90), (.40, .86, 1.40, 1.78), (-.90, -.20, 1.98, 2.22), (-.12, .36, 1.98, 2.22), (.44, .90, 1.88, 2.22),
-          (-.92, -.30, 2.30, 2.60), (-.22, .26, 2.30, 2.60), (.34, .92, 2.30, 2.60)]
-
 
 def on_west_wall(y, z, high):
     return np.stack(np.broadcast_arrays(WEST + high, AXIS + y, z), -1)
@@ -150,29 +146,48 @@ def laid(line, high, radius, kind, detail=10):
 
 
 def conduits():
-    """The conduits between the two pale strips, and the clamps that hold them."""
+    """The dense conduits between the two pale strips, with their sleeves, cross pipes and clamps."""
     rng, out = np.random.default_rng(71), []
     count = len(ring_line(0)) - 1
     turn = np.arange(count) / count * 2 * np.pi
-    for n, lane in enumerate(np.linspace(.490, .786, 13)):
-        radius = rng.choice([.007, .009, .011])
-        wave = sum(rng.uniform(.002, .007) * np.sin(k * turn + rng.uniform(0, 6.28)) for k in (3, 8, 15, 23))
-        line, high = ring_line(np.clip(lane + wave, .478 + radius, .797 - radius), 2), radius + .006 + .022 * (n % 2)
-        out.append(laid(line, high, radius, [HULL, HULL, SHADE, HULL, HULL][n % 5], 8))
-        for k in rng.integers(0, count - 5, 11):                              # Sleeves and couplings.
-            out.append(laid(line[k:k + rng.integers(2, 5)], high, radius + rng.choice([.004, .006]), rng.choice([HULL, SHADE, DARK], p=[.60, .32, .08]), 8))
+    lanes = []
+    for n, lane in enumerate(np.linspace(.487, .789, 18)):
+        radius = rng.choice([.0065, .008, .0095])
+        wave = sum(rng.uniform(.001, .004) * np.sin(k * turn + rng.uniform(0, 6.28)) for k in (3, 8, 15, 23))
+        line, high = ring_line(np.clip(lane + wave, .478 + radius, .797 - radius), 2), radius + .008 + .018 * (n % 2)
+        lanes.append((line, high))
+        out.append(laid(line, high, radius, SHADE if n % 6 == 4 else HULL, 8))
+        for k in rng.integers(0, count - 9, 14):                              # Sleeves and couplings.
+            out.append(laid(line[k:k + rng.integers(2, 9)], high, radius + rng.choice([.003, .005]), rng.choice([HULL, SHADE], p=[.93, .07]), 8))
+    for k in rng.integers(0, count, 64):                                      # Short pipes that lead from one conduit to another.
+        n = rng.integers(0, 13)
+        ends = np.stack([lanes[n][0][k], lanes[n + rng.integers(2, 5)][0][k]])
+        out.append(laid(ends, .040, .006, HULL, 6))
     outer, inner = (crossing.opening(o, 65, 49) for o in (.470, .806))
     for k in np.arange(4, count, count // 12):
-        out.append(laid(np.stack([outer[k], inner[k]]), .058, .010, SHADE, 8))
+        out.append(laid(np.stack([outer[k], inner[k]]), .056, .009, HULL, 8))
+    return out
+
+
+def cases():
+    """The small pale boxes on the conduits."""
+    rng, out, outer, inner = np.random.default_rng(72), [], crossing.opening(.470, 65, 49), crossing.opening(.806, 65, 49)
+    for k in rng.integers(2, len(outer) - 3, 46):
+        along = outer[k + 1] - outer[k - 1]
+        along = along / np.linalg.norm(along)
+        across = np.array([-along[1], along[0]])
+        middle = outer[k] + (inner[k] - outer[k]) * rng.uniform(.14, .86)
+        long, wide, high = rng.uniform(.018, .050), rng.uniform(.012, .026), rng.uniform(.046, .060)
+        part = trims.block(rng.choice(['rs_worn', 'rs_worn', 'rs_seal']), (0, -long, -wide), (high, long, wide), (0, 1), .003)
+        turn = np.array([[1, 0, 0], [0, *along], [0, *across]])                # From (height, along, across) to the axes of the room.
+        out.append(part | dict(positions=part['positions'] @ turn + [WEST, AXIS + middle[0], middle[1] + 1.36], normals=part['normals'] @ turn))
     return out
 
 
 def shutter():
-    """The bent red plate, with raised fields."""
-    soft_edge = (0, .004, .010)
+    """The bent red plate. Its low plates and fine lines are in the paint (redpaint.py)."""
     z = np.r_[1.215, 1.2155, 1.222, 1.232, np.arange(1.25, 2.72, .02), 2.722, 2.732, 2.735]
-    z = np.unique(np.round(np.r_[z, [a + e for *_, a, _ in FIELDS for e in soft_edge], [b - e for *_, b in FIELDS for e in soft_edge]], 4))
-    share = np.unique(np.round(np.r_[np.linspace(-.96, .96, 21), [a + e for a, *_ in FIELDS for e in soft_edge], [b - e for _, b, *_ in FIELDS for e in soft_edge]], 4))
+    share = np.linspace(-.96, .96, 21)
     soft = lambda values: np.interp(z, fine, np.convolve(np.pad(np.interp(fine, SHUTTER[:, 0], values), 8, 'edge'), np.ones(17) / 17, 'valid'))
     fine = np.linspace(1.215, 2.735, 153)
     half, front = soft(SHUTTER[:, 1])[:, None], soft(SHUTTER[:, 2])[:, None]
@@ -181,15 +196,8 @@ def shutter():
     drop = np.r_[0, .012, .004, 0, 0 * share, 0, .004, .012, 0]
     lower = np.interp(z, [1.2155, 1.222, 1.232, 2.722, 2.732, 2.735], [.012, .004, 0, 0, .004, .012])
     high = front - np.maximum(drop, lower[:, None])
-    for a, b, low, top in FIELDS:
-        rise = lambda v, c, d: np.interp(v, [c, c + .004, c + .010, d - .010, d - .004, d], [0, -.8, 1, 1, -.8, 0])
-        high[:, 4:-4] += .010 * rise(share, a, b) * rise(z, low, top)[:, None]
     high[:, [0, -1]] = high[[0, -1]] = .03                                    # Its edges go back to the wall.
     kinds = np.full((len(z) - 1, y.shape[1] - 1), SHUT)
-    at, up = (share[1:] + share[:-1]) / 2, (z[1:] + z[:-1]) / 2
-    for a, b, low, top in FIELDS:                                             # A dark line runs round every field.
-        within = lambda e: ((up > low + e) & (up < top - e))[:, None] & ((at > a + e) & (at < b - e))[None]
-        kinds[:, 4:-4][within(0) & ~within(.010)] = UMBER
     return Grid(on_west_wall(y, z[:, None], high), np.stack([np.broadcast_to(z[:, None], y.shape) + high, y], -1), kinds, np.array([1.0, 0, 0]))
 
 
@@ -283,11 +291,11 @@ def lamps_in_place(stand):
 def flat(original):
     """All flat parts, in the room. `original` holds the meshes of the original room."""
     boxes, stand = housings(original)
-    out = boxes + ceiling() + lamps_in_place(stand) + west_end() + west_bolts() + alcove_wall() + [in_alcove(part) for part in crossing.entry()]
+    out = boxes + ceiling() + lamps_in_place(stand) + west_end() + west_bolts() + cases() + alcove_wall() + [in_alcove(part) for part in crossing.entry()]
     for (way, side), runs in RUNS.items():
         out += [placed(way, part) for run in runs for part in straight.grates(run, (side,))]
         out += [placed(way, part) for part in straight.shades(STRETCHES[way, side], (side,))]
-    out += [shifted(part) for part in junction.corner_grates(CORNERS)] + [in_corner(n)(part) for n in CORNERS for part in crossing.corner_shade(crossing.Corner(crossing.TURNS[0]))]
+    out += [shifted(part) for part in junction.corner_grates([n + 1 for n in CORNERS])] + [in_corner(n)(part) for n in CORNERS for part in crossing.corner_shade(crossing.Corner(crossing.TURNS[0]))]
     out += [part | dict(positions=part['positions'] + [CENTRE, NORTH, LIFT]) for part in straight.door_end(both=False)]
     about = lambda v: v * [-1, -1, 1]
     boards = [((CENTRE - 2.2, SOUTH - .3, -.06), (CENTRE + 2.2, NORTH + .3, -.012)), ((WEST, AXIS - 2.2, -.06), (CENTRE, AXIS + 2.2, -.012)),        # Under the hairlines between the plates of the deck.

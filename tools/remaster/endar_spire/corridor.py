@@ -30,7 +30,7 @@ STRIP = [(4.535, -.335), (4.64, -.20), (4.72, -.10), (4.82, .07), (4.89, .20)]
 RIBS = [(-7.10, -6.68), (-2.39, -1.96), (2.33, 2.76), (7.05, 7.47)]
 ENDS = (-9.23, 9.60)
 PLAIN = 'rs_hall'  # The pale enamel of the corridor.
-JOINT = .045
+JOINT = .030
 ALONG_X = (1, 0, 0)
 WHITE = np.array([.78, .92, 1.05])
 LEVEL = .497  # The brightness of the whole room. The bake makes all lamps stronger or weaker until the room reaches it.
@@ -423,6 +423,7 @@ THICKPIPE = 13                                                     # The next nu
 THICK = 2.03, 2.02, .21                                            # The thick pipe of the Starboard Section, as its place across, its height and its radius.
 CHANNEL = ((1.53, .050), (1.67, .075), (1.84, .050), (1.98, .075), (2.15, .060), (2.31, .080), (2.48, .055))  # The pipes in the dark channel, as their place across and their radius.
 BESIDE_THICK = tuple(pipe for pipe in CHANNEL if abs(pipe[0] - THICK[0]) > THICK[2] + pipe[1])   # The thin pipes that have room beside the thick one.
+SLIM = ((1.505, .032, 2.12), (1.590, .040, 2.15), (1.690, .034, 2.13))      # The thin pipes between the line of light and the thick pipe, as place across, radius and height.
 
 
 def pipe(rng, x0, x1, y, z, radius, kind, sleeve=SHADE):
@@ -455,6 +456,11 @@ def thick_pipe(line, radius=THICK[2]):
     out = tube(np.stack([np.interp(at, s, line[:, k]) for k in range(3)], -1), radius - .010 * deep, THICKPIPE, 24)
     out.material[:, (deep[1:] > 0) & (deep[:-1] > 0)] = DARK
     return out
+
+
+def slim_pipes(rng, x0, x1, side):
+    """Three thin pipes between the line of light and the thick pipe."""
+    return [part for y, radius, z in SLIM for part in pipe(rng, x0, x1, side * y, z, radius, SHADE, DARK)]
 
 
 def thick_wells(a, b):
@@ -507,7 +513,7 @@ def red_plates(ends, openings):
     out = []
     edges = [ends[0]] + [x for hole in openings for x in hole] + [ends[1]]
     for a, b in zip(edges[::2], edges[1::2]):
-        out.append(down('rs_redplate', a, b, -1.14, 1.14, 1.70, 1.80, .012))
+        out.append(down('rs_redplate', a, b, -1.137, 1.137, 1.70, 1.80, .012))       # A little narrower than the space, because the pale beams stand at 1.14.
         for x in (a + .10, b - .10):
             for y in (-1.02, 1.02):
                 for e in (-.022, .022):

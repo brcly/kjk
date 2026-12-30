@@ -1209,6 +1209,12 @@ impl RayStructures {
         &self.numbers
     }
 
+    /// Whether rays can hit the rooms of the primary area. After a load this takes a second or
+    /// more, because the structures are built over several frames.
+    pub(crate) fn rooms_traced(&self) -> bool {
+        (self.merged_rooms.slots.get(&self.primary_slot)).is_some_and(|slot| !slot.parts.is_empty())
+    }
+
     /// Per-geometry headers for merged room BLAS geometries (`rt_gi.wesl`).
     pub(crate) fn room_geoms(&self) -> &Buffer {
         &self.room_geoms

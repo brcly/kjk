@@ -86,12 +86,12 @@ All six corrections were made. This table compares the pictures from the fixed c
 
 | View | Mean brightness | Dark share of the picture |
 | --- | --- | --- |
-| Out of the quarters | 99 and 99 | 35% and 28% |
-| Back towards the quarters | 105 and 103 | 30% and 25% |
-| The damaged side | 95 and 101 | 35% and 31% |
-| The whole side | 136 and 123 | 16% and 13% |
-| The deck | 100 and 97 | 21% and 20% |
-| Overhead | 83 and 89 | 48% and 41% |
+| Out of the quarters | 100 and 99 | 35% and 28% |
+| Back towards the quarters | 103 and 103 | 30% and 25% |
+| The damaged side | 99 and 101 | 33% and 31% |
+| The whole side | 126 and 123 | 16% and 13% |
+| The deck | 101 and 97 | 20% and 20% |
+| Overhead | 84 and 89 | 47% and 41% |
 
 The room changed again on 30 December 2026. [The pass through the whole ship](endar-spire-pass.md) describes the changes, and the table above has the numbers after them.
 

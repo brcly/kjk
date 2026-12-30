@@ -34,3 +34,12 @@
 - The red ceilings and arches have low plates, thin shadows and small chips in the paint.
 - The desks and the closed hatch in the gallery of the escape pods have the shapes of the original.
 - Classic lighting shows the original doors, furniture and stars.
+- The brightness of every room is closer to the original's.
+- The grates beside the decks have wide plates and pairs of dark slots.
+- The damaged round doors show torn metal, shot holes and torn pipes.
+- The closed doorways in the hall and the gallery have denser pipes, small boxes and a smooth red shutter.
+- The poles in the cargo hall, the power hall and the room of the last stand have a dark core and a grey half shell.
+- The deck of the junction has a soft dark ring round a pale spot.
+- The dark corridor of the Starboard Section has thin pipes beside the thick ones.
+- The walls beside the star charts on the bridge are greener and have larger panels.
+- Stars no longer show through several thin gaps.

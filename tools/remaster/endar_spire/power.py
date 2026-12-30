@@ -54,6 +54,8 @@ def ours(texture, low, high):
                 return False
             if middle[2] > .1 or texture == 'rs_walkway':                # The lamps of the south bays, and the grate.
                 return middle[0] < 0 and texture in ('rs_panels', 'rs_shadow')
+    if texture == 'h2_iron' and low[2] > 1.4 and high[2] - low[2] > .8 and max(high[:2] - low[:2]) < .10:      # What is left of the poles over the table of the station.
+        return False
     return True
 
 
@@ -79,7 +81,7 @@ def shared():
 def parts():
     """Everything in the room that is not a curved wall."""
     slats = [part | dict(positions=part['positions'] - laststand.SHIFT + SHIFT) for part in laststand.slats()]
-    return shared() + slats + beams() + [printed(part) for whole in carried.corridor('power') for lamp in lined(whole) for part in slopes(lamp)]
+    return shared() + slats + beams() + [printed(part) for whole in carried.corridor('power') for lamp in lined(whole) for slope in slopes(lamp) for part in console_tops(slope)]
 
 
 def beams():
@@ -139,6 +141,17 @@ def printed(part):
     points, up = part['positions'], abs(part['normals'][:, 2:]) > .9
     along = np.hypot(points[:, 0] - MIDDLE, points[:, 2] * 1.4)
     return part | dict(uv=np.where(up, points[:, :2], np.c_[points[:, 1], along]) * station.LINES)
+
+
+def console_tops(part):
+    """The pale blocks of the long console get the grey plates with pressed lines that the original shows there."""
+    if part['texture'] != 'rs_worn':
+        return [part]
+    middle = part['positions'][part['indices']].mean(1)
+    chosen = (abs(middle[:, 0] - MIDDLE) < 1.35) & (abs(middle[:, 1] + .4) < 4.4) & (middle[:, 2] > .02) & (middle[:, 2] < 1.25)
+    if not chosen.any():
+        return [part]
+    return [part | dict(indices=part['indices'][~chosen]), printed(part | dict(texture=laststand.GREY, new=True, indices=part['indices'][chosen]))]
 
 
 def strip(curve, x0, x1, kind=corridor.MAROON, high=.014):
@@ -208,7 +221,7 @@ DARKENED = [(corridor.SHIP_LAMPS + ('lhr_wall07',), (MIDDLE + x, y, 1.57), 3.9) 
 
 def paints(folder):
     station.tinted(folder, 'rs_worn', 'rs_deadglass', (142, 154, 160))
-    station.tinted(folder, 'h2_belt', 'rs_blackslat', (30, 31, 33))
+    station.tinted(folder, 'h2_belt', 'rs_blackslat', (58, 61, 63))
     station.tinted(folder, 'rs_floorpad', 'rs_hallpad', (74, 62, 63))
     side, rng = 512, np.random.default_rng(11)
     tone = np.ones((side, side))

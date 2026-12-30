@@ -10,6 +10,7 @@ import numpy as np
 import carried
 import corridor
 import crossing
+import grate
 import trims
 from corridor import LOWER, PLAIN, SLOPE, STRIP, UPPER, down, wall
 from fittings import over_lamps, service
@@ -213,6 +214,7 @@ def pipes(way=HERE):
         for a, b in way.straight:
             if way.thick:
                 out.append(corridor.thick_pipe([(side * corridor.THICK[0], -x, corridor.THICK[1]) for x in (a, b)]))
+                out += corridor.slim_pipes(rng, a, b, side)
             for y, radius in corridor.BESIDE_THICK if way.thick else corridor.CHANNEL:
                 out += corridor.pipe(rng, a, b, side * y, 2.35 - radius, radius, DARK, DARK)
     return out
@@ -225,24 +227,9 @@ def groups(way=HERE, windows=None):
     return out
 
 
-def plating(way):
-    """Low plates on the long red ceiling of the bend. The original paints such lines there."""
-    rng, out, x = np.random.default_rng(23), [], way.wells[-2][1] + .35
-    while x < way.wells[-1][0] - .9:
-        long, y = rng.uniform(.45, 1.05), -1.02
-        while y < .75:
-            wide = min(rng.uniform(.22, .70), 1.02 - y)
-            if rng.random() < .62:
-                low = 1.700 - rng.choice([.005, .009])
-                out.append(down('rs_redplate', x + rng.uniform(.01, .12), x + long - rng.uniform(.01, .12), y + .012, y + wide - .012, low, 1.71, .003))
-            y += wide
-        x += long
-    return out
-
-
 def ceiling(way=HERE):
     x = way.start
-    out = corridor.red_plates((x, END), way.wells) + plating(way) + [down(PLAIN, x - .06, x + .035, -2.66, 2.66, 1.635, 1.78), trims.block('rs_iron', (x - .04, -2.70, 1.95), (x + .04, 2.70, 2.42), (0, 1), .003)]
+    out = corridor.red_plates((x, END), way.wells) + [down(PLAIN, x - .06, x + .035, -2.66, 2.66, 1.635, 1.78), trims.block('rs_iron', (x - .04, -2.70, 1.95), (x + .04, 2.70, 2.42), (0, 1), .003)]
     out.append(trims.block('rs_shaded', (x - .19, -1.37, 1.446), (x - .03, 1.37, 1.60), (0, 1), .002))   # Closes the joint between the wall and the ring of lamps over the door.
     out.append(down('rs_iron', x - .46, x + .05, -1.75, 1.75, 1.605, 1.633))                                # Stars were visible through the dark slots over the door.
     out.append(down('rs_redplate', END - .005, END + 1.102, -1.14, 1.14, 1.700, 1.728, .004))   # The red ceiling reaches into the junction, up to its first opening.
@@ -255,30 +242,12 @@ def ceiling(way=HERE):
     return out
 
 
-def grate_bar():
-    """One bar of the grate on the inner side, from the first version. Its middle lies at X = 0."""
-    for part in carried.corridor('crossing'):
-        if part['texture'] != 'h3_grate':
-            continue
-        number = carried.pieces(part['positions'], part['indices'])
-        for n in np.unique(number):
-            used, own = np.unique(part['indices'][number == n], return_inverse=True)
-            p = part['positions'][used]
-            if p[:, 0].max() < -2 and abs(p[:, 1].min() - 5.039) < .02:
-                turn = lambda v: np.c_[v[:, 1], -v[:, 0], v[:, 2]]
-                bar = part | dict(positions=turn(p - [crossing.CENTRE, 5.0685, 0]), normals=turn(part['normals'][used]), uv=part['uv'][used], indices=own.reshape(-1, 3), new=True)
-    return bar
-
-
 def grates(way=HERE):
     """The grates on both sides of the deck."""
-    bar, out = grate_bar(), []
+    out = []
     for side in (-1, 1):
-        r = BACK - side * 2.345
-        for a, b, scale in [(*run, 1) for run in way.straight] + [(A, B, BACK / r)]:
-            count = round((b - a) / scale / .1059)
-            for x in a + (np.arange(count) + .5) * (b - a) / count:
-                out.append(bar | dict(positions=bar['positions'] * [side * scale, side, 1] + [x, 0, 0], normals=bar['normals'] * [side, side, 1]))
+        for a, b, scale in [(*run, 1) for run in way.straight] + [(A, B, BACK / (BACK - side * 2.345))]:
+            out += [grate.on_side(part, side) for part in grate.strip(a, b, scale)]
         for d0, d1, texture, low, high in RAILS:
             out.append(trims.block(texture, (way.start, min(side * d0, side * d1), low), (way.end, max(side * d0, side * d1), high), (2, 1), .003))
     return out

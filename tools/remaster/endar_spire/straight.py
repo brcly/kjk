@@ -11,6 +11,7 @@ import bend
 import carried
 import corridor
 import crossing
+import grate
 import trims
 from corridor import PLAIN, UPPER, down
 from fittings import over_faces, over_lamps
@@ -65,11 +66,9 @@ def door_end(both=True):
 
 def grates(ends, sides=(-1, 1)):
     """The grates beside the deck."""
-    bar, out, (a, b) = bend.grate_bar(), [], ends
-    count = round((b - a) / .1059)
+    out, (a, b) = [], ends
     for side in sides:
-        for x in a + (np.arange(count) + .5) * (b - a) / count:
-            out.append(bar | dict(positions=bar['positions'] * [side, side, 1] + [x, 0, 0], normals=bar['normals'] * [side, side, 1]))
+        out += [grate.on_side(part, side) for part in grate.strip(a, b)]
         for d0, d1, texture, low, high in bend.RAILS:
             out.append(trims.block(texture, (a, min(side * d0, side * d1), low), (b, max(side * d0, side * d1), high), (2, 1), .003))
     return out
