@@ -1,0 +1,13 @@
+[mod]
+id = "dantooine_remaster"
+name = "Dantooine Remaster"
+version = "0.1.0"
+game = "k1"
+engine_api = "0.4"
+description = "New rooms, trees, plants, sky and baked light for Dantooine. It changes only what the player sees."
+redistributable = false
+
+[capabilities]
+lighting = true
+assets = true
+areas = true

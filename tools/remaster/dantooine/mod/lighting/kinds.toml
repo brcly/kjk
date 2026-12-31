@@ -1,0 +1,13 @@
+# The original's leaves shine by themselves, so the game takes every branch for a lamp. Leaves are no lamps.
+schema_version = 1
+
+[[kind]]
+texture = "lda_leaf02"
+on = "room"
+lamp = false
+
+# The waterfall in the Grove shines by itself in the original too. As a lamp it lit the wall and the grass beside it by day and by night.
+[[kind]]
+texture = "lda_waterfall"
+on = "room"
+lamp = false

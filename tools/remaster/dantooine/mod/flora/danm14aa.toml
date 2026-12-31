@@ -1,0 +1,144 @@
+# The meadow outside the Enclave. The original draws one kind of flat grass card everywhere. Here the
+# same ground carries short grass, long grass, ripe grass with ears, dry tufts and the pink buds.
+
+sheet = "flora/meadow/sheet.png"
+columns = 4
+cell_m = 1.0
+# The colours are painted for this meadow, so they turn only a little toward the original's grass picture.
+toward_area = 0.12
+pastel_lift = 1.0
+
+vars = [
+  "open = smooth(0.5, 3.5, obstacle)",
+  "foot = 1 - smooth(0.4, 2.6, obstacle)",
+  "bank = 1 - smooth(1.5, 7, water)",
+  # Broad drifts, so that the meadow has ripe patches, green hollows and russet patches.
+  "ripe = smooth(0.42, 0.66, drift(26, 3))",
+  "russet = smooth(0.50, 0.70, drift(19, 8))",
+]
+
+[shading]
+occlusion = 0.22
+round = 0.35
+through = 0.75
+tips = 0.18
+vary = 0.8
+bright = 1.25
+
+[wind]
+own_fade_m = [18, 40]
+far_lean = 1.0
+
+[[kinds]]
+name = "short-green"
+cell = 0
+scale = 0.50
+blades = { count = 14, width = 0.036 }
+map = [0.35, 0.45, 0.15]
+[[kinds]]
+name = "short-gold"
+cell = 1
+scale = 0.56
+blades = { count = 14, width = 0.034 }
+map = [0.80, 0.65, 0.20]
+[[kinds]]
+name = "short-russet"
+cell = 2
+scale = 0.48
+blades = { count = 14, width = 0.034 }
+map = [0.70, 0.35, 0.15]
+[[kinds]]
+name = "long"
+cell = 0
+mesh = "flora/meadow/meadow_long.obj"
+picture = "flora/meadow/meadow.png"
+map = [0.55, 0.60, 0.15]
+[[kinds]]
+name = "ripe"
+cell = 0
+mesh = "flora/meadow/meadow_ripe.obj"
+picture = "flora/meadow/meadow.png"
+map = [1.00, 0.85, 0.30]
+[[kinds]]
+name = "dry"
+cell = 0
+mesh = "flora/meadow/meadow_dry.obj"
+picture = "flora/meadow/meadow.png"
+map = [0.75, 0.50, 0.25]
+[[kinds]]
+name = "bud"
+cell = 0
+pastel = true
+mesh = "flora/meadow/meadow_bud.obj"
+picture = "flora/meadow/meadow.png"
+map = [1.00, 0.45, 0.80]
+
+[[layers]]
+name = "carpet"
+height = "feet"
+density = { normal = 12.0, dense = 15.0, very_dense = 19.0 }
+seed = 11
+fade_m = [24, 60]
+pick = "first"
+grow = [
+  { kind = "short-russet", when = "0.65 * russet" },
+  { kind = "short-gold", when = "0.25 + 0.6 * ripe" },
+  { kind = "short-green", when = "1" },
+]
+
+[[layers]]
+name = "long"
+height = "hips"
+density = { normal = 3.6, dense = 4.8, very_dense = 6.0 }
+seed = 12
+fade_m = [45, 110]
+shadows = true
+pick = "strongest"
+cover = "clamp(strongest, 0, 1)"
+grow = [
+  { kind = "long", when = "0.75 + 0.25 * (1 - ripe) + 0.5 * max(foot, bank)" },
+  { kind = "ripe", when = "0.15 + 0.80 * ripe * open" },
+  { kind = "dry", when = "0.15 + 0.45 * russet" },
+]
+
+[[layers]]
+name = "buds"
+height = "hips"
+density = { normal = 0.10, dense = 0.14, very_dense = 0.18 }
+seed = 13
+fade_m = [50, 80]
+pick = "first"
+grow = [ { kind = "bud", when = "0.05 + 0.85 * group(5, 9, 0.22)" } ]
+
+# The hills and the tops of the clay walls, where nobody walks.
+[[layers]]
+name = "hills-carpet"
+height = "feet"
+density = { normal = 4.4, dense = 6.5, very_dense = 9.0 }
+seed = 21
+beside = ["dan_meadow", "dan_lip"]
+beside_min_up = 0.25
+fade_m = [30, 85]
+pick = "first"
+grow = [
+  { kind = "short-russet", when = "0.65 * russet" },
+  { kind = "short-gold", when = "0.30 + 0.6 * ripe" },
+  { kind = "short-green", when = "1" },
+]
+
+[[layers]]
+name = "hills-long"
+height = "hips"
+density = { normal = 1.9, dense = 2.8, very_dense = 3.8 }
+seed = 22
+beside = ["dan_meadow", "dan_lip"]
+beside_min_up = 0.25
+fade_m = [55, 150]
+shadows = true
+pick = "strongest"
+cover = "clamp(strongest, 0, 1)"
+grow = [
+  { kind = "long", when = "0.5 + 0.3 * (1 - ripe)" },
+  { kind = "ripe", when = "0.25 + 0.55 * ripe" },
+  { kind = "dry", when = "0.15 + 0.45 * russet" },
+]

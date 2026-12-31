@@ -1,0 +1,91 @@
+# The trees of danm14ad. Their trunks and arms are the original's.
+
+[[crown]]
+file = "ad-bendytree20.crown"
+kind = "broadtree"
+room = "m14ad_05a"
+replaces = ["branchie01", "branchie02", "branchie03", "branchie04", "branchie05", "branchie06", "branchie07", "branchie08", "branchie09", "branchie10", "branchie11", "branchie12", "branchie13", "branchie14", "branchie15", "branchie16", "branchie17", "branchie18", "branchie19", "branchie20", "branchie21", "branchie22", "branchie23", "branchie75", "branchie76", "branchie77", "branchie78", "branchie79", "branchie80", "branchie81", "branchie82", "branchie83", "branchie84", "branchie85"]
+
+[[crown]]
+file = "ad-bendytree21.crown"
+kind = "broadtree"
+room = "m14ad_05a"
+replaces = ["branchie100", "branchie101", "branchie102", "branchie103", "branchie104", "branchie105", "branchie106", "branchie107", "branchie108", "branchie109", "branchie110", "branchie111", "branchie112", "branchie113", "branchie114", "branchie115", "branchie116", "branchie117", "branchie118", "branchie119", "branchie86", "branchie87", "branchie88", "branchie89", "branchie90", "branchie91", "branchie92", "branchie93", "branchie94", "branchie95", "branchie96", "branchie97", "branchie98", "branchie99"]
+
+[[crown]]
+file = "ad-bendytree33.crown"
+kind = "broadtree"
+room = "m14ad_05a"
+replaces = ["branchie494", "branchie495", "branchie496", "branchie497", "branchie498", "branchie499", "branchie500", "branchie501", "branchie502", "branchie503", "branchie504", "branchie505", "branchie506", "branchie507", "branchie508", "branchie509", "branchie510", "branchie511", "branchie512", "branchie513", "branchie514", "branchie515", "branchie516", "branchie517", "branchie518", "branchie519", "branchie520", "branchie521", "branchie522", "branchie523", "branchie524", "branchie525", "branchie526", "branchie527"]
+
+[[crown]]
+file = "ad-bendytree32.crown"
+kind = "broadtree"
+room = "m14ad_05b"
+replaces = ["branchie460", "branchie461", "branchie462", "branchie463", "branchie464", "branchie465", "branchie466", "branchie467", "branchie468", "branchie469", "branchie470", "branchie471", "branchie472", "branchie473", "branchie474", "branchie475", "branchie476", "branchie477", "branchie478", "branchie479", "branchie480", "branchie481", "branchie482", "branchie483", "branchie484", "branchie485", "branchie486", "branchie487", "branchie488", "branchie489", "branchie490", "branchie491", "branchie492", "branchie493"]
+
+[[crown]]
+file = "ad-bendytree31.crown"
+kind = "broadtree"
+room = "m14ad_05c"
+replaces = ["branchie426", "branchie427", "branchie428", "branchie429", "branchie430", "branchie431", "branchie432", "branchie433", "branchie434", "branchie435", "branchie436", "branchie437", "branchie438", "branchie439", "branchie440", "branchie441", "branchie442", "branchie443", "branchie444", "branchie445", "branchie446", "branchie447", "branchie448", "branchie449", "branchie450", "branchie451", "branchie452", "branchie453", "branchie454", "branchie455", "branchie456", "branchie457", "branchie458", "branchie459"]
+
+[[crown]]
+file = "ad-bendytree25.crown"
+kind = "broadtree"
+room = "m14ad_05d"
+replaces = ["branchie222", "branchie223", "branchie224", "branchie225", "branchie226", "branchie227", "branchie228", "branchie229", "branchie230", "branchie231", "branchie232", "branchie233", "branchie234", "branchie235", "branchie236", "branchie237", "branchie238", "branchie239", "branchie240", "branchie241", "branchie242", "branchie243", "branchie244", "branchie245", "branchie246", "branchie247", "branchie248", "branchie249", "branchie250", "branchie251", "branchie252", "branchie253", "branchie254", "branchie255"]
+
+[[crown]]
+file = "ad-bendytree27.crown"
+kind = "broadtree"
+room = "m14ad_05d"
+replaces = ["branchie290", "branchie291", "branchie292", "branchie293", "branchie294", "branchie295", "branchie296", "branchie297", "branchie298", "branchie299", "branchie300", "branchie301", "branchie302", "branchie303", "branchie304", "branchie305", "branchie306", "branchie307", "branchie308", "branchie309", "branchie310", "branchie311", "branchie312", "branchie313", "branchie314", "branchie315", "branchie316", "branchie317", "branchie318", "branchie319", "branchie320", "branchie321", "branchie322", "branchie323"]
+
+[[crown]]
+file = "ad-bendytree29.crown"
+kind = "broadtree"
+room = "m14ad_05d"
+replaces = ["branchie358", "branchie359", "branchie360", "branchie361", "branchie362", "branchie363", "branchie364", "branchie365", "branchie366", "branchie367", "branchie368", "branchie369", "branchie370", "branchie371", "branchie372", "branchie373", "branchie374", "branchie375", "branchie376", "branchie377", "branchie378", "branchie379", "branchie380", "branchie381", "branchie382", "branchie383", "branchie384", "branchie385", "branchie386", "branchie387", "branchie388", "branchie389", "branchie390", "branchie391"]
+
+[[crown]]
+file = "ad-bendytree26.crown"
+kind = "broadtree"
+room = "m14ad_05e"
+replaces = ["branchie256", "branchie257", "branchie258", "branchie259", "branchie260", "branchie261", "branchie262", "branchie263", "branchie264", "branchie265", "branchie266", "branchie267", "branchie268", "branchie269", "branchie270", "branchie271", "branchie272", "branchie273", "branchie274", "branchie275", "branchie276", "branchie277", "branchie278", "branchie279", "branchie280", "branchie281", "branchie282", "branchie283", "branchie284", "branchie285", "branchie286", "branchie287", "branchie288", "branchie289"]
+
+[[crown]]
+file = "ad-bendytree30.crown"
+kind = "broadtree"
+room = "m14ad_05e"
+replaces = ["branchie392", "branchie393", "branchie394", "branchie395", "branchie396", "branchie397", "branchie398", "branchie399", "branchie400", "branchie401", "branchie402", "branchie403", "branchie404", "branchie405", "branchie406", "branchie407", "branchie408", "branchie409", "branchie410", "branchie411", "branchie412", "branchie413", "branchie414", "branchie415", "branchie416", "branchie417", "branchie418", "branchie419", "branchie420", "branchie421", "branchie422", "branchie423", "branchie424", "branchie425"]
+
+[[crown]]
+file = "ad-bendytree34.crown"
+kind = "broadtree"
+room = "m14ad_05e"
+replaces = ["branchie528", "branchie529", "branchie530", "branchie531", "branchie532", "branchie533", "branchie534", "branchie535", "branchie536", "branchie537", "branchie538", "branchie539", "branchie540", "branchie541", "branchie542", "branchie543", "branchie544", "branchie545", "branchie546", "branchie547", "branchie548", "branchie549", "branchie550", "branchie551", "branchie552", "branchie553", "branchie554", "branchie555", "branchie556", "branchie557", "branchie558", "branchie559", "branchie560", "branchie561"]
+
+[[crown]]
+file = "ad-bendytree22.crown"
+kind = "broadtree"
+room = "m14ad_05f"
+replaces = ["branchie120", "branchie121", "branchie122", "branchie123", "branchie124", "branchie125", "branchie126", "branchie127", "branchie128", "branchie129", "branchie130", "branchie131", "branchie132", "branchie133", "branchie134", "branchie135", "branchie136", "branchie137", "branchie138", "branchie139", "branchie140", "branchie141", "branchie142", "branchie143", "branchie144", "branchie145", "branchie146", "branchie147", "branchie148", "branchie149", "branchie150", "branchie151", "branchie152", "branchie153"]
+
+[[crown]]
+file = "ad-bendytree23.crown"
+kind = "broadtree"
+room = "m14ad_05f"
+replaces = ["branchie154", "branchie155", "branchie156", "branchie157", "branchie158", "branchie159", "branchie160", "branchie161", "branchie162", "branchie163", "branchie164", "branchie165", "branchie166", "branchie167", "branchie168", "branchie169", "branchie170", "branchie171", "branchie172", "branchie173", "branchie174", "branchie175", "branchie176", "branchie177", "branchie178", "branchie179", "branchie180", "branchie181", "branchie182", "branchie183", "branchie184", "branchie185", "branchie186", "branchie187"]
+
+[[crown]]
+file = "ad-bendytree24.crown"
+kind = "broadtree"
+room = "m14ad_05f"
+replaces = ["branchie188", "branchie189", "branchie190", "branchie191", "branchie192", "branchie193", "branchie194", "branchie195", "branchie196", "branchie197", "branchie198", "branchie199", "branchie200", "branchie201", "branchie202", "branchie203", "branchie204", "branchie205", "branchie206", "branchie207", "branchie208", "branchie209", "branchie210", "branchie211", "branchie212", "branchie213", "branchie214", "branchie215", "branchie216", "branchie217", "branchie218", "branchie219", "branchie220", "branchie221"]
+
+[[crown]]
+file = "ad-bendytree28.crown"
+kind = "broadtree"
+room = "m14ad_05f"
+replaces = ["branchie324", "branchie325", "branchie326", "branchie327", "branchie328", "branchie329", "branchie330", "branchie331", "branchie332", "branchie333", "branchie334", "branchie335", "branchie336", "branchie337", "branchie338", "branchie339", "branchie340", "branchie341", "branchie342", "branchie343", "branchie344", "branchie345", "branchie347", "branchie348", "branchie349", "branchie350", "branchie351", "branchie352", "branchie354", "branchie356", "branchie357"]

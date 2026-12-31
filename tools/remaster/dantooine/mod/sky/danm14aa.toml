@@ -1,0 +1,261 @@
+# The evening sky over the grassland. It is the sky of the Enclave, turned by 222.5 degrees, because this area has another north.
+# The original paints its sun at the direction 269.5 degrees and its moons at about 149 and 132 degrees.
+draw = "calculated"
+replaces = ["m14aa_01h"]
+soft_light = [0.70, 0.74, 0.84]
+fog_colour = [0.66, 0.52, 0.50]
+shadow_width = 0.012
+
+[[sun]]
+toward = [-0.0083, -0.9563, 0.2924]
+colour = [1.12, 0.86, 0.58]
+size_deg = 1.3
+brightness = 30.0
+disc_colour = [1.0, 0.86, 0.60]
+halo = 0.03
+glow = 0.025
+glow_widths = 2.5
+
+[[body]]
+toward = [-0.8096, 0.4769, 0.3420]
+size_deg = 6.4
+colour = [0.62, 0.62, 0.70]
+seed = 3
+lit_from = [-0.5997, -0.7772, 0.1907]
+plains = 0.2
+wear = 0.5
+
+[[body]]
+toward = [-0.6513, 0.7108, 0.2656]
+size_deg = 5.5
+colour = [0.56, 0.55, 0.64]
+seed = 8
+lit_from = [-0.8097, -0.5573, 0.1838]
+plains = 0.2
+wear = 0.5
+
+[air]
+gas = 1.0
+dust = 1.6
+dust_colour = [1.0, 0.86, 0.80]
+dust_height_km = 1.2
+ozone = 1.6
+
+[top]
+colour = [0.36, 0.42, 0.56]
+strength = 0.7
+reach = 0.35
+
+[zenith]
+colour = [0.36, 0.42, 0.56]
+strength = 0.0
+from_deg = 1
+full_deg = 26
+
+[horizon]
+colour = [0.86, 0.62, 0.62]
+strength = 0.6
+height_deg = 9.0
+
+[ground]
+colour = [0.38, 0.35, 0.22]
+veil_deg = 1.0
+
+# The sky turns around the pole once in 24 hours of the game's clock. At 17:04 it stands as the original shows it. The sun rises at about 5:30 and sets at about 18:30.
+[day]
+drawn_at = 17.06
+start = 17.06
+minutes_per_hour = 2.0
+pole = [-0.8191, 0.0071, 0.5736]
+
+# The larger moon lights the night. It never sets here.
+[day.moon]
+body = 1
+colour = [0.25, 0.30, 0.41]
+
+# Deep night
+[[day.look]]
+sun_deg = -18
+sun = [0.0, 0.0, 0.0]
+soft_light = [0.155, 0.185, 0.27]
+fog_colour = [0.075, 0.095, 0.15]
+top = [0.03, 0.045, 0.095]
+top_strength = 0.7
+horizon = [0.09, 0.12, 0.19]
+horizon_strength = 0.6
+clouds = [0.6, 0.72, 1.0]
+zenith = [0.03, 0.045, 0.095]
+zenith_strength = 0.5
+stars = 1.0
+dust = 0.6
+moon = 1.0
+
+[[day.look]]
+sun_deg = -9
+sun = [0.55, 0.28, 0.16]
+soft_light = [0.20, 0.22, 0.32]
+fog_colour = [0.16, 0.15, 0.22]
+top = [0.06, 0.08, 0.17]
+top_strength = 0.95
+horizon = [0.30, 0.21, 0.27]
+horizon_strength = 0.75
+clouds = [0.85, 0.66, 0.80]
+zenith = [0.06, 0.08, 0.17]
+zenith_strength = 0.7
+stars = 0.5
+dust = 0.5
+moon = 0.7
+
+# The sun is just down. The horizon keeps the pink of the evening.
+[[day.look]]
+sun_deg = -3
+sun = [0.80, 0.42, 0.22]
+soft_light = [0.36, 0.35, 0.45]
+fog_colour = [0.42, 0.29, 0.32]
+top = [0.20, 0.25, 0.42]
+top_strength = 0.95
+horizon = [0.72, 0.42, 0.40]
+horizon_strength = 0.75
+clouds = [1.0, 0.56, 0.44]
+zenith = [0.19, 0.23, 0.45]
+zenith_strength = 0.85
+stars = 0.05
+dust = 0.45
+moon = 0.0
+
+[[day.look]]
+sun_deg = 3
+sun = [0.98, 0.60, 0.33]
+soft_light = [0.52, 0.53, 0.64]
+fog_colour = [0.62, 0.43, 0.40]
+top = [0.32, 0.38, 0.55]
+top_strength = 0.95
+horizon = [0.88, 0.55, 0.48]
+horizon_strength = 0.7
+clouds = [1.0, 0.64, 0.48]
+zenith = [0.30, 0.37, 0.58]
+zenith_strength = 0.85
+stars = 0.0
+dust = 0.7
+
+# The hour that the original shows
+[[day.look]]
+sun_deg = 17
+stars = 0.0
+
+[[day.look]]
+sun_deg = 34
+sun = [1.20, 1.04, 0.82]
+soft_light = [0.72, 0.79, 0.92]
+fog_colour = [0.64, 0.62, 0.64]
+top = [0.33, 0.45, 0.66]
+top_strength = 0.65
+horizon = [0.80, 0.72, 0.72]
+horizon_strength = 0.5
+clouds = [1.0, 0.90, 0.80]
+stars = 0.0
+lamps = 0.5
+
+# Noon
+[[day.look]]
+sun_deg = 64
+sun = [1.24, 1.14, 0.98]
+soft_light = [0.74, 0.83, 0.98]
+fog_colour = [0.62, 0.68, 0.76]
+top = [0.30, 0.46, 0.72]
+top_strength = 0.6
+horizon = [0.74, 0.78, 0.84]
+horizon_strength = 0.45
+clouds = [1.0, 0.97, 0.93]
+stars = 0.0
+lamps = 0.3
+
+[stars]
+brightness = 1.0
+amount = 0.22
+band = 0.12
+from_deg = 8.0
+
+[night_eye]
+strength = 0.75
+colour = [0.60, 0.74, 1.0]
+
+[clouds]
+kind = "banks"
+seed = 4
+sun_colour = [1.0, 0.76, 0.62]
+soft_light = 1.2
+haze_m = 60000
+
+[[clouds.bank]]
+bearing_deg = 304.5
+distance_m = 9000
+wide_deg = 42
+deep_m = 2800
+height_m = 700
+density = 1.0
+
+[[clouds.bank]]
+bearing_deg = 234.5
+distance_m = 10500
+wide_deg = 40
+deep_m = 3000
+height_m = 650
+density = 1.0
+
+[[clouds.bank]]
+bearing_deg = 12.5
+distance_m = 12000
+wide_deg = 44
+deep_m = 3200
+height_m = 800
+density = 1.0
+
+[[clouds.bank]]
+bearing_deg = 84.5
+distance_m = 11000
+wide_deg = 30
+deep_m = 2600
+height_m = 500
+density = 1.0
+
+[[clouds.bank]]
+bearing_deg = 167.5
+distance_m = 12500
+wide_deg = 50
+deep_m = 3000
+height_m = 620
+density = 1.0
+
+[[clouds.bank]]
+bearing_deg = 207.5
+distance_m = 15000
+wide_deg = 28
+deep_m = 3000
+height_m = 900
+density = 1.0
+
+[[clouds.bank]]
+bearing_deg = 57.5
+distance_m = 16000
+wide_deg = 34
+deep_m = 3000
+height_m = 900
+density = 1.0
+
+[[clouds.bank]]
+bearing_deg = 120.5
+distance_m = 17000
+wide_deg = 30
+deep_m = 2800
+height_m = 600
+density = 1.0
+
+[clouds.thin]
+amount = 1.0
+height_m = 7000
+streak_deg = 269.5
+size_m = 30000
+sun_side = 0.5
+broad = 0.35
+fill = 0.05

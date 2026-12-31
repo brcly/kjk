@@ -1,0 +1,7 @@
+# The brightness each room of danm14ac aims at.
+m14ac_10a 0.80
+m14ac_10b 0.80
+m14ac_10c 0.80
+m14ac_10d 0.80
+m14ac_10e 0.80
+m14ac_10f 0.80

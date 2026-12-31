@@ -1,0 +1,48 @@
+"""Writes the files of the other areas from those of the grassland, so that the whole planet has one sky, one clock and one kind of grass.
+
+    shared.py <mod folder>
+
+The original paints the same evening over all outdoor areas, with the sun at 270 degrees. The Enclave has another north, so its sky is turned by 137.5 degrees.
+"""
+import math
+import re
+import sys
+from pathlib import Path
+
+AREAS = {'danm13': (137.5, 'm13aa_99z', 'the Enclave'), 'danm14ab': (0, 'm14ab_02e', 'the Matale grounds'),
+         'danm14ac': (0, 'm14ac_10g', 'the Grove'), 'danm14ad': (0, 'm14ad_05g', 'the Sandral grounds')}
+
+FLOOR = {'danm14ab': 5.0, 'danm14ac': 59.5, 'danm14ad': 54.5}          # The height of the river or of the lowest ground.
+
+
+def turned(text, degrees):
+    c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+
+    def one(found):
+        x, y, z = (float(part) for part in found[2].split(','))
+        return f'{found[1]}[{x * c - y * s:.4f}, {x * s + y * c:.4f}, {z}]'
+    return re.sub(r'(?m)^((?:toward|lit_from|pole) = )\[([^\]]+)\]', one, text)
+
+
+def note(name, kind):
+    return f'# {name}. The script shared.py wrote this file from the {kind} file of the grassland. Change that one instead.\n'
+
+
+if __name__ == '__main__':
+    mod = Path(sys.argv[1])
+    source = (mod / 'sky/danm14aa.toml').read_text()
+    body = source[source.index('draw = '):]
+    for area, (degrees, room, name) in AREAS.items():
+        text, count = re.subn(r'(?m)^replaces = .*$', f'replaces = ["{room}"]', turned(body, degrees) if degrees else body)
+        assert count == 1
+        (mod / f'sky/{area}.toml').write_text(note(f'The sky over {name}', 'sky') + text)
+        if area == 'danm13':
+            continue
+        for kind in ('flora', 'ground', 'shading', 'distance', 'looks', 'hanging'):
+            file = f'flora/{{}}.hanging.toml' if kind == 'hanging' else f'{kind}/{{}}.toml'
+            text = (mod / file.format('danm14aa')).read_text()
+            if kind == 'hanging':                                     # The ivy grows only on the Enclave.
+                text = text[:text.index('# The ivy')]
+            if kind == 'looks':                                       # The mist lies on the lowest ground of the players.
+                text = re.sub(r'(?m)^height_floor = .*$', f'height_floor = {FLOOR[area]}', text)
+            (mod / file.format(area)).write_text(note(f'The {kind} plants of {name}' if kind == 'hanging' else f'The {kind} of {name}', kind) + text)

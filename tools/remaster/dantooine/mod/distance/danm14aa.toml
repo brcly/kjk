@@ -1,0 +1,82 @@
+# The land beyond the clay walls. The original draws 30 to 100 metres of hills and then a painted wall
+# with a plain, flat-topped hills and a pink horizon. Here the plain rolls on to that horizon.
+
+[edge]
+blend_m = 90
+overlap_m = 25
+ground = ["dan_meadow", "lda_water03"]
+
+[land]
+reach_m = 9000
+base_m = 3
+colour = [0.33, 0.27, 0.13]
+seed = 14
+furrows = 0.5
+rise = [[0, 0], [600, 4], [2500, 40], [9000, 160]]
+
+[[land.shapes]]
+kind = "hills"
+from_m = [60, 2600]
+height_m = [3, 13]
+length_m = [140, 420]
+wind = [1.0, 0.3]
+cover = 0.8
+
+[[land.shapes]]
+kind = "hills"
+from_m = [2400, 8500]
+height_m = [25, 80]
+length_m = [700, 1500]
+wind = [0.4, 1.0]
+cover = 0.6
+
+# The flat-topped hills on the painted horizon stand mainly in the southeast and northwest.
+[[land.shapes]]
+kind = "buttes"
+from_m = [5200, 8200]
+height_m = [120, 230]
+length_m = [900, 1900]
+wind = [1.0, 0.0]
+cover = 0.35
+colour = [0.36, 0.30, 0.30]
+
+# The river comes from the north and leaves to the south.
+[[land.river]]
+line = [[148, 300, 6, 0], [130, 420, 7, 0.5], [190, 620, 8, 1], [90, 900, 9, 3], [240, 1400, 10, 8]]
+valley_m = 45
+bluff_m = 4
+[[land.river]]
+line = [[147, 20, 6, 0], [165, -110, 7, -0.5], [90, -300, 9, -1], [210, -620, 11, -1], [60, -1100, 14, -1]]
+valley_m = 60
+bluff_m = 4
+
+[land.cover]
+low = [0.33, 0.29, 0.11]
+slope = [0.46, 0.36, 0.14]
+high = [0.58, 0.45, 0.20]
+near = [0.45, 0.35, 0.14]
+earth = [0.40, 0.33, 0.23]
+glow = 0.8
+waves = 0.35
+tufts = true
+dapple = 0.35
+ripe = 0.1
+
+[haze]
+low_most = 0.10
+low_m = 700
+thin_m = 9000
+area = false
+[haze.air]
+most = 0.8
+from_m = 200
+half_m = 2600
+clouds = [1.15, 1.0, 1.0]
+[haze.horizon]
+most = 0.6
+from_m = [2500, 8000]
+high_m = 120
+[haze.mist]
+most = 0.45
+wide_m = 60
+from_m = [120, 500]

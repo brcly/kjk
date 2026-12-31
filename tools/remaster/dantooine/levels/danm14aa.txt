@@ -1,0 +1,8 @@
+# The brightness each room of the grassland aims at.
+m14aa_01a 0.80
+m14aa_01b 0.80
+m14aa_01c 0.80
+m14aa_01d 0.80
+m14aa_01e 0.80
+m14aa_01g 0.80
+m14aa_01i 0.80

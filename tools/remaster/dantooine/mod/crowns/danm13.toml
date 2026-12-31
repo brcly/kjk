@@ -1,0 +1,12 @@
+# The two trees in the round garden. Their trunks and arms are the original's.
+[[crown]]
+file = "garden-small.crown"
+kind = "broadtree"
+room = "m13aa_02a"
+replaces = ["branchie147", "branchie146", "branchie137"]
+
+[[crown]]
+file = "garden-great.crown"
+kind = "broadtree"
+room = "m13aa_02a"
+replaces = ["branchie240", "branchie251"]

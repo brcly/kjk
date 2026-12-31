@@ -1,0 +1,79 @@
+# Long dead grass hangs over the upper edge of the clay walls, as the original paints it.
+sample_density = 60.0
+
+[[hosts]]
+name = "lip"
+from = "mesh"
+textures = ["dan_lip"]
+
+[[kinds]]
+name = "hanging grass"
+shape = "mesh"
+mesh = "flora/meadow/meadow_fringe.obj"
+picture = "flora/meadow/meadow.png"
+scale = [0.9, 1.6]
+lean = -1.0
+standoff_m = 0.09
+leaf_back = 0.8
+leaf_sheen = 0.2
+
+[[layers]]
+name = "fringe"
+kind = "hanging grass"
+host = "lip"
+when = "0.7 + 0.3 * drift(3, 4)"
+density = 60.0
+spacing_m = 0.06
+
+# The ivy on the wings of the Enclave. It roots in the moss below the roof and hangs over the wall.
+[[hosts]]
+name = "roof edge"
+from = "mesh"
+textures = ["dan_moss"]
+
+[[kinds]]
+name = "ivy mat"
+shape = "mesh"
+mesh = "flora/hanging/ivy_mat.obj"
+picture = "flora/hanging/ivy.png"
+normal_map = "flora/hanging/ivy_n.png"
+scale = [0.8, 1.35]
+lean = 0.0
+standoff_m = 0.0
+leaf_back = 0.8
+leaf_sheen = 0.25
+
+[[kinds]]
+name = "ivy curtain"
+shape = "strand"
+mesh = "flora/hanging/ivy_strand.obj"
+picture = "flora/hanging/ivy.png"
+normal_map = "flora/hanging/ivy_n.png"
+color = [0.27, 0.21, 0.14]
+radius_m = 0.004
+length_m = [0.8, 3.0]
+lean = -1.0
+leaf_spacing_m = 0.065
+leaf_scale = [0.75, 1.2]
+leaf_start = 0.02
+leaf_tip_density = 0.7
+leaf_bare_share = 0.05
+leaf_back = 0.8
+leaf_sheen = 0.25
+
+[[layers]]
+name = "mats"
+kind = "ivy mat"
+host = "roof edge"
+when = "0.55 + 0.45 * (smooth(0.30, 0.72, drift(4.5, 3)))"
+density = 34.0
+spacing_m = 0.14
+
+[[layers]]
+name = "curtains"
+kind = "ivy curtain"
+host = "roof edge"
+when = "0.35 + 0.65 * (smooth(0.30, 0.72, drift(4.5, 3)))"
+density = 34.0
+spacing_m = 0.07
+clearance_m = 2.0

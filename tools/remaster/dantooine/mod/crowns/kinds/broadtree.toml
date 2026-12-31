@@ -1,0 +1,31 @@
+# The broad trees of Dantooine. A full, rounded crown of small olive leaves on thin, crooked branches. Some leaves are gold.
+[grow]
+twigs = 26.0
+spread_m = 0.45
+apart_m = 0.11
+step_m = 0.16
+from_radius_m = 0.34
+crook = 0.35
+sag = 0.05
+
+[twig]
+models = 8
+length_m = 0.42
+fan = 1
+thorns = 0
+
+[leaf]
+length_m = 0.085
+width = 0.46
+upper = [0.33, 0.36, 0.17]
+lower = [0.46, 0.47, 0.29]
+through = [0.74, 0.66, 0.18]
+other = [0.56, 0.44, 0.17]
+other_share = 0.22
+other_patch_m = 1.6
+other_sun = 0.5
+vary = 0.18
+
+[wood]
+thick = [0.60, 0.53, 0.42]
+thin = [0.40, 0.32, 0.23]

@@ -1,0 +1,5 @@
+# The dead grass that hangs over the clay walls stands under open sky, so it is brighter than leaves in a canyon.
+[hanging]
+leaf_bright = [2.0, 1.3, 1.7, 0.95]
+# It also takes light from the whole sky, so it does not turn black on a wall that lies in shade.
+leaf_sky = [0.17, 0.175, 0.19]
