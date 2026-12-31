@@ -57,13 +57,15 @@ struct FogGrid {
     // rgb: its own glow under open sky (linear), w: how much its density
     // wavers in the wind.
     air_ambient: vec4<f32>,
-    // xyz: the way toward the sun.
+    // xyz: the way toward the sun, w: the tangent of the angle by which its
+    // light spreads in the air (0: its shadows have hard edges).
     air_sun_way: vec4<f32>,
     // rgb: the sun's light the air scatters under open sky.
     air_sun: vec4<f32>,
     // x: the height (y) under which the air is densest, y: 1 over the
     // metres in which it halves above it (0: the same at every height),
-    // z: the time in seconds.
+    // z: the time in seconds, w: how much of what lies behind it the air
+    // hides, from 0 to 1.
     air_height: vec4<f32>,
     // xyz: the wind, metres a second.
     air_wind: vec4<f32>,
@@ -407,6 +409,26 @@ fn ray_lit(start: vec3<f32>, to: vec3<f32>, stop_short: f32) -> f32 {
 }
 }
 
+// Where the haze spreads the sun's light, a cell looks this many ways.
+const SOFT_TAPS: u32 = 3u;
+// How far a shadow in the air is from what throws it, for the sun's map.
+const SOFT_MAP_M: f32 = 25.0;
+
+// One of the ways from which the sun's light comes through the haze. They
+// change with the cell (`own`, from 0 to 1) and the frame, and the history
+// adds them up.
+fn soft_way(tap: u32, own: f32) -> vec3<f32> {
+    let way = fog.air_sun_way.xyz;
+    if fog.air_sun_way.w <= 0.0 {
+        return way;
+    }
+    let n = f32((fog.counts.y % 64u) * SOFT_TAPS + tap);
+    let turn = 6.2831853 * fract(own + n * 0.7548777);
+    let far = fog.air_sun_way.w * sqrt(fract(own * 7.31 + n * 0.5698403));
+    let side = normalize(cross(way, vec3<f32>(0.31, 0.17, 0.93)));
+    return normalize(way + (side * cos(turn) + cross(way, side) * sin(turn)) * far);
+}
+
 // Henyey-Greenstein, times 4 pi so that air scattering the same every way gives 1.
 fn phase(cos_theta: f32, g: f32) -> f32 {
     let g2 = g * g;
@@ -572,15 +594,23 @@ fn inject(
         let open = sky_open(world);
         light_in += fog.air_ambient.rgb * open;
         if lit_by_sun {
-            var sun_seen = open;
-            if beams.counts.z > 0u {
-                sun_seen = face_lit(beams.counts.z - 1u, world);
-            }
+            var sun_seen = 0.0;
+            let taps = select(1u, SOFT_TAPS, fog.air_sun_way.w > 0.0);
+            for (var tap = 0u; tap < taps; tap++) {
+                let way = soft_way(tap, spread);
+                var seen = open;
+                if beams.counts.z > 0u {
+                    // The map knows one way of the sun, so the point moves instead.
+                    seen = face_lit(beams.counts.z - 1u, world + (way - fog.air_sun_way.xyz) * SOFT_MAP_M);
+                }
 @if(FOG_RAYS) {
-            if beams.counts.y != 0u {
-                sun_seen = ray_lit(world, world + fog.air_sun_way.xyz * 160.0, 0.0);
-            }
+                if beams.counts.y != 0u {
+                    seen = ray_lit(world, world + way * 160.0, 0.0);
+                }
 }
+                sun_seen += seen;
+            }
+            sun_seen /= f32(taps);
             light_in += sun_light * sun_seen;
         }
     }
@@ -706,14 +736,15 @@ fn composite(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         s = clamp(depth_slice(dist), 0.0, f32(GRID_Z));
     }
     let w = clamp((s - 0.5) / f32(GRID_Z), 0.0, 1.0);
-    let sum = textureSampleLevel(integrated_tex, grid_sampler, vec3<f32>(uv, w), 0.0).rgb * saturate(s);
-    var out_rgb = sanitize(sum);
+    let air = textureSampleLevel(integrated_tex, grid_sampler, vec3<f32>(uv, w), 0.0);
+    var out_rgb = sanitize(air.rgb * saturate(s));
+    // What the air lets through of the frame behind it.
+    var alpha = mix(1.0, saturate(air.a), saturate(s) * fog.air_height.w);
     if fog.counts.z != 0u {
         return vec4<f32>(out_rgb * 4.0, 1.0);
     }
 @if(FOG_WITH_SKY_HAZE) {
     let d_sky = select(dist, sky.source.z, is_sky);
-    var alpha = 1.0;
     if d_sky > sky.haze.x {
         let cover = sky.haze.z * (1.0 - exp(-sky.haze.y * (d_sky - sky.haze.x)));
         if cover > 1e-4 {
@@ -723,12 +754,10 @@ fn composite(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
             let light = b.rgb / max(b.a, sky.tint.w) * sky.tint.rgb;
             let haze = pow(max(light, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.2));
             out_rgb += haze * cover;
-            alpha = 1.0 - cover * sky.haze.w;
+            alpha *= 1.0 - cover * sky.haze.w;
         }
     }
-    return vec4<f32>(out_rgb, alpha);
-} @else {
-    return vec4<f32>(out_rgb, 1.0);
 }
+    return vec4<f32>(out_rgb, alpha);
 }
 }

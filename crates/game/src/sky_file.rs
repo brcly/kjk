@@ -14,6 +14,7 @@ use toml_edit::{DocumentMut, Item, Table};
 
 pub mod clouds;
 pub mod day;
+pub mod mood;
 pub mod flash;
 pub mod flight;
 pub mod ship_model;
@@ -323,6 +324,8 @@ pub struct Sky {
     pub traffic: traffic::Traffic,
     /// How the sky changes over a day. Without it the sky stands still.
     pub day: Option<day::Day>,
+    /// A place where the light and the air change.
+    pub mood: Option<mood::Mood>,
 }
 
 impl Default for Sky {
@@ -351,6 +354,7 @@ impl Default for Sky {
             clouds: None,
             traffic: traffic::Traffic::default(),
             day: None,
+            mood: None,
         }
     }
 }
@@ -394,6 +398,7 @@ impl Sky {
             "ship",
             "lane",
             "day",
+            "mood",
         ];
         known(table, "", &top_keys)?;
         let mut lights = Vec::new();
@@ -513,6 +518,7 @@ impl Sky {
             eye.done()?;
         }
         sky.day = day::Day::of(table, &sky)?;
+        sky.mood = mood::Mood::of(table, &sky)?;
         Ok(sky)
     }
 

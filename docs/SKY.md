@@ -265,6 +265,39 @@ The setting `display.time_of_day` holds an hour. It takes `passing`, `original`,
 
 The surfaces follow the hour only when the area has a split bake with sets for several places of the sun and the moon ([SPLIT-LIGHT.md](SPLIT-LIGHT.md)).
 
+## A mood over one place
+
+A file with a `[day]` can also have a `[mood]`. It changes the light, the sky and the air around one place, for example where the dark side is strong. The mood is full within `inner` metres of the place and gone beyond `outer` metres. The camera's distance decides how much of it the player sees.
+
+If the mood names a creature, it lasts while that creature stands in the area. When the creature dies or leaves, the mood fades over `fade_s` seconds and does not come back.
+
+```toml
+[mood]
+at = [440.0, 381.0, 61.5]   # the middle, in the area's metres
+inner = 42.0                # the mood is full up to here, in metres
+outer = 105.0               # the mood ends here
+creature = "dan14_juhani"   # optional: the tag of the creature that brings it
+hour = 17.75                # optional: the hour that the whole area keeps while the mood lasts
+fade_s = 14.0               # the seconds it takes to come and go
+
+[mood.look]                 # the colours, with the keys of [[day.look]] except sun_deg
+sun = [0.92, 0.42, 0.34]
+
+[mood.air]                  # needs a [fog_grid] in the area's look file
+density = 0.030             # how thick the haze is
+floor = 60.5                # the height where it is thickest
+halves_m = 7.0              # the metres of height over which it halves
+wisps = 0.75                # how patchy it is, from 0 to 1
+sun = 0.15                  # how much of the sun's light it scatters
+soft_deg = 4.0              # how soft the edges of the shadows in the haze are, in degrees
+glow = [0.040, 0.0085, 0.0080]  # the light that it has everywhere, linear
+hides = 1.0                 # how much it hides what lies behind it, from 0 to 1
+```
+
+A colour that `[mood.look]` leaves out stays as the file has it outside `[day]`. The console command `hour` is stronger than the mood's `hour`.
+
+Insects do not glow inside a mood, and an area can let dead leaves blow through the air there (see [SMALL-LIFE.md](SMALL-LIFE.md)).
+
 ## Ships
 
 A sky file can have ships that fly over the area. They only decorate: the simulation never sees them. The game draws them under Enhanced lighting.

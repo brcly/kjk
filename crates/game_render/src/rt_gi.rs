@@ -372,7 +372,13 @@ fn update_state(
         if has_sun || fog_luma > 0.08 {
             let sky_col = (fog_lin * 0.65 + amb_lin * 0.55 + Vec3::splat(0.10))
                 .clamp(Vec3::ZERO, Vec3::splat(1.2));
-            (sky_col.extend(1.0), false)
+            // The area's file gives these colours for one hour. The sky says how its light
+            // has changed since, by the hour or by a mood of its file.
+            let now = sky.as_ref().map_or(Vec3::ONE, |sky| {
+                let [high, low] = sky.sky_share();
+                (high.truncate() + low.truncate()) / 2.0
+            });
+            ((sky_col * now).extend(1.0), false)
         } else {
             let indoor_fill = amb_lin.max(Vec3::splat(0.012)) * 0.30;
             (indoor_fill.extend(1.0), true)

@@ -400,6 +400,7 @@ impl SkyNow {
                 loaded: file.clone(),
                 soft: self.soft,
                 hour: None,
+                mood: 0.0,
             });
     }
 
@@ -408,14 +409,28 @@ impl SkyNow {
         self.day.as_ref()?.hour
     }
 
+    /// The mood of the area's sky file, and the share of it that the camera
+    /// feels now, from 0 to 1.
+    pub fn mood(&self) -> Option<(&crate::sky_file::mood::Mood, f64)> {
+        let day = self.day.as_ref()?;
+        Some((day.loaded.mood.as_ref()?, day.mood))
+    }
+
     /// Turns the sky to `hour`. It does nothing in an area whose sky has no
     /// day.
     pub fn set_hour(&mut self, hour: f64) {
+        let mood = self.day.as_ref().map_or(0.0, |day| day.mood);
+        self.set_hour_and_mood(hour, mood);
+    }
+
+    /// The same, with `mood` as the share of the file's mood.
+    pub fn set_hour_and_mood(&mut self, hour: f64, mood: f64) {
         let Some(day) = &mut self.day else { return };
-        let Some((sky, lamps)) = day.loaded.at(hour) else {
+        let Some((sky, lamps)) = day.loaded.at_mood(hour, mood) else {
             return;
         };
         day.hour = Some(hour);
+        day.mood = mood;
         let now = soft_level(&sky) / soft_level(&day.loaded).max(Vec3::splat(1e-6));
         let soft = day.soft;
         let sun = |light: &crate::sky_file::Light| Sun {
@@ -493,6 +508,8 @@ struct DayNow {
     loaded: Arc<Sky>,
     soft: Option<BakedLight>,
     hour: Option<f64>,
+    /// The share of the file's `[mood]` that the camera feels, from 0 to 1.
+    mood: f64,
 }
 
 /// The way (game space) toward a light at `bearing` degrees counterclockwise
@@ -584,26 +601,89 @@ pub fn follow_scene(
 
 /// The least change of the hour that turns the sky, 0.03 degrees of it.
 const HOUR_STEP: f64 = 0.002;
+/// The least change of the mood's share that colours the sky.
+const MOOD_STEP: f64 = 0.004;
+
+/// How long a mood lasts, which hangs on a creature.
+#[derive(Default)]
+struct Held {
+    /// The scene it was found out for.
+    scene: Option<Arc<Sky>>,
+    /// 1 while the creature is there. It goes to 0 when it is gone.
+    share: f64,
+    /// Whether the creature was ever looked for in this scene.
+    seen: bool,
+}
+
+/// Whether a living creature tagged `tag` stands in the area. None before
+/// the area's first snapshot.
+fn stands(
+    tag: &str,
+    presented: Option<&crate::sim_host::PresentedSnapshot>,
+    swap: Option<&crate::sim_host::SceneSwap>,
+) -> Option<bool> {
+    let (presented, swap) = (presented?, swap?);
+    let snapshot = presented.0.current();
+    let objects = sim::Instances::in_snapshot(&swap.level, snapshot);
+    Some(snapshot.entities.iter().any(|entity| {
+        (objects.of_entity(entity)).is_some_and(|facts| facts.tag.eq_ignore_ascii_case(tag))
+            && entity.object.as_ref().is_none_or(|object| !object.hidden)
+            && (entity.fighter.as_ref()).is_none_or(|fighter| fighter.alive())
+    }))
+}
 
 /// Turns the sky of an area whose sky file has a day. The game's clock gives
 /// the hour, which a save keeps and which every player of a game shares. The
 /// setting `display.time_of_day` and the console command `hour` hold another.
+///
+/// The file's `[mood]` colours the sky as the camera comes near its place. It
+/// can also hold the hour of the whole area while its creature is there. When
+/// the creature is gone, both go back over some seconds.
+#[allow(clippy::too_many_arguments)]
 fn turn_day(
     presented: Option<Res<crate::sim_host::PresentedSnapshot>>,
+    swap: Option<Res<crate::sim_host::SceneSwap>>,
     visual: Option<Res<crate::visual_settings::VisualSettings>>,
     asked: Option<Res<console::HourRequest>>,
+    cameras: Query<&GlobalTransform, crate::lifecycle_view::SceneCamera>,
     time: Res<Time<Real>>,
     mut asked_since: Local<f64>,
+    mut held: Local<Held>,
     mut now: ResMut<SkyNow>,
 ) {
     if (asked.as_ref()).is_some_and(|asked| asked.is_changed()) {
         *asked_since = time.elapsed_secs_f64();
     }
-    let Some(day) = (now.day.as_ref()).and_then(|day| day.loaded.day.clone()) else {
+    let Some(loaded) = now.day.as_ref().map(|day| day.loaded.clone()) else {
         return;
     };
+    let Some(day) = loaded.day.as_ref() else {
+        return;
+    };
+    if (held.scene.as_ref()).is_none_or(|scene| !Arc::ptr_eq(scene, &loaded)) {
+        *held = Held {
+            scene: Some(loaded.clone()),
+            ..default()
+        };
+    }
+    if let Some(mood) = &loaded.mood {
+        let there = match &mood.creature {
+            Some(tag) => stands(tag, presented.as_deref(), swap.as_deref()),
+            None => Some(true),
+        };
+        if let Some(there) = there {
+            let wanted = if there { 1.0 } else { 0.0 };
+            let most = if held.seen {
+                time.delta_secs_f64().min(0.25) / mood.fade_s
+            } else {
+                1.0
+            };
+            held.share += (wanted - held.share).clamp(-most, most);
+            held.seen = true;
+        }
+    }
     let clock = || {
-        let ms = presented.map_or(0.0, |shown| crate::sim_host::view_ms(&shown.0));
+        let ms = (presented.as_ref()).map_or(0.0, |shown| crate::sim_host::view_ms(&shown.0));
         day.hour(ms / 1000.0)
     };
     let hour = match asked.map(|asked| *asked) {
@@ -611,16 +691,43 @@ fn turn_day(
             let gone = time.elapsed_secs_f64() - *asked_since;
             (hour.unwrap_or(day.start) + gone * speed / 3600.0).rem_euclid(24.0)
         }
-        _ => match crate::visual_settings::active(visual.as_deref()).time_of_day {
-            TimeOfDay::Passing => clock(),
-            TimeOfDay::Original => day.drawn_at,
-            TimeOfDay::Hour(hour) => f64::from(hour),
-        },
+        _ => {
+            let own = match crate::visual_settings::active(visual.as_deref()).time_of_day {
+                TimeOfDay::Passing => clock(),
+                TimeOfDay::Original => day.drawn_at,
+                TimeOfDay::Hour(hour) => f64::from(hour),
+            };
+            let share = held.share * held.share * (3.0 - 2.0 * held.share);
+            match loaded.mood.as_ref().and_then(|mood| mood.hour) {
+                Some(still) => between(own, still, share),
+                None => own,
+            }
+        }
     };
+    let mood = loaded.mood.as_ref().map_or(0.0, |mood| {
+        let [x, y, _] = mood.at;
+        let near = cameras.iter().next().map_or(0.0, |camera| {
+            let eye = camera.translation();
+            mood.share((f64::from(eye.x) - x).hypot(f64::from(-eye.z) - y))
+        });
+        near * held.share
+    });
     let step = (now.hour()).map(|shown| (shown - hour).abs());
-    if step.is_none_or(|step| step.min(24.0 - step) >= HOUR_STEP) {
-        now.set_hour(hour);
+    let shown = now.day.as_ref().map_or(0.0, |day| day.mood);
+    let whole = mood == 0.0 || mood == 1.0;
+    if step.is_none_or(|step| step.min(24.0 - step) >= HOUR_STEP)
+        || (mood - shown).abs() >= MOOD_STEP
+        || (whole && mood != shown)
+    {
+        now.set_hour_and_mood(hour, mood);
     }
+}
+
+/// The hour that lies `share` of the way from `from` to `to`, on the shorter
+/// way round the clock.
+fn between(from: f64, to: f64, share: f64) -> f64 {
+    let apart = (to - from + 12.0).rem_euclid(24.0) - 12.0;
+    (from + apart * share).rem_euclid(24.0)
 }
 
 /// Which hour the sky of an area with a day shows (`display.time_of_day`).

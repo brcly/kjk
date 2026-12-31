@@ -20,12 +20,15 @@ struct Life {
     // x how much it is day, y how much it is night, z how low the sun stands,
     // w the length of the gusts in metres.
     hour: vec4<f32>,
+    // x how much a mood of the sky file lies over the place.
+    mood: vec4<f32>,
     seed: vec4<f32>,
     midge: vec4<f32>,
     wing1: vec4<f32>,
     wing2: vec4<f32>,
     // w how bright the glow is.
     glow: vec4<f32>,
+    leaf: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> life: Life;
@@ -35,6 +38,7 @@ const MIDGE: u32 = 1u;
 const WING: u32 = 2u;
 const GLOW: u32 = 3u;
 const BIRD: u32 = 4u;
+const LEAF: u32 = 5u;
 const TAU: f32 = 6.2831853;
 // The size of each kind in metres: half a seed, half a midge, a wing, and the
 // halo of a glowing insect.
@@ -43,6 +47,8 @@ const MIDGE_M: f32 = 0.0045;
 const WING_M: f32 = 0.048;
 const HALO_M: f32 = 0.13;
 const BIRD_M: f32 = 0.42;
+// Half the length of a leaf.
+const LEAF_M: f32 = 0.060;
 // A glow is never drawn smaller than this many pixels across.
 const GLOW_PX: f32 = 9.0;
 // Nothing is drawn smaller than this many pixels across. It gets clearer instead.
@@ -153,6 +159,22 @@ fn glower_at(home: vec3<f32>, up: vec3<f32>, r: vec4<f32>, t: f32) -> Bug {
     return Bug(home + at, life.hour.y * lit);
 }
 
+// Dead leaves blow through the air, sink, and are caught by the next gust.
+fn leaf_at(home: vec3<f32>, up: vec3<f32>, r: vec4<f32>, number: u32, t: f32) -> Bug {
+    let lasts = mix(5.0, 9.0, r.x);
+    let turn = t / lasts + r.y;
+    let age = fract(turn);
+    let q = random4(pcg(number * 43u + 11u) ^ pcg(u32(i32(floor(turn)))));
+    let way = life.wind_clock.xyz;
+    let side = vec3<f32>(-way.z, 0.0, way.x);
+    let w = wander(t * 1.3, q);
+    var at = way * ((age - 0.5) * lasts * mix(0.8, 1.7, q.x)) + side * (w.x * 0.7 + (q.y - 0.5) * 3.0);
+    let from_m = mix(0.8, 8.5, q.z);
+    let high = from_m * (1.0 - 0.75 * age) + 0.35 * w.y + 0.9 * sin(age * TAU * 0.5) * q.w;
+    at.y = max(slope(up, at.xz), -1.5) + max(high, 0.10);
+    return Bug(home + at, life.mood.x * smoothstep(0.0, 0.10, age) * smoothstep(1.0, 0.88, age));
+}
+
 // A flock circles high over the plain. Its birds keep their places in a loose
 // crowd that stretches and closes up again.
 fn bird_at(home: vec3<f32>, r: vec4<f32>, part: u32, number: u32, t: f32) -> Bug {
@@ -204,6 +226,7 @@ fn vertex(
             bug = butterfly_at(home, up, r, t);
             next = butterfly_at(home, up, r, t + 0.05).at;
         }
+        case LEAF: { bug = leaf_at(home, up, r, number, t); }
         default: { bug = glower_at(home, up, r, t); }
     }
     let to_eye = view.world_position - bug.at;
@@ -252,6 +275,21 @@ fn vertex(
         opacity *= smoothstep(0.5, 1.1, distance(bug.at, view.world_position));
         // Nothing here tells sun from shade, so the light lies between the two.
         colour = own * (sun1 * (abs(dot(n, life.way1.xyz)) * 0.10 + 0.2 * through) + sun2 * 0.1 + life.soft.rgb * 0.25);
+    } else if kind == LEAF {
+        // It tumbles about an axis that turns slowly itself.
+        let turning = t * mix(1.6, 4.2, r.z) + r.w * TAU;
+        let slow = t * mix(0.4, 0.9, r.x) + r.y * TAU;
+        let axis = normalize(vec3<f32>(cos(slow), 0.45 * sin(slow * 1.7), sin(slow)));
+        let flat_way = normalize(cross(axis, vec3<f32>(0.0, 1.0, 0.0)));
+        let across = flat_way * cos(turning) + cross(flat_way, axis) * sin(turning);
+        let size = max(LEAF_M * mix(0.6, 1.3, r.y), 0.8 * pixel);
+        world = bug.at + axis * (corner.y * size) + across * (corner.x * size * 0.42);
+        // One that comes close to the eye fades, as a plant there does.
+        opacity *= smoothstep(0.5, 1.1, far);
+        // The sun shines through a thin leaf.
+        let n = normalize(cross(axis, across));
+        let through = abs(dot(n, life.way1.xyz)) * smoothstep(0.2, 0.95, cos1);
+        colour = life.leaf.rgb * mix(0.6, 1.3, r.z) * (sun1 * (0.12 + 0.5 * through) + life.soft.rgb * 0.7);
     } else {
         var half_size = SEED_M * mix(0.7, 1.35, r.z);
         if kind == MIDGE {
@@ -325,6 +363,11 @@ fn fragment(in: Varyings) -> @location(0) vec4<f32> {
         let body = min(0.10 - x, 0.85 - abs(in.corner.y));
         let shape = max(wing, body * 2.0);
         cover *= smoothstep(0.0, max(fwidth(shape), 0.03), shape);
+    } else if in.kind == LEAF {
+        // A narrow leaf with a point at each end and a pale middle vein.
+        let shape = (1.0 - in.corner.y * in.corner.y) * (0.95 - 0.25 * in.corner.y) - abs(in.corner.x);
+        cover *= smoothstep(0.0, max(fwidth(shape), 0.04), shape);
+        colour *= 1.0 + 0.5 * smoothstep(0.12, 0.03, abs(in.corner.x));
     } else if in.kind == SEED {
         // A bright core and thin hairs around it.
         let turn = atan2(in.corner.y, in.corner.x);

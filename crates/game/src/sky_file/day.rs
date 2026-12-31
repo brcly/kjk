@@ -150,40 +150,12 @@ impl Day {
 
 fn look(table: &super::Table, sky: &Sky) -> Result<Look, String> {
     let keys = Keys::over(table, "[[day.look]]".into());
-    let mut look = Look {
-        sun_deg: f64::NAN,
-        sun: sky.lights[0].colour,
-        soft_light: sky.soft_light.unwrap_or([0.0; 3]),
-        fog_colour: sky.fog_colour.unwrap_or([0.0; 3]),
-        top: sky.top.clone(),
-        zenith: sky.zenith.clone(),
-        horizon: sky.horizon.clone(),
-        clouds: (sky.clouds.as_ref())
-            .and_then(|clouds| clouds.sun_colour)
-            .unwrap_or([1.0; 3]),
-        stars: sky.stars.brightness,
-        dust: sky.air.dust,
-        moon: 0.0,
-        lamps: 1.0,
-    };
+    let mut look = Look::of_file(sky);
     keys.number("sun_deg", &mut look.sun_deg, -90.0..=90.0)?;
     if look.sun_deg.is_nan() {
         return Err("a [[day.look]] has no `sun_deg`".into());
     }
-    keys.colour("sun", &mut look.sun)?;
-    keys.colour("soft_light", &mut look.soft_light)?;
-    keys.colour("fog_colour", &mut look.fog_colour)?;
-    keys.colour("top", &mut look.top.colour)?;
-    keys.number("top_strength", &mut look.top.strength, 0.0..=1.0)?;
-    keys.colour("zenith", &mut look.zenith.colour)?;
-    keys.number("zenith_strength", &mut look.zenith.strength, 0.0..=1.0)?;
-    keys.colour("horizon", &mut look.horizon.colour)?;
-    keys.number("horizon_strength", &mut look.horizon.strength, 0.0..=1.0)?;
-    keys.colour("clouds", &mut look.clouds)?;
-    keys.number("stars", &mut look.stars, 0.0..=20.0)?;
-    keys.number("dust", &mut look.dust, 0.0..=200.0)?;
-    keys.number("moon", &mut look.moon, 0.0..=1.0)?;
-    keys.number("lamps", &mut look.lamps, 0.0..=1.0)?;
+    look.read(&keys)?;
     keys.done()?;
     Ok(look)
 }
@@ -217,6 +189,11 @@ impl Sky {
     /// The sky at `hour`, and the share of their light that the lamps then
     /// give. None for a sky without a day.
     pub fn at(&self, hour: f64) -> Option<(Sky, f64)> {
+        self.at_mood(hour, 0.0)
+    }
+
+    /// The same with a share of the file's mood, from 0 to 1.
+    pub fn at_mood(&self, hour: f64, mood: f64) -> Option<(Sky, f64)> {
         let day = self.day.as_ref()?;
         let mut sky = self.clone();
         for body in &mut sky.bodies {
@@ -226,7 +203,11 @@ impl Sky {
         sky.stars.turned = day.turn(hour).to_array();
         let sun = &mut sky.lights[0];
         sun.toward = day.turned(sun.toward, hour);
-        let look = day.look(sun.toward[2].clamp(-1.0, 1.0).asin().to_degrees());
+        let mut look = day.look(sun.toward[2].clamp(-1.0, 1.0).asin().to_degrees());
+        if let Some(own) = (self.mood.as_ref()).filter(|_| mood > 0.0) {
+            let plain = look.unwrap_or_else(|| Look::of_file(self));
+            look = Some(plain.toward(&own.look, mood));
+        }
         if let Some(look) = &look {
             sun.colour = look.sun;
             sky.soft_light = sky.soft_light.map(|_| look.soft_light);

@@ -76,13 +76,18 @@ const FLOCK_FAR_M: f32 = 700.0;
 
 /// The kinds, as `small_life.wesl` numbers them. Each has the key of its
 /// number per square metre, the usual number, and how many quads one takes.
-const KINDS: [(&str, f32, usize); 5] = [
+const KINDS: [(&str, f32, usize); 6] = [
     ("seeds", 0.12, 1),
     ("midges", 0.003, 36),
     ("butterflies", 0.012, 2),
     ("glow", 0.05, 1),
     ("", 0.0, 2 * BIRDS),
+    ("leaves", 0.0, 1),
 ];
+
+/// The kind of the dead leaves. They blow only where a mood of the sky file
+/// lies over the place.
+const LEAF: usize = 5;
 
 /// The kind of the warm-up's stand-in, which compiles the pipeline early.
 const WARMUP_KIND: &str = "small_life";
@@ -139,6 +144,8 @@ struct LifeLook {
     wing2: Vec4,
     /// w how bright the glow is.
     glow: Vec4,
+    /// The colour of the dead leaves.
+    leaf: Vec4,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, ShaderType)]
@@ -154,6 +161,8 @@ struct LifeParams {
     /// x how much it is day, y how much it is night, z how low the sun stands
     /// from 0 to 1, w the length of the gusts in metres.
     hour: Vec4,
+    /// x how much a mood of the sky file lies over the place.
+    mood: Vec4,
     look: LifeLook,
 }
 
@@ -263,6 +272,10 @@ fn homes(rooms: &[Room], ground: &dyn Fn(&str) -> bool, share: [f32; KINDS.len()
             continue;
         }
         for kind in 0..KINDS.len() {
+            // An area without leaves keeps every other home where it was.
+            if kind == LEAF && share[LEAF] == 0.0 {
+                continue;
+            }
             owed[kind] += area * share[kind];
             while owed[kind] >= dice.roll() && owed[kind] > 0.0 {
                 owed[kind] -= 1.0;
@@ -328,8 +341,17 @@ fn build(scene: &LoadedScene, _: vfs::Game) -> Option<Arc<dyn Any + Send + Sync>
             return None;
         }
     };
-    let share = KINDS.map(|(key, usual, _)| number(table, key).unwrap_or(usual).clamp(0.0, 1.0));
+    let share = KINDS.map(|(key, usual, _)| number(table, key).unwrap_or(usual).clamp(0.0, if key == "leaves" { 8.0 } else { 1.0 }));
+    let mood = scene.sky.file.as_ref().and_then(|sky| sky.mood.as_ref());
     let mut homes = homes(&rooms, &|name| named.iter().any(|n| n.eq_ignore_ascii_case(name)), share);
+    // Leaves blow only inside the mood, so the others would never show.
+    homes.retain(|home| {
+        home.kind != LEAF
+            || mood.is_some_and(|mood| {
+                let (x, y) = (f64::from(home.at.x), f64::from(home.at.y));
+                mood.share((x - mood.at[0]).hypot(y - mood.at[1])) > 0.05
+            })
+    });
     if homes.len() > MOST {
         warn!("small life: {} creatures are more than {MOST}", homes.len());
         // Every kind loses the same share.
@@ -349,11 +371,12 @@ fn build(scene: &LoadedScene, _: vfs::Game) -> Option<Arc<dyn Any + Send + Sync>
     let flocks = flocks(&rooms, number(table, "flocks").unwrap_or(2.0).clamp(0.0, 12.0) as usize);
     let count = |kind| homes.iter().filter(|home| home.kind == kind).count();
     info!(
-        "small life: {} seeds, {} swarms, {} butterflies, {} lights and {} flocks in {} fields, {} ms",
+        "small life: {} seeds, {} swarms, {} butterflies, {} lights, {} leaves and {} flocks in {} fields, {} ms",
         count(0),
         count(1),
         count(2),
         count(3),
+        count(LEAF),
         flocks.len(),
         fields.len(),
         started.elapsed().as_millis()
@@ -376,6 +399,7 @@ fn build(scene: &LoadedScene, _: vfs::Game) -> Option<Arc<dyn Any + Send + Sync>
             wing1: colour("wing_colour", [0.86, 0.70, 0.34], 1.0),
             wing2: colour("wing_colour_2", [0.60, 0.50, 0.64], 1.0),
             glow: colour("glow_colour", [0.90, 1.0, 0.50], strength),
+            leaf: colour("leaf_colour", [0.30, 0.20, 0.14], 1.0),
         },
     }))
 }
@@ -533,6 +557,8 @@ fn live(
         / 2.0;
     let lit = ((high + low) / 2.0).truncate().dot(Vec3::new(0.2126, 0.7152, 0.0722));
     let day = smooth(0.12, 0.55, lit);
+    // No insect glows where a mood of the sky file lies over the place.
+    let mood = now.mood().map_or(0.0, |(_, share)| share as f32);
     let linear = linear_main_active(lighting.as_deref(), &msaa);
     let wind = game_to_bevy() * life.wind.wind.normalize_or(Vec2::ONE.normalize()).extend(0.0);
     material.params = LifeParams {
@@ -544,10 +570,11 @@ fn live(
         soft: soft.extend(if linear { 1.0 } else { 0.0 }),
         hour: Vec4::new(
             day,
-            1.0 - smooth(0.03, 0.30, lit),
+            (1.0 - smooth(0.03, 0.30, lit)) * (1.0 - mood),
             1.0 - smooth(0.25, 0.70, way1.y),
             life.wind.gust_length_m,
         ),
+        mood: Vec4::new(mood, 0.0, 0.0, 0.0),
         look: life.look,
     };
 }

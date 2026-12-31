@@ -8,7 +8,7 @@ The crate `game_small_life` gives each seed, insect and butterfly a home on the 
 
 In a picture higher than 900 pixels the glow of the insects grows with the picture, so it stays visible in 4K.
 
-Seeds, midges and butterflies are out by day. The glowing insects come out as night falls. An area whose sky has no day keeps the ones of its fixed hour.
+Seeds, midges and butterflies are out by day. The glowing insects come out as night falls, but not where a mood of the sky file lies over the place. An area whose sky has no day keeps the ones of its fixed hour.
 
 ## `[small_life]`
 
@@ -20,7 +20,8 @@ Seeds, midges and butterflies are out by day. The glowing insects come out as ni
 | `butterflies` | 0.012 | The butterflies for each square metre. |
 | `glow` | 0.05 | The glowing insects for each square metre. |
 | `flocks` | 2 | The flocks of birds over the whole area, from 0 to 12. Each has 26 birds. |
-| `seed_colour`, `midge_colour`, `wing_colour`, `wing_colour_2`, `glow_colour` | see the code | The colours, three linear numbers from 0 to 1. |
+| `leaves` | 0 | The dead leaves for each square metre, up to 8. They blow only where a mood of the sky file lies over the place. |
+| `seed_colour`, `midge_colour`, `wing_colour`, `wing_colour_2`, `glow_colour`, `leaf_colour` | see the code | The colours, three linear numbers from 0 to 1. |
 | `glow_strength` | 1 | How bright the glow is. |
 
 ## Limits

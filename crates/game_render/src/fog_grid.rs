@@ -14,7 +14,8 @@
 //!    stays smooth.
 //! 2. `integrate` sums the active cells along each column, front to back, and
 //!    dims what lies far behind by the fog's own density.
-//! 3. `composite` adds, to each pixel, the sum up to the pixel's depth (and
+//! 3. `composite` adds, to each pixel, the sum up to the pixel's depth, dims
+//!    the pixel where a mood asks for air that hides what lies behind it (and
 //!    merges `sky_haze`'s composite when both passes are active).
 //!
 //! The cost depends on the grid's size and on how many lights reach each
@@ -1060,10 +1061,11 @@ fn prepare(
             .composites
             .entry((format, debug, low))
             .or_insert_with(|| {
+                // out = fog + scene * what the air lets through
                 let blend = (!debug).then_some(BlendState {
                     color: BlendComponent {
                         src_factor: BlendFactor::One,
-                        dst_factor: BlendFactor::One,
+                        dst_factor: BlendFactor::SrcAlpha,
                         operation: BlendOperation::Add,
                     },
                     alpha: BlendComponent {
@@ -1333,12 +1335,12 @@ fn pack_uniform(
                 &mut at,
                 &air.ambient.extend(air.wisps).to_array(),
             );
-            push_f32s(&mut bytes, &mut at, &air.sun_way.extend(0.0).to_array());
+            push_f32s(&mut bytes, &mut at, &air.sun_way.extend(air.sun_spread).to_array());
             push_f32s(&mut bytes, &mut at, &air.sun.extend(0.0).to_array());
             push_f32s(
                 &mut bytes,
                 &mut at,
-                &[air.height_floor, inv_scale, time, 0.0],
+                &[air.height_floor, inv_scale, time, air.hides],
             );
             push_f32s(&mut bytes, &mut at, &air.wind.extend(0.0).to_array());
         }

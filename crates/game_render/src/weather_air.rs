@@ -471,6 +471,12 @@ pub struct Air {
     pub height_scale: f32,
     pub wisps: f32,
     pub wind: Vec3,
+    /// How much of what lies behind it the air hides, from 0 to 1. At 0 the
+    /// air only adds its light.
+    pub hides: f32,
+    /// The tangent of the angle by which the sun's light spreads in the air.
+    /// The edges of the shadows in it are that soft.
+    pub sun_spread: f32,
     pub pockets: Vec<Pocket>,
 }
 
@@ -730,7 +736,7 @@ pub(crate) fn step(
         let [high, low] = sky.sky_share();
         (high + low).truncate() / 2.0
     });
-    let air = Air {
+    let mut air = Air {
         density: profile.density.at(air_r, level) * mist,
         colour: profile.colour.at(air_r, level),
         ambient: profile.ambient.at(air_r, level) * share,
@@ -740,6 +746,8 @@ pub(crate) fn step(
         height_scale: profile.height_scale,
         wisps: profile.wisps,
         wind: profile.wind,
+        hides: 0.0,
+        sun_spread: 0.0,
         pockets: profile
             .pockets
             .iter()
@@ -748,6 +756,21 @@ pub(crate) fn step(
             .copied()
             .collect(),
     };
+    if let Some((mood, share)) = (sky.as_ref()).and_then(|sky| sky.mood())
+        && share > 0.0
+    {
+        let (own, t) = (mood.air, share as f32);
+        let mix = |a: f32, b: f64| a + (b as f32 - a) * t;
+        air.density = mix(air.density, own.density);
+        air.colour = air.colour.lerp(Vec3::ONE, t);
+        air.ambient = (air.ambient).lerp(Vec3::from_array(own.glow.map(|part| part as f32)), t);
+        air.sun = (sun * profile.sun.at(air_r, level)).lerp(sun * own.sun as f32, t);
+        air.height_floor = mix(air.height_floor, own.floor);
+        air.height_scale = mix(air.height_scale, own.halves_m);
+        air.wisps = mix(air.wisps, own.wisps);
+        air.hides = mix(0.0, own.hides);
+        air.sun_spread = mix(0.0, own.soft_deg.to_radians().tan());
+    }
     if now.air.as_ref() != Some(&air) {
         now.air = Some(air);
     }
