@@ -174,7 +174,7 @@ fn river_light(world: vec3<f32>) -> RiverLight {
         dot(decode_22(params.world_ambient.rgb), LUMA) * 1.8 + select(0.0, 0.65, probe_list.sun_way.w > 0.5),
         0.0,
         1.15,
-    );
+    ) * clamp(dot(mix(probe_list.sky_low.rgb, probe_list.sky_high.rgb, 0.5), LUMA), 0.0, 1.5);
     var dir = normalize(vec3<f32>(-0.32, 0.52, 0.79));
     var col = vec3<f32>(1.0, 0.97, 0.9) * level;
     if probe_list.sun_way.w > 0.5 {
@@ -191,7 +191,25 @@ fn river_light(world: vec3<f32>) -> RiverLight {
     return RiverLight(dir, col, level);
 }
 
+// The sky at the hour that the area shows. The cube map holds the sky of the
+// hour it was drawn for. At other hours only the mean of its colours counts,
+// and the light of the sky's two parts says how they have changed.
 fn river_sky(dir: vec3<f32>, lod: f32, liquid: WaterLiquid) -> vec3<f32> {
+    let drawn = river_sky_drawn(dir, lod, liquid);
+    let up = pow(clamp(dir.y, 0.0, 1.0), 0.6);
+    let share = mix(probe_list.sky_low.rgb, probe_list.sky_high.rgb, up);
+    let away = probe_list.sky_high.w;
+    if away <= 0.0 {
+        return drawn;
+    }
+    var mean = drawn;
+    if liquid.sky.a > 0.5 || liquid.look.w > 0.5 {
+        mean = mix(drawn, liquid.sky.rgb, 0.8 * away);
+    }
+    return mean * share;
+}
+
+fn river_sky_drawn(dir: vec3<f32>, lod: f32, liquid: WaterLiquid) -> vec3<f32> {
     if liquid.look.w > 0.5 {
         let up = pow(clamp(dir.y, 0.0, 1.0), 0.6);
         var shade = 1.0;
@@ -744,7 +762,7 @@ fn water_river(
 
     // Lighting and gentle shadow preservation (keeps water under bridges moody).
     let light = river_light(world);
-    let env_level = max(light.level, 0.18);
+    let env_level = max(light.level, 0.18 * min(probe_list.sky_high.g, 1.0));
     var sun_vis = 1.0;
     if (params.flags & HAS_LIGHTMAP) != 0u {
         let lm_luma = dot(decode_22(lm_lighting), LUMA);

@@ -52,6 +52,7 @@ use asset_odyssey::texture::Blending;
 use bevy::asset::{RenderAssetUsages, uuid_handle};
 use bevy::image::ImageSampler;
 use bevy::prelude::*;
+use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use bevy::render::extract_resource::{ExtractResource, ExtractResourcePlugin};
 use bevy::render::render_resource::{
     Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension,
@@ -237,6 +238,7 @@ pub struct FogBeamsPlugin;
 impl Plugin for FogBeamsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<BeamMaps>()
+            .init_resource::<SunMap>()
             .init_resource::<FogBeamFrame>()
             .add_plugins(ExtractResourcePlugin::<FogBeamFrame>::default())
             .add_systems(Startup, |mut images: ResMut<Assets<Image>>| {
@@ -289,8 +291,43 @@ pub struct Built {
     faces: Vec<Face>,
     sun_face: Option<u32>,
     depths: Vec<f32>,
+    /// What stops the light, kept to draw the sun's map again as it moves.
+    tris: std::sync::Arc<Vec<[Vec3; 3]>>,
     /// What the maps were made for, without the area load.
     key: BuiltKey,
+}
+
+/// The sun's map drawn beside the game for a sun that moved. The first number
+/// is the grid's `generation` that it is for.
+#[derive(Resource, Default)]
+struct SunMap(Option<(u32, Task<Option<Built>>)>);
+
+impl Built {
+    /// The same maps with the sun at `way`.
+    fn with_sun(&self, way: Vec3) -> Option<Built> {
+        let slot = self.sun_face? as usize;
+        let face = sun_face_for(&self.tris, way)?;
+        let texels = MAP_SIZE * MAP_SIZE;
+        let mut depths = self.depths.clone();
+        let out = depths.get_mut(slot * texels..(slot + 1) * texels)?;
+        out.fill(OPEN);
+        draw_face(&face, &self.tris, out);
+        let mut faces = self.faces.clone();
+        faces[slot] = face;
+        let mut key = self.key.clone();
+        key.2 = Some(way);
+        Some(Built {
+            lights: self.lights.clone(),
+            air: self.air.clone(),
+            glow: self.glow.clone(),
+            slots: self.slots.clone(),
+            faces,
+            sun_face: self.sun_face,
+            depths,
+            tris: self.tris.clone(),
+            key,
+        })
+    }
 }
 
 /// What a set of beam maps was drawn from: the fitted lights' count, the
@@ -512,6 +549,7 @@ fn build(
         faces,
         sun_face,
         depths,
+        tris: std::sync::Arc::new(tris),
         key,
     }
 }
@@ -533,6 +571,7 @@ fn make_maps(
     mut switches: Local<Option<(bool, bool, bool)>>,
     sky: Option<Res<kjk_game::sky_now::SkyNow>>,
     mut last_rev: Local<u64>,
+    mut sun_map: ResMut<SunMap>,
 ) {
     let Some(scene) = primary.get() else { return };
     let rev = primary.rev();
@@ -556,8 +595,37 @@ fn make_maps(
     let sun = sky
         .as_ref()
         .and_then(|sky| map_sun(&sky.suns(kjk_game::sky_now::Reader::FogMap)));
+    if rev_changed {
+        sun_map.0 = None;
+    }
+    if let Some((generation, task)) = &mut sun_map.bypass_change_detection().0
+        && let Some(made) = block_on(poll_once(task))
+    {
+        let fits = *generation == grid.generation;
+        sun_map.0 = None;
+        if let (true, Some(built), Some(made_for)) = (fits, made, maps.made_for.clone())
+            && made_for.0 == grid.generation
+        {
+            let _ = images.insert(&BEAM_MAPS, map_image(built.faces.len(), &built.depths));
+            maps.made_for = Some((made_for.0, built.key.clone()));
+            maps.built = Some(std::sync::Arc::new(built));
+            maps.generation = maps.generation.wrapping_add(1);
+        }
+    }
     let held = maps.made_for.as_ref().and_then(|(_, key)| key.2);
-    let moved = maps.made_for.is_some() && kjk_game::sky_now::has_moved(held, sun, SUN_MOVES);
+    let mut moved = maps.made_for.is_some() && kjk_game::sky_now::has_moved(held, sun, SUN_MOVES);
+    if moved
+        && !(switched || fitted.is_changed() || grid.is_changed() || rev_changed)
+        && let (Some(way), Some(built)) = (sun, maps.built.clone())
+        && built.sun_face.is_some()
+    {
+        // The rays keep the sun they had until the new map is there.
+        if sun_map.0.is_none() {
+            let work = async move { built.with_sun(way) };
+            sun_map.0 = Some((grid.generation, AsyncComputeTaskPool::get().spawn(work)));
+        }
+        moved = false;
+    }
     if !(switched || moved || fitted.is_changed() || grid.is_changed() || rev_changed) {
         return;
     }

@@ -28,7 +28,7 @@ use crate::spawn::{BakedLightMeshes, LitRange};
 
 /// The new light of each part that carries the bake's light in its
 /// vertices, by the model's number and the part's.
-type NewLight = BTreeMap<(usize, usize), Vec<[f32; 3]>>;
+pub(crate) type NewLight = BTreeMap<(usize, usize), Vec<[f32; 3]>>;
 
 /// Puts the light of `new`, a new bake of the shown scene, in place of the
 /// shown light. Gives `new` back with the reason when it cannot, and the
@@ -95,8 +95,34 @@ pub fn swap_baked_light(
 /// number of meshes that carry the bake's light.
 fn write_vertices(world: &mut World, light: &NewLight) -> usize {
     let lit = world.resource::<BakedLightMeshes>().meshes.clone();
+    write_meshes(world, &lit, light);
+    lit.len()
+}
+
+/// Puts `light` in the colours of the meshes `lit`.
+/// How far apart two stored lights are at most that count as the same. One
+/// step of a picture's 256 is 0.004.
+const SAME_LIGHT: f32 = 0.006;
+
+fn write_meshes(world: &mut World, lit: &[crate::spawn::VertexLitMesh], light: &NewLight) {
     let mut meshes = world.resource_mut::<Assets<Mesh>>();
-    for lit in &lit {
+    for lit in lit {
+        // A changed mesh goes to the graphics card whole, and its ray tracing
+        // shape is made again. One that shows this light already is left.
+        let differs = (meshes.get(lit.mesh))
+            .and_then(|mesh| mesh.attribute(Mesh::ATTRIBUTE_COLOR))
+            .is_some_and(|colours| {
+                let VertexAttributeValues::Float32x4(colours) = colours else {
+                    return false;
+                };
+                (lit.parts.iter())
+                    .filter_map(|range| Some((range, light.get(&(lit.model, range.part))?)))
+                    .any(|(range, light)| shows_other(&colours[range.first..], range, light))
+            });
+        if !differs {
+            continue;
+        }
+        let clock = std::time::Instant::now();
         let Some(mut mesh) = meshes.get_mut(lit.mesh) else {
             continue;
         };
@@ -111,19 +137,24 @@ fn write_vertices(world: &mut World, light: &NewLight) -> usize {
             };
             write(colours, range, light);
         }
+        debug!(
+            "new light in {} vertices of model {} in {:?}",
+            colours.len(),
+            lit.model,
+            clock.elapsed()
+        );
     }
-    lit.len()
 }
 
 /// Puts the shown scene's own bake, added up for another light, in place of
 /// the light it shows. The lightmaps' images are the caller's to replace.
-pub fn put_new_light(world: &mut World, new: &kjk_game::viewer::NewLight) {
-    let light = {
-        let Some(shown) = world.resource::<ActiveScenes>().primary() else {
-            return;
-        };
+pub(crate) fn vertex_light(
+    world: &World,
+    new: &kjk_game::viewer::NewLight,
+    corners: &RoomCornerLight,
+) -> NewLight {
+    {
         let meshes = world.resource::<BakedLightMeshes>();
-        let corners = room_corners(meshes, shown, &new.lightmaps);
         let mut light = NewLight::new();
         for lit in &meshes.meshes {
             for range in &lit.parts {
@@ -139,32 +170,34 @@ pub fn put_new_light(world: &mut World, new: &kjk_game::viewer::NewLight) {
             }
         }
         light
-    };
-    write_vertices(world, &light);
+    }
 }
+
+/// Puts `light` in the colours of the shown scene's mesh number `mesh` that
+/// carries the bake's light. False when there is no such mesh.
+pub(crate) fn write_mesh(world: &mut World, light: &NewLight, mesh: usize) -> bool {
+    let lit = world.resource::<BakedLightMeshes>().meshes.get(mesh).cloned();
+    write_meshes(world, lit.as_slice(), light);
+    lit.is_some()
+}
+
+/// The rooms' light per corner, by the room's model's number and the mesh's.
+pub type RoomCornerLight = BTreeMap<usize, Vec<Option<Vec<[f32; 3]>>>>;
 
 /// The light per corner of the rooms' meshes, read from the lightmaps
 /// `textures`, one room on each thread. Each room decodes its lightmaps,
-/// which took 82 ms a room on tat_m18aa.
-fn room_corners(
-    meshes: &BakedLightMeshes,
-    scene: &LoadedScene,
+/// which took 82 ms a room on tat_m18aa, so a split bake works it out beside
+/// the game.
+pub fn room_corners(
+    rooms: &BTreeMap<usize, std::sync::Arc<crate::spawn::RoomCorners>>,
     textures: &BTreeMap<String, TextureIr>,
-) -> BTreeMap<usize, Vec<Option<Vec<[f32; 3]>>>> {
-    std::thread::scope(|scope| {
-        let work: Vec<_> = (meshes.rooms.iter())
-            .filter_map(|(model, room)| Some((model, room, &scene.models.get(*model)?.ir)))
-            .map(|(model, room, ir)| {
-                let trunks = room.trunks.as_deref().map(Vec::as_slice);
-                let job = scope
-                    .spawn(move || crate::room_flat_light::light(ir, &room.draw, trunks, textures));
-                (*model, job)
-            })
-            .collect();
-        (work.into_iter())
-            .map(|(model, job)| (model, job.join().unwrap_or(Vec::new())))
-            .collect()
-    })
+) -> RoomCornerLight {
+    let rooms: Vec<_> = rooms.iter().collect();
+    let light = kjk_game::viewer::par_map(&rooms, |(_, room)| {
+        let trunks = room.trunks.as_deref().map(Vec::as_slice);
+        crate::room_flat_light::light(&room.ir, &room.draw, trunks, textures)
+    });
+    rooms.iter().map(|(model, _)| **model).zip(light).collect()
 }
 
 /// Whether the texture `name` of `scene` is a lightmap the bake made, or the
@@ -221,6 +254,19 @@ fn part_light(scene: &LoadedScene, model: usize, part: usize) -> Option<&Vec<[f3
         .meshes
         .get(part)?
         .as_ref()
+}
+
+/// Whether the vertices of `range`, whose colours are the first of `colours`,
+/// show a light that anybody could tell from `light`.
+fn shows_other(colours: &[[f32; 4]], range: &LitRange, light: &[[f32; 3]]) -> bool {
+    let other = |shown: &[f32; 4], light: &[f32; 3]| {
+        (shown.iter().zip(light)).any(|(a, b)| (a - b).abs() > SAME_LIGHT)
+    };
+    match &range.corners {
+        None => colours.iter().zip(light).any(|(at, light)| other(at, light)),
+        Some(corners) => (colours.iter().zip(corners))
+            .any(|(at, corner)| light.get(*corner as usize).is_some_and(|light| other(at, light))),
+    }
 }
 
 /// Puts `light` in the colours of the vertices of `range`.
@@ -348,7 +394,7 @@ fn check(world: &World, new: &LoadedScene) -> Result<NewLight, String> {
     if meshes.rooms.keys().any(|model| *model >= new.models.len()) {
         return Err("a room with a light per corner is gone".into());
     }
-    let corners = room_corners(meshes, new, &new.textures);
+    let corners = room_corners(&meshes.rooms, &new.textures);
     // A room's mesh that takes a light per corner from the new lightmaps and
     // took none from the old, or the other way round, is drawn otherwise.
     let shown_corners: std::collections::BTreeSet<(usize, usize)> = (meshes.meshes.iter())

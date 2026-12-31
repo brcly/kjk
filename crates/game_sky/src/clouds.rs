@@ -274,7 +274,12 @@ impl Follow<'_, '_> {
         let shown = Shown {
             sky: sky.clone(),
             number: match &self.wanted.0 {
-                Some(before) if Arc::ptr_eq(&before.sky, sky) => before.number,
+                // Over a day each step makes another sky with the same clouds.
+                Some(before)
+                    if (before.sky.clouds.as_ref()).is_some_and(|held| held.same_shapes(clouds)) =>
+                {
+                    before.number
+                }
                 Some(before) => before.number + 1,
                 None => self.time.elapsed().as_nanos() as u64,
             },
@@ -839,7 +844,7 @@ fn make(
     let threads: TextureView;
     let mut base = Make::of(clouds, shown.ways, &shown.moment);
     let new_shapes = (made.patterns.as_ref())
-        .is_none_or(|(held, view)| held != clouds || *view != thin.texture_view.id());
+        .is_none_or(|(held, view)| !held.same_shapes(clouds) || *view != thin.texture_view.id());
     let moved = |a: Vec4, b: Vec4| {
         let way = |sun: Vec4| (sun.w > 0.5).then(|| sun.truncate());
         has_moved(way(a), way(b), 2.0)

@@ -2270,10 +2270,14 @@ impl<'t> Spawner<'t> {
         if self.keep_lit && room_flat_light.iter().any(Option::is_some) {
             self.light_meshes.rooms.insert(
                 self.light_model,
-                RoomCorners {
+                std::sync::Arc::new(RoomCorners {
+                    ir: asset_odyssey::model::ModelIr {
+                        meshes: Vec::new(),
+                        ..placed.ir.clone()
+                    },
                     draw: draw.to_vec(),
                     trunks: trunks.clone(),
-                },
+                }),
             );
         }
         for (part_index, part) in draw.iter().enumerate() {
@@ -4309,6 +4313,8 @@ pub struct LitRange {
 /// generated trunks.
 #[derive(Clone)]
 pub struct RoomCorners {
+    /// The room without its own meshes, for its nodes.
+    pub ir: asset_odyssey::model::ModelIr,
     pub draw: Vec<asset_odyssey::model::MeshIr>,
     pub trunks: Option<std::sync::Arc<Vec<Option<kjk_game::replacement::Trunk>>>>,
 }
@@ -4322,7 +4328,7 @@ pub struct BakedLightMeshes {
     /// The rooms whose meshes carry a light per corner, which the spawner
     /// reads from the baked lightmaps (`room_flat_light`), by the room's
     /// model's number in the scene.
-    pub rooms: BTreeMap<usize, RoomCorners>,
+    pub rooms: BTreeMap<usize, std::sync::Arc<RoomCorners>>,
     /// The rooms' meshes that keep their own look and take no light per
     /// corner under any bake (`room_flat_light::takes_light`), by the room's
     /// model's number and the mesh's.

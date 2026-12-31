@@ -227,6 +227,11 @@ struct ProbeList {
     // Secondary live sun (way with w 1 when present, and linear colour).
     sun2_way: vec4<f32>,
     sun2_colour: vec4<f32>,
+    // The light of the sky's high part and of its part near the horizon, as
+    // shares of their light at the hour the area was drawn for. `sky_high.w`
+    // is 1 at any other hour, else 0.
+    sky_high: vec4<f32>,
+    sky_low: vec4<f32>,
     entries: array<GpuProbe, 1024>,
     // The source of the room's light each model's shadow takes
     // (`light_probes.rs`'s `room_light`). The xyz part is the direction

@@ -151,7 +151,7 @@ pub(super) const DISPLAY: [Row; 6] = [
     )),
 ];
 
-pub(super) const QUALITY: [Row; 17] = [
+pub(super) const QUALITY: [Row; 18] = [
     row(
         "display.preset",
         strings::GRAPHICS_PRESET,
@@ -256,6 +256,12 @@ pub(super) const QUALITY: [Row; 17] = [
         strings::HEAT_HAZE,
         strings::HEAT_HAZE_HELP,
         Kind::Toggle(true),
+    ),
+    row(
+        "display.time_of_day",
+        strings::TIME_OF_DAY,
+        strings::TIME_OF_DAY_HELP,
+        Kind::Step(Values::Choice(TIMES_OF_DAY, "passing")),
     ),
 ];
 
@@ -610,6 +616,17 @@ pub(super) const GRASS_DENSITIES: &[(&str, &str)] = &[
 
 /// Volumetrics. Ultra is offered only on a card that traces rays, in an area
 /// with a fog grid (`offered`).
+/// The hours that the Time of Day row offers
+/// (`kjk_game::sky_now::TimeOfDay::VALUES`).
+pub(super) const TIMES_OF_DAY: &[(&str, &str)] = &[
+    ("passing", strings::TIME_PASSING),
+    ("original", strings::TIME_ORIGINAL),
+    ("morning", strings::TIME_MORNING),
+    ("noon", strings::TIME_NOON),
+    ("evening", strings::TIME_EVENING),
+    ("night", strings::TIME_NIGHT),
+];
+
 pub(super) const VOLUMETRICS: &[(&str, &str)] = &[
     ("off", strings::VOLUMETRICS_OFF),
     ("low", strings::VOLUMETRICS_LOW),
@@ -726,7 +743,8 @@ pub(super) fn lock(vm: &ViewModel, row: &Row) -> Option<&'static str> {
             | "display.dark_room_light"
             | "display.pbr"
             | "display.water"
-            | "display.soft_particles",
+            | "display.soft_particles"
+            | "display.time_of_day",
             _,
         ) => needs(enhanced, strings::NEEDS_ENHANCED),
         ("display.pbr_specular", _) => needs(enhanced, strings::NEEDS_ENHANCED).or(needs(

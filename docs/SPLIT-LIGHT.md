@@ -55,6 +55,14 @@ The suns' direct light comes from the ray-traced direct light, and only where th
 - **Leaves** and other sheets with a see-through texture stop the sun with the outline of the texture (`leaf_outline.rs`). A ray cannot read a texture. The outline is as fine as the soft edge of a shadow needs, at least 4 cm a texel. A sheet with finer parts than that, such as a tuft of grass, throws no shadow.
 - Meshes with a lightmap of a room without walkable ground stop the sun as well. The rooms of the sky never do.
 
+## A day that passes
+
+A sky file with a `[day]` moves the sun all the time ([SKY.md](SKY.md)). A sun or moon whose colour is zero does not count when the nearest sets are chosen.
+
+The game adds up the new light beside the frames. It also works out the light of each corner of the rooms' meshes there. It then sends at most 4 MB of lightmaps in one frame and changes one mesh in one frame, because each changed mesh makes its ray tracing shape again. The tree crowns also work out their light beside the frames.
+
+These numbers come from the grassland of Dantooine on an RTX 4070 Ti SUPER at 1280 by 720, limited to 60 frames per second. At 30 seconds of the day in each real second, the slowest frame took 98 ms before this change and 23 ms after it.
+
 ## Clouds
 
 `game_sky` calls `SkyNow::set_clouds` with the shares of the light that clouds let through: of the suns' bounced light, and of the sky's two parts, by colour. The shares follow the clouds over about 40 seconds and change in steps of 2%, because each step adds the lightmaps up again. The first shares of an area are taken at once.

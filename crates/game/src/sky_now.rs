@@ -7,6 +7,7 @@
 //! `SkyNow` starts from the area's sky (`SceneSky`): its sky file's suns, or
 //! without a file the suns its bake was made with. It takes them again when
 //! the area or its sky file changes. Whatever moves a sun writes `SkyNow`.
+//! `turn_day` does so for a sky file with a `[day]`.
 
 use std::fmt::Write as _;
 use std::sync::Arc;
@@ -211,6 +212,8 @@ pub enum Reader {
     NightEye,
     /// The sand that the wind blows off high edges.
     BlownSand,
+    /// Seeds, insects and the lights of the night.
+    SmallLife,
     /// kjk Studio's Sky window.
     Editor,
     /// The baked light of an area whose bake holds it in parts, added up
@@ -219,7 +222,7 @@ pub enum Reader {
 }
 
 impl Reader {
-    pub const ALL: [Reader; 21] = [
+    pub const ALL: [Reader; 22] = [
         Reader::Surfaces,
         Reader::Particles,
         Reader::TracedSuns,
@@ -239,6 +242,7 @@ impl Reader {
         Reader::Ships,
         Reader::NightEye,
         Reader::BlownSand,
+        Reader::SmallLife,
         Reader::Editor,
         Reader::BakedLight,
     ];
@@ -255,6 +259,9 @@ pub struct SkyNow {
     /// The area's sky file, when it has one. The game's lamps then never
     /// stand in for a sun.
     file: Option<Arc<Sky>>,
+    /// The sky file as it was loaded, the sky's light then, and the hour that
+    /// `file` shows. Only an area whose sky has a day has them.
+    day: Option<DayNow>,
     /// Counts the changes of the suns.
     revision: u64,
     /// The revision each reader read last, 0 for one that does not run. The
@@ -269,6 +276,7 @@ impl Default for SkyNow {
             soft: None,
             clouds: Clouds::default(),
             file: None,
+            day: None,
             revision: 1,
             reads: Default::default(),
         }
@@ -386,6 +394,80 @@ impl SkyNow {
         self.soft = sky.baked_light();
         self.clouds = Clouds::default();
         self.set_suns(sky.suns());
+        self.day = (sky.file.as_ref())
+            .filter(|file| file.day.is_some())
+            .map(|file| DayNow {
+                loaded: file.clone(),
+                soft: self.soft,
+                hour: None,
+            });
+    }
+
+    /// The hour that the sky shows, in an area whose sky has a day.
+    pub fn hour(&self) -> Option<f64> {
+        self.day.as_ref()?.hour
+    }
+
+    /// Turns the sky to `hour`. It does nothing in an area whose sky has no
+    /// day.
+    pub fn set_hour(&mut self, hour: f64) {
+        let Some(day) = &mut self.day else { return };
+        let Some((sky, lamps)) = day.loaded.at(hour) else {
+            return;
+        };
+        day.hour = Some(hour);
+        let now = soft_level(&sky) / soft_level(&day.loaded).max(Vec3::splat(1e-6));
+        let soft = day.soft;
+        let sun = |light: &crate::sky_file::Light| Sun {
+            way: light.way(),
+            colour: light.linear(),
+        };
+        let suns = Suns {
+            first: sky.lights.first().map(sun),
+            second: sky.lights.get(1).map(sun),
+            curve: self.suns.curve,
+        };
+        self.file = Some(Arc::new(sky));
+        self.set_suns(suns);
+        if let Some(soft) = soft {
+            self.set_soft(soft.sky_high * now, soft.sky_low * now, lamps as f32);
+        }
+    }
+
+    /// The linear light of the sky's high part and of its part near the
+    /// horizon, as shares of their light at the hour that the area was drawn
+    /// for. The w part of the first rises from 0 to 1 within 90 minutes of
+    /// that hour. A surface that mirrors a cube map of that hour reads this.
+    pub fn sky_share(&self) -> [Vec4; 2] {
+        let still = [Vec4::new(1.0, 1.0, 1.0, 0.0), Vec4::ONE];
+        let Some((day, hour)) = self.day.as_ref().and_then(|day| Some((day, day.hour?))) else {
+            return still;
+        };
+        let Some(times) = &day.loaded.day else {
+            return still;
+        };
+        let both = |sky: &Sky| {
+            let level = soft_level(sky);
+            BakedLight {
+                suns: Suns::default(),
+                sky_high: level,
+                sky_low: level,
+                lamps: 1.0,
+            }
+        };
+        // Without a bake in parts, the sky file says how its light changes.
+        let (now, then) = match (self.soft, day.soft, self.file.as_deref()) {
+            (Some(now), Some(then), _) => (now, then),
+            (_, _, Some(file)) => (both(file), both(&day.loaded)),
+            _ => return still,
+        };
+        let apart = (hour - times.drawn_at).rem_euclid(24.0);
+        let away = (apart.min(24.0 - apart) / 1.5).clamp(0.0, 1.0) as f32;
+        let share = |now: Vec3, then: Vec3| now / then.max(Vec3::splat(1e-6));
+        [
+            (share(now.sky_high, then.sky_high) * self.clouds.sky_high).extend(away),
+            (share(now.sky_low, then.sky_low) * self.clouds.sky_low).extend(1.0),
+        ]
     }
 
     /// The readers that have read the suns, and whether each has read them
@@ -396,6 +478,21 @@ impl SkyNow {
             (read > 0).then_some((reader, read == self.revision))
         })
     }
+}
+
+/// The linear light of a sky file's whole sky.
+fn soft_level(sky: &Sky) -> Vec3 {
+    sky.soft_light.map_or(Vec3::ONE, |soft| {
+        Vec3::from_array(soft.map(|part| part as f32)).powf(crate::stored_fill::GAMMA)
+    })
+}
+
+/// The day of the shown area.
+#[derive(Clone, Debug)]
+struct DayNow {
+    loaded: Arc<Sky>,
+    soft: Option<BakedLight>,
+    hour: Option<f64>,
 }
 
 /// The way (game space) toward a light at `bearing` degrees counterclockwise
@@ -441,7 +538,7 @@ impl Plugin for SkyNowPlugin {
         app.init_resource::<SkyNow>().add_systems(
             Update,
             (
-                (follow_scene, take_asked_sun)
+                (follow_scene, turn_day, take_asked_sun)
                     .chain()
                     .in_set(SkySet)
                     .before(crate::scene::SceneSpawn),
@@ -483,6 +580,76 @@ pub fn follow_scene(
         sky.baked_light(),
     ));
     now.take(sky);
+}
+
+/// The least change of the hour that turns the sky, 0.03 degrees of it.
+const HOUR_STEP: f64 = 0.002;
+
+/// Turns the sky of an area whose sky file has a day. The game's clock gives
+/// the hour, which a save keeps and which every player of a game shares. The
+/// setting `display.time_of_day` and the console command `hour` hold another.
+fn turn_day(
+    presented: Option<Res<crate::sim_host::PresentedSnapshot>>,
+    visual: Option<Res<crate::visual_settings::VisualSettings>>,
+    asked: Option<Res<console::HourRequest>>,
+    time: Res<Time<Real>>,
+    mut asked_since: Local<f64>,
+    mut now: ResMut<SkyNow>,
+) {
+    if (asked.as_ref()).is_some_and(|asked| asked.is_changed()) {
+        *asked_since = time.elapsed_secs_f64();
+    }
+    let Some(day) = (now.day.as_ref()).and_then(|day| day.loaded.day.clone()) else {
+        return;
+    };
+    let clock = || {
+        let ms = presented.map_or(0.0, |shown| crate::sim_host::view_ms(&shown.0));
+        day.hour(ms / 1000.0)
+    };
+    let hour = match asked.map(|asked| *asked) {
+        Some(console::HourRequest { hour, speed }) if hour.is_some() || speed > 0.0 => {
+            let gone = time.elapsed_secs_f64() - *asked_since;
+            (hour.unwrap_or(day.start) + gone * speed / 3600.0).rem_euclid(24.0)
+        }
+        _ => match crate::visual_settings::active(visual.as_deref()).time_of_day {
+            TimeOfDay::Passing => clock(),
+            TimeOfDay::Original => day.drawn_at,
+            TimeOfDay::Hour(hour) => f64::from(hour),
+        },
+    };
+    let step = (now.hour()).map(|shown| (shown - hour).abs());
+    if step.is_none_or(|step| step.min(24.0 - step) >= HOUR_STEP) {
+        now.set_hour(hour);
+    }
+}
+
+/// Which hour the sky of an area with a day shows (`display.time_of_day`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TimeOfDay {
+    /// The game's clock.
+    #[default]
+    Passing,
+    /// The hour of KOTOR's own sky.
+    Original,
+    /// Always the same hour.
+    Hour(u8),
+}
+
+impl TimeOfDay {
+    /// The setting's values, in the order of the menu.
+    pub const VALUES: [&'static str; 6] =
+        ["passing", "original", "morning", "noon", "evening", "night"];
+
+    pub fn from_setting(value: Option<&str>) -> TimeOfDay {
+        match value {
+            Some("original") => TimeOfDay::Original,
+            Some("morning") => TimeOfDay::Hour(7),
+            Some("noon") => TimeOfDay::Hour(12),
+            Some("evening") => TimeOfDay::Hour(18),
+            Some("night") => TimeOfDay::Hour(0),
+            _ => TimeOfDay::Passing,
+        }
+    }
 }
 
 /// Moves the first sun where a script asked for it (`sun X Y Z`).
@@ -532,6 +699,7 @@ fn state_facts(now: Res<SkyNow>, mut facts: ResMut<console::DumpFacts>) {
         "sky".into(),
         serde_json::json!({
             "file": now.file.is_some(),
+            "hour": now.hour(),
             "suns": now.suns.iter().map(sun).collect::<Vec<_>>(),
             "revision": now.revision,
             "readers": names(current),

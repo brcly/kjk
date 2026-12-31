@@ -187,7 +187,13 @@ impl Index {
                 sunlit: 0.0,
             });
         }
-        let now: Vec<Sun> = light.suns.iter().collect();
+        // A sun that has set, or a moon by day, stands somewhere but gives
+        // nothing. Its place then says nothing of which set to take.
+        let gives = |sun: &Sun| sun.colour.max_element() > 0.0;
+        let mut now: Vec<Sun> = light.suns.iter().filter(gives).collect();
+        if now.is_empty() {
+            now.extend(light.suns.first);
+        }
         let all = |suns: &[Sun]| suns.iter().map(|sun| sun.colour).sum::<Vec3>();
         for (set, share) in self.nearest(&now) {
             let Kind::Suns(made) = &self.sets[set].kind else {

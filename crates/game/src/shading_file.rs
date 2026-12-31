@@ -217,6 +217,9 @@ shading! {
         leaf_shine_plain: [0.92, 0.92, 0.92],
         /// How much greyer the leaves are than their picture.
         leaf_grey: [0.0],
+        /// The light that a leaf under open sky takes from the whole sky, beside
+        /// the light of its host. It is linear and follows the hour.
+        leaf_sky: [0.0, 0.0, 0.0],
     }
 }
 

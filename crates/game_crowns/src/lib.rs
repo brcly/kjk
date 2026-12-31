@@ -120,7 +120,10 @@ struct Now {
     /// The sun that the twigs' light was worked out for, and the probes.
     sun: [Vec3; 2],
     /// What the level lets through of these suns, once it is worked out.
-    outside: Option<Task<outside::Outside>>,
+    /// The light of the twigs and the wood for moved suns, on its way.
+    coming: Option<Task<(Vec<crown::shapes::Four>, Vec<crown::shapes::Four>)>>,
+    /// The level past the crowns, for the suns' rays.
+    level: Option<Arc<Vec<outside::Solid>>>,
     probes: std::sync::Weak<kjk_game::light_probes::AreaProbes>,
 }
 
@@ -247,7 +250,8 @@ fn spawn(
         around,
         clock,
         sun: [Vec3::ZERO; 2],
-        outside: None,
+        coming: None,
+        level: None,
         probes: std::sync::Weak::new(),
     });
 }
@@ -300,10 +304,16 @@ fn relight(
     };
     let ways = [way(suns.first), way(suns.second)];
     let mut light = None;
-    // A third of a degree cannot be seen in the crown.
-    if (ways.iter().zip(&now.sun)).any(|(a, b)| a.distance(*b) > 0.006) {
+    // A third of a degree cannot be seen in the crown. A sun that moves all
+    // day finds the work for its last place still running, and waits for it.
+    if now.coming.is_none() && (ways.iter().zip(&now.sun)).any(|(a, b)| a.distance(*b) > 0.006) {
+        // The crowns show the light they had until the new one is worked out.
+        if now.sun == [Vec3::ZERO; 2] {
+            light = Some(light::lit(&now.area, ways, None));
+        }
         now.sun = ways;
-        let (area, level) = (now.area.clone(), outside::solid(loaded));
+        let level = now.level.get_or_insert_with(|| Arc::new(outside::solid(loaded)));
+        let (area, level) = (now.area.clone(), level.clone());
         let work = async move {
             let started = std::time::Instant::now();
             let outside = outside::of(&area, &level, ways);
@@ -311,18 +321,13 @@ fn relight(
                 "crowns: the suns past the level took {:?}",
                 started.elapsed()
             );
-            outside
+            light::lit(&area, ways, Some(&outside))
         };
-        now.outside = Some(AsyncComputeTaskPool::get().spawn(work));
-        light = Some(light::lit(&now.area, ways, None));
+        now.coming = Some(AsyncComputeTaskPool::get().spawn(work));
     }
-    if let Some(outside) = now
-        .outside
-        .as_mut()
-        .and_then(|task| block_on(poll_once(task)))
-    {
-        now.outside = None;
-        light = Some(light::lit(&now.area, now.sun, Some(&outside)));
+    if let Some(made) = (now.coming.as_mut()).and_then(|task| block_on(poll_once(task))) {
+        now.coming = None;
+        light = Some(made);
     }
     if let Some((twigs, wood)) = light {
         for (handle, all) in [(&now.twigs, twigs), (&now.wood, wood)] {

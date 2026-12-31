@@ -143,7 +143,7 @@ seed = 1                             # another whole number gives another face; 
 - The game makes the face of each body once, as a small picture, when the area loads or when its size, `plains`, `craters`, `relief`, `wear`, `cracks` or `seed` changes. This runs in the background, and the body is a plain ball until its picture is ready. The game lights the picture from where the sun stands, so the phase can change without a new picture.
 - The lit side is shaded as the Earth's moon is, which is covered in dust. A full moon is almost evenly bright, and craters throw the longest shades where day meets night. `[[moon]]`, which gives light, keeps its simpler face.
 - `plains_colour` is also the colour of the cracks. A moon of ice has few craters, no plains and a light surface, such as `craters = 0.1`, `plains = 0`, `wear = 0.85` and `cracks = 1`.
-- A body hides the stars behind it, and a later body of the file stands in front of an earlier one. The discs of the suns are drawn over all bodies.
+- A body hides the stars behind it, and a later body of the file stands in front of an earlier one. The stars fade out as the air grows bright, so by day the dark side of a body has the colour of the sky. The discs of the suns are drawn over all bodies.
 - The ground hides the part of a body that is below the horizon.
 
 ### Clouds
@@ -235,6 +235,35 @@ The ground beyond the area is a flat plain that is lit by the suns and veiled by
 `game_sky` works the air out into four small tables on the graphics card, after Hillaire's method (EGSR 2020). It makes a table again only when a number it depends on has changed. A sky that stands still costs one texture read for each pixel of sky. A moving sun makes two of the tables again in each frame.
 
 The sky writes no depth. Every other pass sees empty sky there.
+
+## The day
+
+A sky file with a `[day]` lets the hours pass. The sky needs `draw = "calculated"`, one `[[sun]]` and no `[[moon]]`. The rest of the file is the sky at the hour `drawn_at`. The sun and every `[[body]]` turn around the `pole` once in 24 hours. The stars turn with them.
+
+```toml
+[day]
+drawn_at = 17.06          # the hour at which the sky stands as the file has it
+start = 17.06             # the hour at which a new game begins
+minutes_per_hour = 2.0    # real minutes that an hour lasts
+pole = [-0.82, 0.01, 0.57]
+
+[day.moon]                # a [[body]] that lights the night
+body = 1                  # its number in the file, from 1
+colour = [0.2, 0.2, 0.3]
+
+[[day.look]]              # the colours with the sun at one height
+sun_deg = 3
+sun = [1.0, 0.6, 0.3]
+soft_light = [0.3, 0.3, 0.4]
+```
+
+A `[[day.look]]` holds the colours for one height of the sun. The entries go from a low sun to a high one, and the game mixes the two nearest. An entry takes `sun`, `soft_light`, `fog_colour`, `top`, `zenith`, `horizon` and `clouds` as colours. It takes `top_strength`, `zenith_strength`, `horizon_strength`, `stars`, `dust`, `moon` and `lamps` as numbers. `moon` and `lamps` are the shares of their light that the moon and the area's lamps give. A key that an entry leaves out has the value of the rest of the file. `moon` is then 0 and `lamps` is 1.
+
+The hour is `start` plus the time on the game's clock. A save keeps this clock, and all players of a game share it. Every area of a planet needs the same `start` and `minutes_per_hour`, so that the hour does not change at a border.
+
+The setting `display.time_of_day` holds an hour. It takes `passing`, `original`, `morning`, `noon`, `evening` and `night`. The console command `hour 21.5` holds an hour too. `hour 21.5 600` lets the day run from there, with 600 seconds of the day in each real second. `hour run` gives the sky back to the game's clock.
+
+The surfaces follow the hour only when the area has a split bake with sets for several places of the sun and the moon ([SPLIT-LIGHT.md](SPLIT-LIGHT.md)).
 
 ## Ships
 

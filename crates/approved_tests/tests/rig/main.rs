@@ -22,6 +22,7 @@ mod room_parts;
 mod rock_materials;
 mod sand_relief;
 mod shared_models;
+mod sky_day;
 mod sky_files;
 mod split_light;
 mod studio_baselines;

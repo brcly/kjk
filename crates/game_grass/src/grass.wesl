@@ -56,6 +56,7 @@ struct HangLook {
     leaf_shine: vec4<f32>,
     leaf_shine_plain: vec4<f32>,
     leaf_grey: vec4<f32>,
+    leaf_sky: vec4<f32>,
 }
 
 struct GrassParams {
@@ -144,6 +145,8 @@ struct ProbeHead {
     sun_curve: vec4<f32>,
     sun2_way: vec4<f32>,
     sun2_colour: vec4<f32>,
+    sky_high: vec4<f32>,
+    sky_low: vec4<f32>,
 }
 @group(constants::MATERIAL_BIND_GROUP) @binding(6) var<storage, read> probes: ProbeHead;
 
@@ -3017,7 +3020,8 @@ fn fragment(in: Varyings, @builtin(front_facing) front_facing: bool) -> @locatio
 
     var colour: vec3<f32>;
     if is_linear_lightmap {
-        let base_rad = max(mapped, vec3<f32>(0.0)) * hang_bright;
+        let open_sky = grass.hang.leaf_sky.rgb * mix(probes.sky_low.rgb, probes.sky_high.rgb, 0.5) * sky_gate;
+        let base_rad = max(mapped, vec3<f32>(0.0)) * hang_bright + open_sky;
         var lightmap = base_rad * decode_22(vec3<f32>(shape_val));
         if grass.flash_at.w > 0.0 {
             lightmap = lightmap + decode_22(lit);

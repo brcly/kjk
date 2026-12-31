@@ -18,7 +18,7 @@ import bevy_pbr::render::mesh_view_bindings::{view, globals};
 @if(FALL_SHEET) import kjk::odyssey_helpers::{view_distance};
 @if(FALL_SHEET && VIEW_TRANSMISSION_TEXTURE) import bevy_pbr::render::mesh_view_bindings::{view_transmission_texture, view_transmission_sampler};
 import kjk::tone::{decode_22};
-import kjk::odyssey_bindings::{LUMA, base_sampler, base_texture, lights, params, water_spectrum_sampler};
+import kjk::odyssey_bindings::{LUMA, base_sampler, base_texture, lights, params, probe_list, water_spectrum_sampler};
 import kjk::odyssey_brdf::{ggx_spec};
 @if(FALL_FEET) import kjk::odyssey_water_river::{river_now};
 
@@ -724,7 +724,10 @@ fn fall_sheet(
     let tex_luma = max(dot(texel_lin, LUMA), 0.04);
     let raw_light = clamp(dot(lit_lin, LUMA) / tex_luma, 0.08, 3.0);
     // Softly compress coarse room-lightmap quad seams while keeping true area illumination.
-    let light_level = mix(raw_light, pow(raw_light, 0.48) * 0.94, 0.68);
+    // The night of an area with a day dims the water as it dims the sky. A
+    // fall whose texture shines by itself would glow in the dark.
+    let night = clamp(dot(probe_list.sky_high.rgb, LUMA), 0.10, 1.0);
+    let light_level = mix(raw_light, pow(raw_light, 0.48) * 0.94, 0.68) * night;
     let light_rgb = mix(vec3<f32>(light_level), lit_lin / tex_luma * (light_level / max(raw_light, 0.05)), 0.32);
 
     let has_sun = lights.sun_pos_valid.w > 0.5;

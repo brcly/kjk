@@ -226,6 +226,8 @@ pub struct VisualSettings {
     pub soft_particles: bool,
     /// Whether hot air may bend the picture (`game_heat`).
     pub heat_haze: bool,
+    /// The hour of an area whose sky has a day.
+    pub time_of_day: crate::sky_now::TimeOfDay,
     pub rt_direct: RtDirectMode,
     pub rt_gi: bool,
     pub rt_gi_strength: f32,
@@ -257,6 +259,7 @@ impl VisualSettings {
             volumetrics_strength: 1.0,
             soft_particles: true,
             heat_haze: true,
+            time_of_day: crate::sky_now::TimeOfDay::Passing,
             rt_direct: RtDirectMode::Off,
             rt_gi: false,
             rt_gi_strength: 1.0,

@@ -210,6 +210,8 @@ struct ProbeList {
     sun_curve: vec4<f32>,
     sun2_way: vec4<f32>,
     sun2_colour: vec4<f32>,
+    sky_high: vec4<f32>,
+    sky_low: vec4<f32>,
     entries: array<GpuProbe, 1024>,
     room_lights: array<vec4<f32>, 1024>,
 }

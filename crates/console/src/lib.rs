@@ -185,6 +185,14 @@ pub struct CameraRequest(pub Option<CameraPose>);
 #[derive(Resource, Debug)]
 pub struct SunRequest(pub [f32; 3]);
 
+/// The hour that a script holds the sky at, and how many seconds of the day
+/// pass in a real one from then on. Without an hour the game's clock has it.
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct HourRequest {
+    pub hour: Option<f64>,
+    pub speed: f64,
+}
+
 /// States other plugins publish for `wait <state>` (`world`, `loading`).
 #[derive(Resource, Default, Debug)]
 pub struct States(pub BTreeMap<String, bool>);
@@ -756,6 +764,10 @@ fn run_queue(
             Command::Crash => panic!("crash requested"),
             Command::Camera(pose) => camera.0 = Some(*pose),
             Command::Sun(way) => commands.insert_resource(SunRequest(*way)),
+            Command::Hour(asked) => commands.insert_resource(HourRequest {
+                hour: asked.map(|(hour, _)| hour),
+                speed: asked.map_or(0.0, |(_, speed)| speed),
+            }),
             Command::Path(playing) => {
                 path.0 = playing.clone();
                 if playing.is_some() {
@@ -937,6 +949,7 @@ fn run_queue(
         Command::Dump(_)
         | Command::Anim(_)
         | Command::Sun(_)
+        | Command::Hour(_)
         | Command::Clip
         | Command::Ui(_)
         | Command::Vfx(_)

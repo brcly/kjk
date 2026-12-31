@@ -25,6 +25,8 @@ struct Dome {
     // x the brightest star, y the share of the cells that hold one, z the
     // galaxy's band, w the sine of the height where the air hides them.
     stars: vec4<f32>,
+    // The turn (a quaternion) from a way in the sky to its place among the stars.
+    star_turn: vec4<f32>,
 }
 
 struct Body {
@@ -44,6 +46,8 @@ struct Body {
 // What a full slope and a full brightness of a face stand for (`surface.rs`).
 const SLOPE: f32 = 1.0;
 const BRIGHTEST: f32 = 2.0;
+// The brightness of the air through which half of the stars' light shows.
+const STARS_HALF: f32 = 0.03;
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> dome: Dome;
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var sky_tex: texture_2d<f32>;
@@ -103,8 +107,10 @@ const STAR_CELLS: f32 = 110.0;
 
 /// The stars and the galaxy's band. A cell of a cube around the eye holds one
 /// star at most, well inside it, so no pixel looks at a neighbouring cell.
-fn star_light(way: vec3<f32>) -> vec3<f32> {
-    let clear = smoothstep(0.0, dome.stars.w, way.y);
+fn star_light(seen: vec3<f32>) -> vec3<f32> {
+    let clear = smoothstep(0.0, dome.stars.w, seen.y);
+    let turn = dome.star_turn;
+    let way = seen + 2.0 * cross(turn.xyz, cross(turn.xyz, seen) + turn.w * seen);
     let pixel = max(length(fwidth(way)) * 0.7, 1e-5);
     if clear <= 0.0 || (dome.stars.x <= 0.0 && dome.stars.z <= 0.0) {
         return vec3<f32>(0.0);
@@ -132,6 +138,13 @@ fn star_light(way: vec3<f32>) -> vec3<f32> {
         light += hue * dome.stars.x * bright * exp(-off * off);
     }
     return light * clear;
+}
+
+/// How much of the stars shows through air as bright as `air`. The sky of the
+/// day is far brighter than they are, and the eye sees none of them.
+fn stars_seen(air: vec3<f32>) -> f32 {
+    let over = dot(air, vec3<f32>(0.2126, 0.7152, 0.0722)) / STARS_HALF;
+    return 1.0 / (1.0 + over * over);
 }
 
 fn sun_light(way: vec3<f32>, sun: vec4<f32>, disc: vec4<f32>, glare: vec4<f32>, half_width: f32, moon: bool) -> vec3<f32> {
@@ -207,7 +220,7 @@ fn fragment(in: Varyings) -> @location(0) vec4<f32> {
     var light = air;
     light += sun_light(way, dome.way1, dome.disc1, dome.glare1, dome.more.x, dome.more.w == 1.0 || dome.more.w == 3.0);
     light += sun_light(way, dome.way2, dome.disc2, dome.glare2, dome.more.y, dome.more.w >= 2.0);
-    light += over_bodies(way, star_light(way));
+    light += over_bodies(way, star_light(way) * stars_seen(air));
 @if(SKY_CLOUDS) {
     // The clouds stand in front of the suns, the moons and the stars.
     let up = z_up(way);

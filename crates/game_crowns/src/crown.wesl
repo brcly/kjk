@@ -298,6 +298,8 @@ struct ProbeHead {
     sun_curve: vec4<f32>,
     sun2_way: vec4<f32>,
     sun2_colour: vec4<f32>,
+    sky_high: vec4<f32>,
+    sky_low: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(5) var<storage, read> around: array<vec4<f32>>;

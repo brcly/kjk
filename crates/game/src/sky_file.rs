@@ -13,6 +13,7 @@ use bevy::math::Vec3;
 use toml_edit::{DocumentMut, Item, Table};
 
 pub mod clouds;
+pub mod day;
 pub mod flash;
 pub mod flight;
 pub mod ship_model;
@@ -237,6 +238,9 @@ pub struct Stars {
     pub band: f64,
     /// How far over the horizon the air hides them, in degrees.
     pub from_deg: f64,
+    /// How far the stars have turned with the sky's day, as the numbers x, y,
+    /// z and w of a quaternion (game space).
+    pub turned: [f64; 4],
 }
 
 impl Default for Stars {
@@ -246,6 +250,7 @@ impl Default for Stars {
             amount: 0.2,
             band: 0.0,
             from_deg: 12.0,
+            turned: [0.0, 0.0, 0.0, 1.0],
         }
     }
 }
@@ -316,6 +321,8 @@ pub struct Sky {
     pub clouds: Option<clouds::Clouds>,
     /// The ships that fly over the area.
     pub traffic: traffic::Traffic,
+    /// How the sky changes over a day. Without it the sky stands still.
+    pub day: Option<day::Day>,
 }
 
 impl Default for Sky {
@@ -343,6 +350,7 @@ impl Default for Sky {
             night_eye: NightEye::default(),
             clouds: None,
             traffic: traffic::Traffic::default(),
+            day: None,
         }
     }
 }
@@ -385,6 +393,7 @@ impl Sky {
             "clouds",
             "ship",
             "lane",
+            "day",
         ];
         known(table, "", &top_keys)?;
         let mut lights = Vec::new();
@@ -503,6 +512,7 @@ impl Sky {
             eye.colour("colour", &mut sky.night_eye.colour)?;
             eye.done()?;
         }
+        sky.day = day::Day::of(table, &sky)?;
         Ok(sky)
     }
 

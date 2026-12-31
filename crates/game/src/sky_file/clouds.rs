@@ -238,6 +238,17 @@ impl Thin {
 const THIN_FASTER: f64 = 1.35;
 
 impl Clouds {
+    /// Whether `other` has the same shapes. The hue of the light on them may
+    /// differ, which changes over a day.
+    pub fn same_shapes(&self, other: &Clouds) -> bool {
+        let hue = self.sun_colour;
+        let other = Clouds {
+            sun_colour: hue,
+            ..other.clone()
+        };
+        *self == other
+    }
+
     /// What a kilometre of cloud takes out of the light.
     pub fn thickness(&self) -> f64 {
         self.kind.thickness() * self.density

@@ -133,6 +133,7 @@ struct DomeParams {
     glare2: Vec4,
     more: Vec4,
     stars: Vec4,
+    star_turn: Vec4,
 }
 
 /// A body that is only seen (`Body` in `sky_dome.wesl`).
@@ -340,6 +341,11 @@ fn dome_params(sky: &Sky, suns: &Suns, linear: bool) -> DomeParams {
             stars.band as f32,
             (stars.from_deg as f32).to_radians().sin(),
         ),
+        // The way back, from Bevy's axes.
+        star_turn: {
+            let [x, y, z, w] = stars.turned.map(|part| part as f32);
+            Vec4::new(-x, -z, y, w)
+        },
     }
 }
 

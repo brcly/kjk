@@ -1129,7 +1129,11 @@ fn tufts_need(held: &Suns, now: &Suns) -> bool {
         .iter()
         .any(|(held, now)| {
             kjk_game::sky_now::has_moved(held.map(|s| s.way), now.map(|s| s.way), 2.0)
-                || held.map(|s| s.colour) != now.map(|s| s.colour)
+                || held.map(|s| s.colour).is_none_or(|held| {
+                    // Over a day the light changes a little all the time.
+                    let now = now.map_or(Vec3::ZERO, |now| now.colour);
+                    (held - now).abs().max_element() > 0.05 * held.max_element().max(0.02)
+                }) && now.is_some()
         })
 }
 

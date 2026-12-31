@@ -1746,7 +1746,7 @@ fn model_fx_byte_size(fx: &ModelFx) -> usize {
 }
 
 /// The session crate's parallel map, which keeps the results in order.
-pub(crate) use session::par_map;
+pub use session::par_map;
 
 pub fn texture(resolver: &Resolver, name: &str) -> Option<TextureIr> {
     texture_arc(resolver, name).map(|arc| (*arc).clone())

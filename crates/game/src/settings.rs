@@ -1908,6 +1908,7 @@ fn page_keys(page: &str) -> &'static [&'static str] {
             ANISOTROPY,
             CLOTH,
             "display.heat_haze",
+            "display.time_of_day",
         ],
         "options_graphics_lighting" => &[
             "display.tonemap",
@@ -3091,6 +3092,7 @@ impl Settings {
             ),
             soft_particles: bool_or("display.soft_particles", true),
             heat_haze: bool_or("display.heat_haze", true),
+            time_of_day: crate::sky_now::TimeOfDay::from_setting(get("display.time_of_day")),
             rt_direct: crate::render_options::rt_direct_mode_from(true, get("display.rt_direct")),
             rt_gi: bool_or("display.rt_gi", true),
             rt_gi_strength: f32_or("display.rt_gi_strength", 1.0, RT_GI_RANGE.0, RT_GI_RANGE.1),

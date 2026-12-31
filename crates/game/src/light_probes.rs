@@ -555,14 +555,14 @@ impl AreaProbes {
     /// light. A room without any there keeps its own.
     pub fn relit(
         &self,
-        rooms: &[RoomView],
+        rooms: &[String],
         baked: Vec<BakedProbe>,
         placeables: BTreeMap<usize, std::sync::Arc<crate::placeable_light::BakedPlaceable>>,
     ) -> AreaProbes {
         let mut found: Vec<Vec<Probe>> = vec![Vec::new(); rooms.len()];
         for probe in baked {
             if let Some(room) =
-                (rooms.iter()).position(|room| room.name.eq_ignore_ascii_case(&probe.room))
+                (rooms.iter()).position(|room| room.eq_ignore_ascii_case(&probe.room))
             {
                 found[room].push(probe.placed());
             }
@@ -1762,6 +1762,11 @@ pub struct ProbeList {
     /// Secondary live sun (way with w 1 when present, and linear colour).
     pub sun2_way: Vec4,
     pub sun2_colour: Vec4,
+    /// The light of the sky's high part and of its part near the horizon, as
+    /// shares of what they give at the hour that the area was drawn for
+    /// (`SkyNow::sky_share`). `sky_high`'s w is 1 at any other hour, else 0.
+    pub sky_high: Vec4,
+    pub sky_low: Vec4,
     pub entries: [GpuProbe; PROBE_SLOTS],
     pub room_lights: [Vec4; PROBE_SLOTS],
     /// The light from above and from below in each room (`AreaProbes::sides`).
@@ -1786,6 +1791,8 @@ impl Default for ProbeList {
             sun_curve: Vec4::ZERO,
             sun2_way: Vec4::ZERO,
             sun2_colour: Vec4::ZERO,
+            sky_high: Vec4::new(1.0, 1.0, 1.0, 0.0),
+            sky_low: Vec4::ONE,
             entries: [GpuProbe::default(); PROBE_SLOTS],
             room_lights: [Vec4::ZERO; PROBE_SLOTS],
             room_sides: [GpuSides::default(); VIS_ROOMS],
@@ -2168,7 +2175,7 @@ fn light_objects(
     cameras: Query<&GlobalTransform, With<crate::scene::FlyCamera>>,
     mut state: Local<ProbeState>,
     mut last_rev: Local<u64>,
-    mut last_sun: Local<Option<[Vec4; 5]>>,
+    mut last_sun: Local<Option<[Vec4; 7]>>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
     mut facts: ResMut<DumpFacts>,
     (room_objects, mut commands, swapped, sky): (
@@ -2368,7 +2375,16 @@ fn light_objects(
         (Some(_), Some(curve)) => curve.extend(0.0),
         (Some(_), None) => Vec4::new(0.0, 0.0, 0.0, 1.0),
     };
-    let sun_pack = [sun_way, sun_colour, sun_curve, sun2_way, sun2_colour];
+    let [sky_high, sky_low] = sky.sky_share();
+    let sun_pack = [
+        sun_way,
+        sun_colour,
+        sun_curve,
+        sun2_way,
+        sun2_colour,
+        sky_high,
+        sky_low,
+    ];
     if *last_sun != Some(sun_pack) {
         *last_sun = Some(sun_pack);
         changed = true;
@@ -2382,6 +2398,8 @@ fn light_objects(
             sun_curve,
             sun2_way,
             sun2_colour,
+            sky_high,
+            sky_low,
             room_sides: std::array::from_fn(|room| {
                 (state.sides.get(room)).map_or(GpuSides::default(), |sides| *sides)
             }),
