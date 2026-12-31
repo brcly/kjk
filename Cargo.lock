@@ -321,6 +321,7 @@ dependencies = [
  "game_grass",
  "game_render",
  "game_rtwp_hud",
+ "game_small_life",
  "glam 0.33.11",
  "image",
  "kjk",
@@ -4288,6 +4289,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "game_small_life"
+version = "0.0.0"
+dependencies = [
+ "bevy",
+ "console",
+ "distance",
+ "game",
+ "game_render",
+ "vfs",
+]
+
+[[package]]
 name = "game_water"
 version = "0.0.0"
 dependencies = [
@@ -5276,6 +5289,7 @@ dependencies = [
  "game_heat",
  "game_impostors",
  "game_sky",
+ "game_small_life",
  "game_water",
  "kjk",
 ]
@@ -8142,6 +8156,7 @@ dependencies = [
  "game_heat",
  "game_impostors",
  "game_sky",
+ "game_small_life",
  "game_water",
  "kjk_studio",
  "libc",

@@ -24,6 +24,7 @@ mod rock_materials;
 mod sand_relief;
 mod shared_models;
 mod sky_day;
+mod small_life;
 mod sky_files;
 mod split_light;
 mod studio_baselines;

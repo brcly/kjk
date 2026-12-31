@@ -115,6 +115,7 @@ wgpu = { version = "30", default-features = false, features = ["wgsl"], optional
 game_effects = { workspace = true, optional = true }
 # The grass, a rendering system in a crate of its own (`grass_in_scenes`).
 game_grass = { path = "../game_grass", optional = true }
+game_small_life = { path = "../game_small_life", optional = true }
 game_action_hud = { workspace = true, optional = true }
 game_rtwp_hud = { workspace = true, optional = true }
 # The save editor's API: only with `--features editor` (save_edits), run by
@@ -128,6 +129,7 @@ rig = [
     "dep:kjk",
     "dep:game",
     "dep:game_grass",
+    "dep:game_small_life",
     "dep:game_action_hud",
     "dep:game_rtwp_hud",
     "dep:console",
