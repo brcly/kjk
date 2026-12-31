@@ -87,6 +87,10 @@ pub struct FallLook {
     pub heave_reach_m: f32,
     pub heave_cell_m: f32,
     pub ring_heave_m: f32,
+    /// How much the sheet parts into thick and thin streams, from 0 (one
+    /// even sheet) to 1. The wet rock behind shows through the thin ones, and
+    /// the water breaks into froth where it meets a stone.
+    pub streams: f32,
     /// How far the core bends what is behind it, as a share of the screen.
     pub refraction: f32,
     /// The colour of the clear water in the sheet's core (linear), and how
@@ -220,6 +224,42 @@ pub struct FallLook {
     /// emitter stays.
     pub replace_emitters: Vec<String>,
     pub replace_reach_m: f32,
+    /// The stones that stand in the water at a fall's foot (`[[fall.stone]]`).
+    pub stones: Vec<Stone>,
+    /// The places where a river leaves the land (`[[fall.brink]]`).
+    pub brinks: Vec<Brink>,
+}
+
+/// A stone in the water at a fall's foot. White water breaks round it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stone {
+    /// Where it meets the water (Bevy space, metres).
+    pub at: Vec3,
+    pub radius: f32,
+}
+
+/// The edge over which a river leaves the land, where the player sees no
+/// foot. White water breaks along it and mist rises from below. It takes the
+/// place of the original's emitters there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Brink {
+    /// The two ends of the edge (Bevy space, metres).
+    pub from: Vec3,
+    pub to: Vec3,
+}
+
+impl Brink {
+    /// The way the water falls: to the right of the way from `from` to `to`,
+    /// seen from above.
+    fn out(&self) -> Vec3 {
+        (self.to - self.from).cross(Vec3::Y).normalize_or_zero()
+    }
+
+    fn distance(&self, p: Vec3) -> f32 {
+        let line = self.to - self.from;
+        let share = (p - self.from).dot(line) / line.length_squared().max(1e-6);
+        p.distance(self.from + line * share.clamp(0.0, 1.0))
+    }
 }
 
 impl Default for FallLook {
@@ -249,6 +289,7 @@ impl Default for FallLook {
             heave_reach_m: 4.0,
             heave_cell_m: 0.9,
             ring_heave_m: 0.04,
+            streams: 0.0,
             refraction: 0.02,
             core_colour: Vec3::new(0.035, 0.075, 0.07),
             core_opacity: 0.6,
@@ -313,6 +354,8 @@ impl Default for FallLook {
             air_density: 0.03,
             replace_emitters: Vec::new(),
             replace_reach_m: 8.0,
+            stones: Vec::new(),
+            brinks: Vec::new(),
         }
     }
 }
@@ -356,6 +399,7 @@ impl FallLook {
         n("heave_reach_m", &mut self.heave_reach_m);
         n("heave_cell_m", &mut self.heave_cell_m);
         n("ring_heave_m", &mut self.ring_heave_m);
+        n("streams", &mut self.streams);
         n("refraction", &mut self.refraction);
         v3("core_colour", &mut self.core_colour);
         n("core_opacity", &mut self.core_opacity);
@@ -430,6 +474,26 @@ impl FallLook {
                 .filter_map(|v| v.as_str())
                 .map(str::to_ascii_lowercase)
                 .collect();
+        }
+        let entries = |key: &str| {
+            let list = table.get(key).and_then(|item| item.as_array_of_tables());
+            list.into_iter().flat_map(|list| list.iter())
+        };
+        let place = |entry: &toml_edit::Table, key: &str| {
+            let place = kjk_game::look_file::vec3(entry, key);
+            place.map(|at| game_to_bevy() * Vec3::from_array(at))
+        };
+        for entry in entries("stone") {
+            match (place(entry, "at"), kjk_game::look_file::number(entry, "radius_m")) {
+                (Some(at), Some(radius)) => self.stones.push(Stone { at, radius: radius.max(0.1) }),
+                _ => warn!("water falls: a [[fall.stone]] has no `at` or no `radius_m`"),
+            }
+        }
+        for entry in entries("brink") {
+            match (place(entry, "from"), place(entry, "to")) {
+                (Some(from), Some(to)) => self.brinks.push(Brink { from, to }),
+                _ => warn!("water falls: a [[fall.brink]] has no `from` or no `to`"),
+            }
         }
         self
     }
@@ -591,7 +655,7 @@ fn replaced(scene: &LoadedScene, falls: &Falls, look: &FallLook) -> Vec<Replaced
             let near = falls.falls.iter().any(|fall| {
                 at.distance(fall.landing()) < reach + fall.half_width
                     || at.distance(fall.top) < reach + fall.half_width
-            });
+            }) || look.brinks.iter().any(|brink| brink.distance(at) < reach);
             if near && !listed {
                 others.insert(emitter.texture.to_ascii_lowercase());
             }
@@ -683,7 +747,7 @@ fn prebuild(scene: &LoadedScene) -> Option<AreaFalls> {
     let mod_dirs: Vec<_> = scene.area_data.mod_dirs().collect();
     let clumps_image = load_fall_texture(mod_dirs.iter().copied(), "fall_clumps.png");
     let micro_image = load_fall_texture(mod_dirs.iter().copied(), "fall_micro.png");
-    (!falls.is_empty()).then_some(AreaFalls {
+    (!falls.is_empty() || !map.look.brinks.is_empty()).then_some(AreaFalls {
         falls,
         look: map.look,
         replaced,
@@ -886,7 +950,7 @@ fn gpu_list(area: Option<&AreaFalls>) -> GpuFallList {
         look.gloss,
     );
     list.core = look.core_colour.extend(look.sheet_body);
-    list.feet = Vec4::new(look.foot_foam_m, look.foot_foam, look.boil_m, 0.0);
+    list.feet = Vec4::new(look.foot_foam_m, look.foot_foam, look.boil_m, look.streams.clamp(0.0, 1.0));
     list.rings = Vec4::new(
         look.ring_speed,
         look.ring_wavelength_m,
@@ -1106,6 +1170,8 @@ fn emitters(area: &AreaFalls) -> Vec<kjk_game::gpu_particles::Emitter> {
             out.extend(peeling(fall, look));
         }
     }
+    out.extend(look.stones.iter().flat_map(|stone| round_stone(stone, look)));
+    out.extend(look.brinks.iter().flat_map(|brink| over_brink(brink, look)));
     if look.in_place_puffs >= 1.0 {
         for original in &area.replaced {
             let Some(fall) = (area.falls.falls.iter()).min_by(|a, b| {
@@ -1177,6 +1243,101 @@ fn emitters(area: &AreaFalls) -> Vec<kjk_game::gpu_particles::Emitter> {
         }
     }
     out
+}
+
+/// The white water and the low mist round a stone at a fall's foot.
+fn round_stone(stone: &Stone, look: &FallLook) -> Vec<kjk_game::gpu_particles::Emitter> {
+    use kjk_game::gpu_particles::{Emitter, Kind};
+    let round = stone.radius * std::f32::consts::TAU;
+    let froth = Emitter {
+        kind: Kind::Churn,
+        from: stone.at,
+        to: stone.at,
+        radius: stone.radius,
+        count: (look.churn_per_m * round * 0.8).round() as u32,
+        life_s: look.churn_life_s * 0.8,
+        velocity: Vec3::Y * (look.churn_speed * 0.55),
+        spread: Vec3::new(0.35, 0.3, 0.35) * look.churn_speed,
+        gravity: look.churn_gravity,
+        drag: 0.85,
+        wind: 0.1,
+        size_m: look.churn_size_m.map(|m| m * 0.75),
+        opacity: look.churn_opacity,
+        fade: [0.08, 0.4],
+        colour: look.churn_colour,
+        forward: 0.55,
+        own_light: look.churn_own_light,
+        streak_s: look.churn_softness,
+    };
+    let mist = Emitter {
+        kind: Kind::Mist,
+        radius: stone.radius * 1.3,
+        count: (look.mist_per_m * round * 0.5).round() as u32,
+        life_s: look.mist_life_s * 0.6,
+        velocity: Vec3::Y * look.mist_rise,
+        spread: Vec3::new(0.3, 0.12, 0.3),
+        gravity: 0.0,
+        drag: 0.25,
+        wind: 0.5,
+        size_m: look.mist_size_m.map(|m| m * 0.7),
+        opacity: look.mist_opacity,
+        fade: [0.2, 0.5],
+        colour: look.mist_colour,
+        own_light: look.mist_own_light,
+        streak_s: 0.0,
+        ..froth
+    };
+    vec![froth, mist]
+}
+
+/// The white water along the edge where a river leaves the land, and the
+/// mist that rises from below it.
+fn over_brink(brink: &Brink, look: &FallLook) -> Vec<kjk_game::gpu_particles::Emitter> {
+    use kjk_game::gpu_particles::{Emitter, Kind};
+    let out = brink.out();
+    let width = brink.from.distance(brink.to);
+    let below = out * 1.6 - Vec3::Y * 1.2;
+    let mist = Emitter {
+        kind: Kind::Mist,
+        from: brink.from + below,
+        to: brink.to + below,
+        radius: 1.4,
+        count: (look.mist_per_m * width * 1.2).round() as u32,
+        life_s: look.mist_life_s,
+        velocity: out * 0.25 + Vec3::Y * (look.mist_rise * 1.2),
+        spread: Vec3::new(0.35, 0.2, 0.35),
+        gravity: 0.0,
+        drag: 0.25,
+        wind: 0.6,
+        size_m: look.mist_size_m,
+        opacity: look.mist_opacity,
+        fade: [0.2, 0.45],
+        colour: look.mist_colour,
+        forward: 0.6,
+        own_light: look.mist_own_light,
+        streak_s: 0.0,
+    };
+    let froth = Emitter {
+        kind: Kind::Churn,
+        from: brink.from + out * 0.4 - Vec3::Y * 0.1,
+        to: brink.to + out * 0.4 - Vec3::Y * 0.1,
+        radius: 0.5,
+        count: (look.churn_per_m * width * 0.6).round() as u32,
+        life_s: look.churn_life_s * 0.7,
+        velocity: out * look.churn_speed + Vec3::Y * (look.churn_speed * 0.25),
+        spread: Vec3::new(0.3, 0.2, 0.3) * look.churn_speed,
+        gravity: look.churn_gravity,
+        drag: 0.6,
+        wind: 0.1,
+        size_m: look.churn_size_m.map(|m| m * 0.6),
+        opacity: look.churn_opacity * 0.8,
+        fade: [0.1, 0.4],
+        colour: look.churn_colour,
+        forward: 0.55,
+        own_light: look.churn_own_light,
+        streak_s: look.churn_softness,
+    };
+    vec![mist, froth]
 }
 
 /// How far out from fall `fall`'s foot (metres) its water lands: the middle

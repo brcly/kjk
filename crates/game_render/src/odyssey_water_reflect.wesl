@@ -80,10 +80,17 @@ fn water_mirror(world: vec3<f32>, n: vec3<f32>, v_dir: vec3<f32>, cam_dist: f32)
     let texel = clamp(vp.xy + hit.uv * size, vp.xy + 0.5, vp.xy + size - 0.5);
     let whole = max(vec2<f32>(textureDimensions(view_transmission_texture)), vec2<f32>(1.0));
     let seen = textureSampleLevel(view_transmission_texture, view_transmission_sampler, texel / whole, 0.0).rgb;
+    // The depth holds the bed and not the water over it. A ray that runs low
+    // over the water can so meet the bed, which no water mirrors, or the low
+    // bank beside it, which would make the river look dry.
+    let depth = textureLoad(depth_prepass_texture, vec2<i32>(texel), 0);
+    let clip = vec4<f32>(hit.uv.x * 2.0 - 1.0, 1.0 - hit.uv.y * 2.0, max(depth, 1e-6), 1.0);
+    let met = view.world_from_clip * clip;
+    let above = met.y / met.w - world.y;
     let edge = smoothstep(0.0, 0.08, min(hit.uv.x, 1.0 - hit.uv.x))
         * smoothstep(0.0, 0.10, min(hit.uv.y, 1.0 - hit.uv.y));
     out.colour = clamp(seen, vec3<f32>(0.0), vec3<f32>(4.0));
-    out.weight = edge * (1.0 - smoothstep(48.0, 80.0, hit.t));
+    out.weight = edge * (1.0 - smoothstep(48.0, 80.0, hit.t)) * smoothstep(0.35, 0.8, above);
     return out;
 }
 }

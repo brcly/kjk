@@ -204,7 +204,15 @@ fn river_sky(dir: vec3<f32>, lod: f32, liquid: WaterLiquid) -> vec3<f32> {
     }
     var mean = drawn;
     if liquid.sky.a > 0.5 || liquid.look.w > 0.5 {
-        mean = mix(drawn, liquid.sky.rgb, 0.8 * away);
+        // The mean of the whole cube map counts the brown land below the
+        // horizon, which no water mirrors. A blurred look above the horizon
+        // holds the sky alone.
+        var sky_mean = liquid.sky.rgb;
+        if (params.flags & ENVMAP) != 0u {
+            let lifted = normalize(vec3<f32>(dir.x, max(dir.y, 0.0) + 0.55, dir.z));
+            sky_mean = river_sky_drawn(lifted, 3.0, liquid);
+        }
+        mean = mix(drawn, sky_mean, 0.85 * away);
     }
     return mean * share;
 }
@@ -232,16 +240,26 @@ fn river_sky_drawn(dir: vec3<f32>, lod: f32, liquid: WaterLiquid) -> vec3<f32> {
     return mix(fog_lin, fog_lin * vec3<f32>(0.55, 0.7, 1.0), up);
 }
 
+// Numbers from 0 to 1 for the place `p`. They count in integers, for the
+// reason that `fall_pcg` gives.
+fn riv_pcg(v: u32) -> u32 {
+    let state = v * 747796405u + 2891336453u;
+    let word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+
+fn riv_seed(p: vec2<f32>) -> u32 {
+    let i = vec2<i32>(floor(p * 128.0 + 0.5));
+    return riv_pcg(bitcast<u32>(i.x) + riv_pcg(bitcast<u32>(i.y)));
+}
+
 fn riv_hash21(p: vec2<f32>) -> f32 {
-    var p3 = fract(vec3<f32>(p.x, p.y, p.x) * 0.1031);
-    p3 = p3 + dot(p3, p3.yzx + 33.33);
-    return fract((p3.x + p3.y) * p3.z);
+    return f32(riv_seed(p) >> 8u) * (1.0 / 16777216.0);
 }
 
 fn riv_hash22(p: vec2<f32>) -> vec2<f32> {
-    var p3 = fract(vec3<f32>(p.x, p.y, p.x) * vec3<f32>(0.1031, 0.1030, 0.0973));
-    p3 = p3 + dot(p3, p3.yzx + 33.33);
-    return fract((p3.xx + p3.yz) * p3.zy);
+    let n = riv_seed(p);
+    return vec2<f32>(f32(n >> 8u), f32(riv_pcg(n) >> 8u)) * (1.0 / 16777216.0);
 }
 
 fn riv_vnoise(p: vec2<f32>) -> f32 {

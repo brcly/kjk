@@ -54,7 +54,8 @@ struct FallList {
     // rgb the core's colour (linear), w the share of the texture's opacity
     // that shows as tinted water where the sheet has no foam.
     core: vec4<f32>,
-    // x the foam's reach (m), y its strength, z the boil's cells (m).
+    // x the foam's reach (m), y its strength, z the boil's cells (m), w how
+    // much the sheet parts into thick and thin streams.
     feet: vec4<f32>,
     // x the rings' speed (m/s), y wavelength (m), z reach (m), w strength.
     rings: vec4<f32>,
@@ -76,10 +77,19 @@ struct FallList {
 @if(FALL_SHEET) @group(constants::MATERIAL_BIND_GROUP) @binding(64) var fall_clumps_texture: texture_2d<f32>;
 @if(FALL_SHEET) @group(constants::MATERIAL_BIND_GROUP) @binding(65) var fall_micro_texture: texture_2d<f32>;
 
+// Numbers from 0 to 1 for the whole numbers in `p`. They count in integers. A
+// hash of fractions rounds differently for the same corner of two cells when
+// `p` is large, as it is far from an area's origin or after an hour of play,
+// and the noise then shows straight seams.
+fn fall_pcg(v: u32) -> u32 {
+    let state = v * 747796405u + 2891336453u;
+    let word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+
 fn fall_hash(p: vec2<f32>) -> f32 {
-    let q = fract(p * vec2<f32>(0.1031, 0.1030));
-    let d = q + dot(q, q.yx + 33.33);
-    return fract((d.x + d.y) * d.x);
+    let i = vec2<i32>(floor(p * 128.0 + 0.5));
+    return f32(fall_pcg(bitcast<u32>(i.x) + fall_pcg(bitcast<u32>(i.y))) >> 8u) * (1.0 / 16777216.0);
 }
 
 fn fall_noise(p: vec2<f32>) -> f32 {
@@ -102,9 +112,9 @@ fn fall_fbm(p: vec2<f32>) -> f32 {
 // Lagrangian water parcel, and z evolves continuously with parcel age so
 // features morph, split and merge with zero resets or phase swaps.
 fn fall_hash3(p: vec3<f32>) -> f32 {
-    let q = fract(p * vec3<f32>(0.1031, 0.1030, 0.0973));
-    let d = q + dot(q, q.yxz + 33.33);
-    return fract((d.x + d.y) * d.z);
+    let i = vec3<i32>(p);
+    let h = fall_pcg(bitcast<u32>(i.y) + fall_pcg(bitcast<u32>(i.z)));
+    return f32(fall_pcg(bitcast<u32>(i.x) + h) >> 8u) * (1.0 / 16777216.0);
 }
 
 fn fall_noise3(p: vec3<f32>) -> f32 {
@@ -371,6 +381,12 @@ fn fall_screen_at(at: vec2<f32>) -> vec3<f32> {
 }
 }
 
+// How thick the water is where the wide streams are at `wide` and the narrow
+// ones at `fine`, about 0.5 on average.
+fn stream_at(wide: vec3<f32>, fine: vec3<f32>) -> f32 {
+    return fall_fbm3(wide) * 0.62 + fall_fbm3(fine) * 0.38;
+}
+
 // Sample the simulated waterfall clump texture with a light 3-tap shutter blur
 // along downward flow (+V) so fast water stays silky at 30 fps while keeping
 // crisp granular froth and droplet texture in still frames.
@@ -555,6 +571,22 @@ fn fall_sheet(
     sil_cov *= smoothstep(edge_end + 0.01, edge_end - 0.06, abs_side);
     let edge_thick = mix(1.0, smoothstep(0.0, 0.36, rope_cut), smoothstep(edge_start - 0.04, edge_end - 0.07, abs_side));
 
+    // Thick and thin streams. The wide ones stay where the lip sends them and
+    // sway slowly, and the narrow ones run down with the water.
+    let folds = falls.feet.w;
+    var thin = 0.0;
+    var d_stream = 0.0;
+    if folds > 0.0 {
+        let q_wide = vec3<f32>((across_m + swirl_x * 0.5) / 1.15 + seed * 0.7, s * 0.07, globals.time * 0.10);
+        let q_fine = vec3<f32>((across_m + swirl_x * 0.3) / 0.36 + seed, label_a / 5.5, age_t * 0.5 + 3.7);
+        let stream = stream_at(q_wide, q_fine);
+        let e = 0.06;
+        d_stream = (stream_at(q_wide + vec3<f32>(e / 1.15, 0.0, 0.0), q_fine + vec3<f32>(e / 0.36, 0.0, 0.0)) - stream) / e;
+        thin = folds * (1.0 - smoothstep(0.38, 0.56, stream))
+            * smoothstep(0.0, 0.22, share) * mix(1.0, 0.62, smoothstep(0.55, 1.0, share)) * (1.0 - collar_t);
+        d_stream *= folds * smoothstep(0.0, 0.2, share) * (1.0 - collar_t);
+    }
+
     // Churning frothy white water on the foot surge collar.
     let collar_cell = max(falls.feet.z * 1.05, 0.26);
     let collar_uv = vec2<f32>(across_m, label_a * 0.65) / collar_cell;
@@ -595,6 +627,12 @@ fn fall_sheet(
         scene_gap = max(view_distance(behind_d) - surf_dist, 0.0);
         let fade_m = mix(0.16, 0.30, collar_t);
         rock_fade = smoothstep(0.0, fade_m, scene_gap);
+        if folds > 0.0 {
+            // Froth laps at a stone in the water with a ragged, moving edge.
+            let lap = fall_fbm3(vec3<f32>(across_m * 2.6, p.y * 2.6 + globals.time * 1.7, globals.time * 0.9)) - 0.2;
+            let wide = mix(fade_m, mix(0.35, 1.1, collar_t), folds);
+            rock_fade = smoothstep(max(lap, 0.0) * wide, max(lap, 0.0) * wide + wide * 0.55, scene_gap);
+        }
     }
 }
 
@@ -616,7 +654,7 @@ fn fall_sheet(
         + (fall_fbm3(q_tendril + vec3<f32>(0.18, 0.0, 0.0)) - rope_tendril) * 0.32)
         / 0.18 * edge_zone * 0.85;
 
-    let dn_across = clamp(dh_x + micro_n.x * 0.52, -2.0, 2.0) + dn_rope;
+    let dn_across = clamp(dh_x + micro_n.x * 0.52, -2.0, 2.0) + dn_rope + clamp(d_stream * 0.55, -1.6, 1.6);
     let dn_down = clamp(dh_y + micro_n.y * 0.52, -2.0, 2.0) * mix(0.28, 1.0, smoothstep(0.02, 0.26, share));
     let d_lip = (fall_noise3(q_lip + vec3<f32>(0.16, 0.0, 0.0)) - lip_flow_lines) / 0.16;
 
@@ -654,7 +692,8 @@ fn fall_sheet(
     // Continuous aerated misty water veil filling the body between bright crests
     // so mid/lower water reads as thick turbulent aerated water, never dark camo holes,
     // while keeping clear dark glassy water over the curving lip.
-    let body_veil = smoothstep(0.10, 0.62, share) * lip_aeration * mix(0.36, 0.78, clump_density) * (1.0 - edge_zone * 0.55);
+    let body_veil = smoothstep(0.10, 0.62, share) * lip_aeration * mix(0.36, 0.78, clump_density) * (1.0 - edge_zone * 0.55)
+        * (1.0 - 0.88 * thin);
 
     // Rich sculptural whitewater coverage: bright protruding heads hit crisp white,
     // feathery tails and lacy rims transition gracefully over the aerated veil.
@@ -663,7 +702,8 @@ fn fall_sheet(
         + clump_head * 0.48
         + fine_lace * 0.22 * (0.28 + 0.72 * clump_density)
         + spray_grain * 0.12 * smoothstep(0.28, 0.85, share)
-        + fall_entrain;
+        + fall_entrain
+        - thin * 0.46;
     let sheet_foam = smoothstep(0.22, 0.96, foam_drive) * lip_aeration;
     let tongue_glint_foam = smoothstep(0.90, 0.99, lip_flow_lines) * smoothstep(-0.8, 0.3, s) * (1.0 - lip_aeration) * 0.02;
     let collar_foam = smoothstep(0.32, 0.74, collar_density);
@@ -704,7 +744,7 @@ fn fall_sheet(
     let round_body = sqrt(saturate(1.0 - min(abs_side, 1.0) * min(abs_side, 1.0)));
     let lip_thin = mix(0.32, 1.0, smoothstep(-0.4, 2.7, s));
     let trough_thick = mix(0.24, 1.25, smoothstep(0.10, 0.85, flow_density + body_veil * 0.45));
-    var optical_thick = mix(0.28, 1.0, round_body) * trough_thick * lip_thin * edge_thick;
+    var optical_thick = mix(0.28, 1.0, round_body) * trough_thick * lip_thin * edge_thick * (1.0 - 0.62 * thin);
     let min_weir_thick = mix(0.12, 0.04, edge_zone);
     optical_thick = min(optical_thick, max(scene_gap * 1.15, min_weir_thick));
     optical_thick = mix(optical_thick, max(optical_thick, 0.88), collar_t);

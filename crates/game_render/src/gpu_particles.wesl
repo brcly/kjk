@@ -284,10 +284,13 @@ fn vertex(vertex: Vertex) -> Out {
     return out;
 }
 
+// A number from 0 to 1 for the whole numbers in `p`. It counts in integers. A
+// hash of fractions rounds differently for the same corner of two cells when
+// `p` is large, as it is far from an area's origin, and the noise then shows
+// straight seams.
 fn hash2(p: vec2<f32>) -> f32 {
-    let q = fract(p * vec2<f32>(0.1031, 0.1030));
-    let d = q + dot(q, q.yx + 33.33);
-    return fract((d.x + d.y) * d.x);
+    let i = vec2<i32>(p);
+    return f32(pcg(bitcast<u32>(i.x) + pcg(bitcast<u32>(i.y))) >> 8u) * (1.0 / 16777216.0);
 }
 
 fn value_noise(p: vec2<f32>) -> f32 {
