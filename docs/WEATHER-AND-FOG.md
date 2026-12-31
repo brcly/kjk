@@ -242,6 +242,7 @@ Every frame, the rain's intensity moves toward what the area's weather roll give
 | `height_floor`, `height_scale` | `height_fog_floor_y`, 0 | The fog grid's air halves every `height_scale` metres above `height_floor` (Bevy's Y). A scale of 0 keeps it the same at every height. |
 | `wisps` | 0 | How much the air's density wavers as the wind blows it, from 0 to 1. |
 | `steam` | 0 | How much denser the air is in each `[[steam]]` plume. |
+| `morning_mist` | 1 | How many times denser the fog grid's air is on the morning of a day, from 0 to 50. The mist gathers between 3:30 and 5:30, and the sun takes it away between 7:00 and 9:30. It needs a sky with a day. |
 
 These keys take one value, or three: the value in clear weather, at the profile's `rain`, and in a downpour. The game draws straight lines between them.
 
@@ -249,7 +250,7 @@ These keys take one value, or three: the value in clear weather, at the profile'
 |---|---|---|
 | `density` | the grid's `density`, 0.5 and 1.6 times | The fog grid's air. |
 | `colour` (or `color`) | the `air`'s colour | The colour the air gives to the light it scatters. |
-| `ambient` | 0 | The air's own glow under open sky, linear. |
+| `ambient` | 0 | The air's own glow under open sky, linear. In an area with a day it follows the sky's light at the hour. |
 | `sun` | 0 | How much of the sun's light the air scatters under open sky. |
 | `fog_near`, `fog_far` | 1.4 and 0.7 times, 1.5 and 0.7 times | The distance fog's distances. |
 | `fog_colour` (or `fog_color`) | the distance fog's colour | The distance fog's colour. The world is cleared to it too. |

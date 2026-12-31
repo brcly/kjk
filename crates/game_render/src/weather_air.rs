@@ -201,8 +201,21 @@ pub struct WeatherProfile {
     /// How much the air's density wavers as the wind blows it, from 0 (it
     /// does not) to 1.
     pub wisps: f32,
+    /// How many times denser the air is on a clear morning, in an area whose
+    /// sky has a day (`morning`).
+    pub morning_mist: f32,
     /// Places where the air is denser, the steam plumes among them.
     pub pockets: Vec<Pocket>,
+}
+
+/// How much of the morning's mist lies over the ground at `hour`, from 0 to
+/// 1. It gathers before dawn, and the sun takes it away in the forenoon.
+fn morning(hour: f64) -> f32 {
+    let smooth = |low: f64, high: f64| {
+        let t = ((hour - low) / (high - low)).clamp(0.0, 1.0);
+        (t * t * (3.0 - 2.0 * t)) as f32
+    };
+    smooth(3.5, 5.5) * (1.0 - smooth(7.0, 9.5))
 }
 
 fn num(value: &toml_edit::Value) -> Option<f32> {
@@ -428,6 +441,7 @@ impl WeatherProfile {
                 .unwrap_or(0.0),
             height_scale: number(own, "height_scale").unwrap_or(0.0).max(0.0),
             wisps: number(own, "wisps").unwrap_or(0.0).clamp(0.0, 1.0),
+            morning_mist: number(own, "morning_mist").unwrap_or(1.0).clamp(0.0, 50.0),
             pockets,
         }
     }
@@ -708,10 +722,18 @@ pub(crate) fn step(
         .map_or((Vec3::Y, Vec3::ZERO), |sun| {
             (sun.way.normalize_or_zero(), sun.colour)
         });
+    let mist = (sky.as_ref())
+        .and_then(|sky| sky.hour())
+        .map_or(1.0, |hour| 1.0 + (profile.morning_mist - 1.0) * morning(hour));
+    // The air's own glow is the sky's light, so it follows the hour.
+    let share = sky.as_ref().map_or(Vec3::ONE, |sky| {
+        let [high, low] = sky.sky_share();
+        (high + low).truncate() / 2.0
+    });
     let air = Air {
-        density: profile.density.at(air_r, level),
+        density: profile.density.at(air_r, level) * mist,
         colour: profile.colour.at(air_r, level),
-        ambient: profile.ambient.at(air_r, level),
+        ambient: profile.ambient.at(air_r, level) * share,
         sun_way,
         sun: sun * profile.sun.at(air_r, level),
         height_floor: profile.height_floor,
