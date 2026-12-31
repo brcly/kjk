@@ -483,6 +483,23 @@ fn ground_surface_at(
         let large = ground_wander(flat_game * (9.0 / max(ground.far.z, 5.0))) * 2.0 - 1.0;
         out.colour *= 1.0 + ground.far.w * large;
     }
+    // Beyond the distance where plants are drawn, the ground takes their look.
+    if ground.far_grass_m.z > 0.0 {
+        let grown = smoothstep(ground.far_grass_m.x, ground.far_grass_m.y, distance(world, view.world_position));
+        if grown > 0.0 {
+            // Clumps of about 1 m and 3 m. A clump smaller than a pixel would glitter.
+            let width = max(length(across), length(along));
+            let small = ground_value_noise(flat_game * 1.1) * 2.0 - 1.0;
+            let wide = ground_value_noise(flat_game * 0.31 + vec2<f32>(5.2, 8.7)) * 2.0 - 1.0;
+            let clump = small * (1.0 - smoothstep(0.25, 0.9, width)) + 0.7 * wide * (1.0 - smoothstep(0.9, 3.0, width));
+            // The wander over tens of metres stays.
+            let field = ground.far_grass.rgb * (1.0 + ground.far_grass.w * clump) * (1.0 + 1.5 * ground.look.z * wander);
+            out.colour = mix(out.colour, max(field, vec3<f32>(0.0)), grown);
+            out.normal *= 1.0 - 0.7 * grown;
+            out.roughness = mix(out.roughness, 0.95, grown);
+            out.occlusion = mix(out.occlusion, 1.0, grown);
+        }
+    }
     // A nonzero sand wind opts this floor into drifting grains. The
     // relief stays fixed while fine streamers cross it in broader gusts.
     let wind = ground.hex_look.zw;

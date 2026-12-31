@@ -301,13 +301,40 @@ pub fn denser_tufts(
     factor: f32,
     salt: u32,
 ) -> Vec<Tuft> {
+    placed_tufts(faces, grass, offset, factor, salt, false)
+}
+
+/// Tufts as `denser_tufts` places them, on faces of any size. Each face
+/// there loses the part of a tuft that its area does not fill. Here that part
+/// goes on to the next face, so a finely divided hill grows as many tufts as
+/// one large face. The tufts stand as densely at a face's corners as in its
+/// middle.
+pub fn even_tufts(
+    faces: &GrassFaces,
+    grass: &AreaGrass,
+    offset: [f32; 3],
+    factor: f32,
+    salt: u32,
+) -> Vec<Tuft> {
+    placed_tufts(faces, grass, offset, factor, salt, true)
+}
+
+fn placed_tufts(
+    faces: &GrassFaces,
+    grass: &AreaGrass,
+    offset: [f32; 3],
+    factor: f32,
+    salt: u32,
+    even: bool,
+) -> Vec<Tuft> {
     // The executable's order of the variants: LL, LR, UL, UR; the ARE's
     // chances are UL, UR, LL, LR.
     let [ul, ur, ll, lr] = grass.chances;
     let chances = [ll, lr, ul, ur];
     let total: f32 = chances.iter().sum();
     let mut out = Vec::new();
-    for face in &faces.faces {
+    let mut left = 0.0;
+    for (number, face) in faces.faces.iter().enumerate() {
         let [v0, v1, v2] = face
             .corners
             .map(|c| std::array::from_fn(|i| c[i] + offset[i]));
@@ -326,12 +353,24 @@ pub fn denser_tufts(
         } else {
             [0.0, 0.0, 1.0]
         };
-        let count = (area * grass.density * factor) as usize;
-        let mut rand = MsvcRand((v0[0] + v1[1] + v2[2]) as i32 as u32 ^ salt);
+        let wanted = area * grass.density * factor + left;
+        let count = wanted as usize;
+        let mut seed = (v0[0] + v1[1] + v2[2]) as i32 as u32 ^ salt;
+        if even {
+            left = wanted - count as f32;
+            // Small faces side by side have nearly the same corners.
+            seed ^= (number as u32).wrapping_mul(0x9e37_79b9);
+        }
+        let mut rand = MsvcRand(seed);
         for _ in 0..count {
             let draws = [rand.unit(), rand.unit(), rand.unit()];
             let sum: f32 = draws.iter().sum();
-            let weights = if sum > 0.0 {
+            let weights = if even {
+                // The executable's shares crowd the middle of a face and leave
+                // its corners bare, which shows on a large face.
+                let far = draws[0].sqrt();
+                [1.0 - far, far * (1.0 - draws[1]), far * draws[1]]
+            } else if sum > 0.0 {
                 draws.map(|d| d / sum)
             } else {
                 [1.0 / 3.0; 3]

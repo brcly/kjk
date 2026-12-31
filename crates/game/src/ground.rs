@@ -75,6 +75,16 @@
 //! metres. `far_fade` (0) flattens the relief from the first distance of
 //! `far_fade_m` (6 and 15 m) to the second.
 //!
+//! Plants are drawn up to some distance from the camera. A `[far_grass]`
+//! table lets the ground beyond look like the plants that stand on it:
+//!
+//! ```toml
+//! [far_grass]
+//! from_m = [50, 140]           # Where it starts and where it is full.
+//! colour = [0.42, 0.30, 0.10]  # The plants' colour from afar, linear.
+//! vary = 0.35                  # How much its clumps differ, 0 to 1.
+//! ```
+//!
 //! A cover layer's pieces, such as dead leaves, are drawn from pictures
 //! rendered at a few levels, each showing the pieces that fell first:
 //!
@@ -287,6 +297,7 @@ struct FileToml {
     far_fade: f32,
     #[serde(default = "default_far_fade_m")]
     far_fade_m: [f32; 2],
+    far_grass: Option<FarGrass>,
     #[serde(default)]
     variation_large: f32,
     #[serde(default = "default_variation_large_m")]
@@ -308,6 +319,23 @@ struct FileToml {
     /// The floor shape bake's numbers (`floor_shape::FloorShape`), or none
     /// when the floor keeps KOTOR's flat faces.
     shape: Option<crate::floor_shape::FloorShape>,
+}
+
+/// How the ground looks where its plants are too far away to be drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FarGrass {
+    /// Where it starts and where it is full, in metres from the camera.
+    pub from_m: [f32; 2],
+    /// The plants' colour from afar, linear.
+    pub colour: [f32; 3],
+    /// How much its clumps differ in brightness, from 0 to 1.
+    #[serde(default = "default_far_grass_vary")]
+    pub vary: f32,
+}
+
+fn default_far_grass_vary() -> f32 {
+    0.35
 }
 
 fn default_variation_m() -> f32 {
@@ -507,6 +535,8 @@ pub struct Ground {
     /// Where that fade starts and where it is full, in metres from the
     /// camera (6 and 15 by default).
     pub far_fade_m: [f32; 2],
+    /// The look of plants that are too far away to be drawn.
+    pub far_grass: Option<FarGrass>,
     /// How much the colour wanders over the larger patches, from 0 (off,
     /// the default), and the metres of those patches (60 by default).
     pub variation_large: f32,
@@ -678,6 +708,18 @@ impl Ground {
                 "`far_fade_m` is two distances from 0 to 1000 m, the second at least 0.5 m past the first"
                     .into(),
             );
+        }
+        if let Some(grass) = &parsed.far_grass {
+            let [from, to] = grass.from_m;
+            let unit = |v: &f32| (0.0..=1.0).contains(v);
+            if !(from >= 0.0 && to >= from + 0.5 && to <= 2000.0)
+                || !grass.colour.iter().chain([&grass.vary]).all(unit)
+            {
+                return Err(
+                    "`[far_grass]`: `from_m` is two distances from 0 to 2000 m, the second at least 0.5 m past the first, and `colour` and `vary` are from 0 to 1"
+                        .into(),
+                );
+            }
         }
         if !(5.0..=1000.0).contains(&parsed.variation_large_m) {
             return Err("`variation_large_m` is from 5 to 1000".into());
@@ -868,6 +910,7 @@ impl Ground {
                 .clamp(-0.3, 0.3),
             far_fade: parsed.far_fade.clamp(0.0, 1.0),
             far_fade_m: parsed.far_fade_m,
+            far_grass: parsed.far_grass,
             variation_large: parsed.variation_large.clamp(0.0, 0.5),
             variation_large_m: parsed.variation_large_m,
             sand_wind: parsed.sand_wind,
@@ -1081,6 +1124,32 @@ pub struct GroundMask {
     /// along X and Y, and its cells across and along. The stamps and the
     /// boots' wet map (`ground_stamps::StampSet`) lie on it.
     pub walk_grid: [usize; 4],
+}
+
+/// The floor faces (`floor_faces`) of every room as it is drawn: those of a
+/// mod's files where they replace the room's own meshes.
+pub fn drawn_floors(
+    rooms: &[crate::viewer::RoomView],
+    models: &[crate::viewer::Placed],
+    area_data: &crate::area_data::AreaData,
+) -> Vec<(String, Vec<[[f32; 3]; 3]>)> {
+    let placed: Vec<_> = (rooms.iter())
+        .filter_map(|room| room.model)
+        .map(|index| &models[index])
+        .map(|p| (p, crate::replacement::draw_meshes(area_data, &p.ir, true)))
+        .collect();
+    let mut meshes = Vec::new();
+    for (p, replaced) in &placed {
+        let rest = crate::scene::node_rest_transforms(&p.ir.nodes);
+        let frame = crate::scene::placement(p);
+        for part in replaced.as_deref().unwrap_or(&p.ir.meshes) {
+            meshes.push(crate::wall_shape::RoomMesh {
+                part,
+                to_game: frame * rest.get(part.node).copied().unwrap_or(Mat4::IDENTITY),
+            });
+        }
+    }
+    floor_faces(&meshes)
 }
 
 /// The faces of `meshes` that look up enough to be floor (the mask's
@@ -1845,6 +1914,11 @@ impl AreaGround {
             self.ground.variation_large_m,
             self.ground.variation_large,
         );
+        if let Some(grass) = self.ground.far_grass {
+            let [r, g, b] = grass.colour;
+            params.far_grass = Vec4::new(r, g, b, grass.vary);
+            params.far_grass_m = Vec4::new(grass.from_m[0], grass.from_m[1], 1.0, 0.0);
+        }
         if let Some(sand) = &self.ground.sand {
             [
                 params.sand_field,
@@ -1962,6 +2036,12 @@ pub struct GroundParams {
     /// the colour's larger wandering patches and w how much it wanders over
     /// them (`Ground::variation_large`, 0 for off). All 0 without a ground.
     pub far: Vec4,
+    /// The look of far plants (`Ground::far_grass`): rgb their colour and w
+    /// how much their clumps differ.
+    pub far_grass: Vec4,
+    /// x and y the metres from the camera where that look starts and where
+    /// it is full, z 1 when the ground has it.
+    pub far_grass_m: Vec4,
     /// The print looks of `Ground::prints`, five rows each
     /// (`PrintLook::rows`): the first is the engine's own `mud`. All 0
     /// without a ground.

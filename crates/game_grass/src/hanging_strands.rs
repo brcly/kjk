@@ -981,7 +981,7 @@ fn spawn_strands_and_leaves(
             Some(
                 lm_cache
                     .entry(name.to_string())
-                    .or_insert_with(|| images.add(scene::material_image(tex)))
+                    .or_insert_with(|| loaded.images.shared(name, tex, images))
                     .clone(),
             )
         });

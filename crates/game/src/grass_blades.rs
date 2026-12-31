@@ -2719,8 +2719,9 @@ pub struct Fields {
     /// wide clearing both run from 0 to 1, so a rule on it keeps the same
     /// share of any path's width.
     pub across: f32,
-    /// The tuft stands under drawn water (`water_faces`): no plant grows
-    /// there, so none covers the water.
+    /// The tuft stands under drawn water (`water_faces`) or under ground that
+    /// someone walks on, such as a bridge: no plant grows there, so none covers the water or comes up
+    /// through the bridge.
     pub submerged: bool,
     /// The tuft stands over a face of the walkmesh (within 1.5 m of its
     /// height).
@@ -2988,6 +2989,17 @@ impl FaceGrid {
 
     /// A triangle lies under or over `p` within 1.5 m of its height.
     fn covers(&self, p: [f32; 3]) -> bool {
+        self.any_at(p, -1.5..1.5)
+    }
+
+    /// A triangle lies over `p`, between 0.5 m and 3.5 m higher.
+    fn roofs(&self, p: [f32; 3]) -> bool {
+        self.any_at(p, -3.5..-0.5)
+    }
+
+    /// A triangle over or under `p` has it at a height in `heights` above the
+    /// triangle.
+    fn any_at(&self, p: [f32; 3], heights: std::ops::Range<f32>) -> bool {
         let key = (
             (p[0] / Self::CELL_M).floor() as i32,
             (p[1] / Self::CELL_M).floor() as i32,
@@ -3004,7 +3016,7 @@ impl FaceGrid {
                 u >= -1e-4
                     && v >= -1e-4
                     && w >= -1e-4
-                    && (p[2] - (u * a[2] + v * b[2] + w * c[2])).abs() < 1.5
+                    && heights.contains(&(p[2] - (u * a[2] + v * b[2] + w * c[2])))
             })
         })
     }
@@ -3141,12 +3153,16 @@ impl FieldMap {
         for (material, corners) in faces {
             let ground = ground_of(surfaces, *material);
             if *material != DRAWN_WATER {
-                walkmesh.add(*corners);
                 let flat = corners.map(|c| Vec2::new(c[0], c[1]));
                 let walks = surfaces
                     .and_then(|s| s.rows.get(*material as usize))
-                    .is_some_and(|row| row.walk);
-                if walks && ground != Ground::Water {
+                    .is_none_or(|row| row.walk);
+                // Hills that nobody walks on often have walkmesh faces too. The
+                // plants of the drawn ground beside the paths grow there.
+                if walks {
+                    walkmesh.add(*corners);
+                }
+                if walks && surfaces.is_some() && ground != Ground::Water {
                     walk_faces.add_triangle(flat);
                 } else {
                     for i in 0..3 {
@@ -3291,7 +3307,7 @@ impl FieldMap {
             } else {
                 self.gate.nearest(flat)
             },
-            submerged: self.pools.cover(at),
+            submerged: self.pools.cover(at) || self.walkmesh.roofs(at),
             over_walk: self.walkmesh.covers(at),
         }
     }

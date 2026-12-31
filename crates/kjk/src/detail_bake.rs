@@ -1656,6 +1656,9 @@ fn texels(
     // A room is baked as the game draws it: with its replacement from the
     // profile's mods, when it has one (`kjk_game::replacement`).
     let area_data = kjk_game::area_data::AreaData::load(level_data, reader.module());
+    // KOTOR's leaves are lit by a glow of their own. Under a crown that takes
+    // their place they still shade the ground, but they are no lamps.
+    let crowned = kjk_game::crowns::replaced(&area_data);
     let drawn: Vec<Option<std::sync::Arc<Vec<MeshIr>>>> = (objects.iter())
         .map(|object| match object.owner {
             Owner::Room(_) => kjk_game::replacement::draw_meshes(&area_data, &object.model.ir, true),
@@ -1869,9 +1872,14 @@ fn texels(
             let switched = (SWITCHED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref())
                 .and_then(|switched| switched.get(&(ir.name.to_ascii_lowercase(), index)).copied())
                 .map_or(0.0, |share| share * SWITCHED_TUBES);
-            let glow = (Vec3::from_array(mesh.self_illum).max(Vec3::ZERO))
-                .max(Vec3::splat(switched))
-                .powf(2.2);
+            let node_name = &ir.nodes[mesh.node].name;
+            let glow = if crowned.iter().any(|leaf| leaf.is(&ir.name, node_name, mesh.texture.as_deref())) {
+                Vec3::ZERO
+            } else {
+                (Vec3::from_array(mesh.self_illum).max(Vec3::ZERO))
+                    .max(Vec3::splat(switched))
+                    .powf(2.2)
+            };
             names.push(format!(
                 "{} ({})",
                 ir.nodes[mesh.node].name,

@@ -102,6 +102,11 @@ struct GroundParams {
     // and where it is full, z the metres of the colour's larger wandering
     // patches, w how much it wanders over them (0 for off).
     far: vec4<f32>,
+    // The look of plants too far away to be drawn: rgb their colour, w how
+    // much their clumps differ; x and y the metres where it starts and where
+    // it is full, z 1 when the ground has it.
+    far_grass: vec4<f32>,
+    far_grass_m: vec4<f32>,
     // The print looks (`surface_ground::PrintLook::rows`), five rows each,
     // the first the engine's own `mud`: x press, y deepest, z rim_m, w rim;
     // x rim_reach, y rim_edge, z clumps, w slump; x tread, y rise_s,

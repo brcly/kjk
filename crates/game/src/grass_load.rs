@@ -159,6 +159,51 @@ pub fn ground_lightmap(
     found
 }
 
+/// Lifts `tuft`, which stands on the walkmesh, onto the `drawn` ground over it
+/// when that ground has one of `textures`. A mod's room can draw its hills
+/// higher than the walkmesh below them, which would bury the plants. Says
+/// whether it lifted the tuft, which then takes the light of the drawn ground:
+/// the walkmesh inside a hill is dark.
+pub fn lift(
+    tuft: &mut Tuft,
+    drawn: &[asset_odyssey::model::MeshIr],
+    under: Option<&Under>,
+    textures: &[String],
+) -> bool {
+    let Some(under) = under.filter(|under| under.height > tuft.position[2]) else {
+        return false;
+    };
+    let named = drawn[under.mesh].texture.as_deref().map(str::to_lowercase);
+    let grows = named.is_some_and(|name| textures.iter().any(|t| name.starts_with(t.as_str())));
+    if grows {
+        tuft.position[2] = under.height;
+    }
+    grows
+}
+
+/// The lightmap of the `drawn` mesh under each tuft and the tuft's place on
+/// it, `None` over a mesh without one and over no mesh.
+pub fn own_lightmaps(
+    drawn: &[asset_odyssey::model::MeshIr],
+    under: &[Option<Under>],
+) -> Vec<Option<(String, [f32; 2])>> {
+    (under.iter())
+        .map(|under| {
+            let under = under.as_ref()?;
+            let mesh = &drawn[under.mesh];
+            let name = mesh.lightmap.as_deref()?.to_ascii_lowercase();
+            if mesh.uv2.len() != mesh.positions.len() {
+                return None;
+            }
+            let [a, b, c] = under
+                .corners
+                .map(|i| Vec2::from_array(mesh.uv2[i as usize]));
+            let place = a + (b - a) * under.u + (c - a) * under.v;
+            Some((name, place.to_array()))
+        })
+        .collect()
+}
+
 /// The lightmap that `takes` the meshes under the most tufts, and each
 /// tuft's place on it, as `ground_lightmap` gives them.
 fn lightmap_under(
@@ -228,103 +273,76 @@ fn lightmap_under(
     Some((names.swap_remove(taken), places))
 }
 
-/// Points on a grid of cells seen from above, for the nearest one of them.
+/// Points in a tree of halves, for the nearest one of them. A search takes
+/// about as long for a far point as for a near one. A wide room can have a
+/// million tufts whose nearest unlit ground is a hundred metres away.
 struct Nearest {
-    points: Vec<Vec3>,
-    cell: f32,
-    low: Vec2,
-    size: [i64; 2],
-    /// Where each cell's points start in `order`, and where the last ends.
-    starts: Vec<u32>,
-    /// The points' numbers, cell by cell.
-    order: Vec<u32>,
+    /// The points and their numbers. The middle one of every range splits
+    /// that range along the axis in `axes`. Ranges of up to `LEAF` points
+    /// are not split.
+    points: Vec<(Vec3, u32)>,
+    axes: Vec<u8>,
 }
 
 impl Nearest {
-    /// The most cells of the grid.
-    const CELLS: f32 = 65536.0;
+    const LEAF: usize = 12;
 
     fn new(points: Vec<Vec3>) -> Nearest {
-        let (low, high) = points
-            .iter()
-            .fold((Vec2::INFINITY, Vec2::NEG_INFINITY), |(low, high), p| {
-                (low.min(p.truncate()), high.max(p.truncate()))
-            });
-        let span = (high - low).max(Vec2::ZERO);
-        let cell = (span.x * span.y / Self::CELLS).sqrt();
-        let cell = cell.max(span.max_element() / Self::CELLS).max(0.25);
-        let mut grid = Nearest {
-            size: [span.x, span.y].map(|span| (span / cell) as i64 + 1),
-            cell,
-            low,
-            starts: Vec::new(),
-            order: vec![0; points.len()],
-            points,
-        };
-        let cells: Vec<usize> = (grid.points.iter())
-            .map(|point| {
-                let [x, y] = grid.cell_of(point.truncate());
-                (y * grid.size[0] + x) as usize
-            })
-            .collect();
-        let mut starts = vec![0u32; (grid.size[0] * grid.size[1]) as usize + 1];
-        for cell in &cells {
-            starts[cell + 1] += 1;
+        let mut points: Vec<(Vec3, u32)> = points.into_iter().zip(0..).collect();
+        let mut axes = vec![0; points.len()];
+        let mut ranges = vec![(0, points.len())];
+        while let Some((from, to)) = ranges.pop() {
+            if to - from <= Self::LEAF {
+                continue;
+            }
+            let range = &mut points[from..to];
+            let (low, high) = (range.iter())
+                .fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(low, high), (p, _)| {
+                    (low.min(*p), high.max(*p))
+                });
+            let axis = (high - low).max_position();
+            let half = range.len() / 2;
+            range.select_nth_unstable_by(half, |(a, _), (b, _)| a[axis].total_cmp(&b[axis]));
+            axes[from + half] = axis as u8;
+            ranges.push((from, from + half));
+            ranges.push((from + half + 1, to));
         }
-        for cell in 1..starts.len() {
-            starts[cell] += starts[cell - 1];
-        }
-        let mut next = starts.clone();
-        for (number, cell) in (0..).zip(cells) {
-            grid.order[next[cell] as usize] = number;
-            next[cell] += 1;
-        }
-        grid.starts = starts;
-        grid
-    }
-
-    /// The cell of `at`, or for a point beside the grid the cell nearest it.
-    fn cell_of(&self, at: Vec2) -> [i64; 2] {
-        let cell = (at - self.low) / self.cell;
-        [
-            (cell.x as i64).clamp(0, self.size[0] - 1),
-            (cell.y as i64).clamp(0, self.size[1] - 1),
-        ]
+        Nearest { points, axes }
     }
 
     /// The number of the point nearest `at`, the first of those as near.
     fn of(&self, at: Vec3) -> Option<usize> {
-        let [x, y] = self.cell_of(at.truncate());
-        let mut best: Option<(f32, u32)> = None;
-        for ring in 0..self.size[0].max(self.size[1]) {
-            // A point of this ring is at least `ring - 1` cells away. The
-            // slack is for the rounding of the distances.
-            let least = (ring - 1).max(0) as f32 * self.cell;
-            if best.is_some_and(|(nearest, _)| least * least * 0.999 > nearest) {
-                break;
+        let mut best = (f32::INFINITY, u32::MAX);
+        self.search(at, 0, self.points.len(), &mut best);
+        (best.1 != u32::MAX).then_some(best.1 as usize)
+    }
+
+    fn search(&self, at: Vec3, from: usize, to: usize, best: &mut (f32, u32)) {
+        let look = |(point, number): (Vec3, u32), best: &mut (f32, u32)| {
+            let distance = at.distance_squared(point);
+            if distance < best.0 || (distance == best.0 && number < best.1) {
+                *best = (distance, number);
             }
-            for row in (y - ring).max(0)..=(y + ring).min(self.size[1] - 1) {
-                let whole = row == y - ring || row == y + ring;
-                let step = if whole || ring == 0 { 1 } else { 2 * ring };
-                for column in (x - ring..=x + ring).step_by(step as usize) {
-                    if column < 0 || column >= self.size[0] {
-                        continue;
-                    }
-                    let cell = (row * self.size[0] + column) as usize;
-                    for &number in
-                        &self.order[self.starts[cell] as usize..self.starts[cell + 1] as usize]
-                    {
-                        let distance = at.distance_squared(self.points[number as usize]);
-                        if best.is_none_or(|(nearest, first)| {
-                            (distance.total_cmp(&nearest).then(number.cmp(&first))).is_lt()
-                        }) {
-                            best = Some((distance, number));
-                        }
-                    }
-                }
+        };
+        if to - from <= Self::LEAF {
+            for &point in &self.points[from..to] {
+                look(point, best);
             }
+            return;
         }
-        best.map(|(_, number)| number as usize)
+        let half = from + (to - from) / 2;
+        let axis = usize::from(self.axes[half]);
+        let side = at[axis] - self.points[half].0[axis];
+        look(self.points[half], best);
+        let (near, far) = if side < 0.0 {
+            ((from, half), (half + 1, to))
+        } else {
+            ((half + 1, to), (from, half))
+        };
+        self.search(at, near.0, near.1, best);
+        if side * side <= best.0 {
+            self.search(at, far.0, far.1, best);
+        }
     }
 }
 
@@ -335,10 +353,57 @@ pub struct Under {
     corners: [u32; 3],
     u: f32,
     v: f32,
+    /// The height of the triangle there (game space).
+    height: f32,
 }
 
 /// The side of the cells `under_tufts` sorts the triangles into, in metres.
 const UNDER_CELL_M: f32 = 2.0;
+
+/// The faces of the `drawn` meshes that a mod gives the room `ir`, as
+/// `asset_odyssey::grass::ground_faces` takes them from the room's own model:
+/// those whose texture starts with one of `textures` and whose normal's
+/// height is at least `min_up`, in the model's space.
+pub fn drawn_ground(
+    ir: &asset_odyssey::model::ModelIr,
+    drawn: &[asset_odyssey::model::MeshIr],
+    textures: &[String],
+    min_up: f32,
+) -> asset_odyssey::grass::GrassFaces {
+    let rest = crate::scene::node_rest_transforms(&ir.nodes);
+    let mut faces = Vec::new();
+    for mesh in drawn {
+        let named = mesh.texture.as_deref().map(str::to_lowercase);
+        if mesh.skinned || !named.is_some_and(|name| textures.iter().any(|t| name.starts_with(t.as_str()))) {
+            continue;
+        }
+        let place = rest.get(mesh.node).copied().unwrap_or(Mat4::IDENTITY);
+        for corners in mesh.indices.as_chunks::<3>().0 {
+            let [Some(a), Some(b), Some(c)] = corners.map(|i| mesh.positions.get(i as usize)) else {
+                continue;
+            };
+            let [a, b, c] = [a, b, c].map(|p| place.transform_point3(Vec3::from_array(*p)));
+            let normal = (b - a).cross(c - a);
+            if normal.length() <= 0.0 || normal.z.abs() / normal.length() < min_up {
+                continue;
+            }
+            faces.push(asset_odyssey::grass::GrassFace {
+                corners: [a, b, c].map(|p| p.to_array()),
+                lightmap: corners.map(|i| mesh.uv2.get(i as usize).copied().unwrap_or([0.0; 2])),
+            });
+        }
+    }
+    asset_odyssey::grass::GrassFaces {
+        faces,
+        lightmap: None,
+    }
+}
+
+const GROUND_REACH_M: f32 = 1.0;
+
+/// How far under the drawn ground of a mod's room a tuft may stand on the
+/// walkmesh and still be lifted onto it (`lift`), in metres.
+pub const LIFT_REACH_M: f32 = 2.0;
 
 /// For each tuft, the triangle of `meshes` (meshes of `ir`'s nodes) whose
 /// height under or over the tuft is the nearest, within `GROUND_REACH_M`.
@@ -348,7 +413,17 @@ pub fn under_tufts(
     origin: [f32; 3],
     tufts: &[Tuft],
 ) -> Vec<Option<Under>> {
-    const GROUND_REACH_M: f32 = 1.0;
+    under_within(ir, meshes, origin, tufts, GROUND_REACH_M)
+}
+
+/// `under_tufts` with a reach of `reach` metres.
+pub fn under_within(
+    ir: &asset_odyssey::model::ModelIr,
+    meshes: &[asset_odyssey::model::MeshIr],
+    origin: [f32; 3],
+    tufts: &[Tuft],
+    reach: f32,
+) -> Vec<Option<Under>> {
     let rest = crate::scene::node_rest_transforms(&ir.nodes);
     let shift = Vec3::from_array(origin);
     let cell = |p: Vec2| {
@@ -434,8 +509,9 @@ pub fn under_tufts(
             if u < -1e-4 || v < -1e-4 || u + v > 1.0001 {
                 continue;
             }
-            let gap = (a.z + u * (b.z - a.z) + v * (c.z - a.z) - at.z).abs();
-            if gap < GROUND_REACH_M && best.as_ref().is_none_or(|(g, _)| gap < *g) {
+            let height = a.z + u * (b.z - a.z) + v * (c.z - a.z);
+            let gap = (height - at.z).abs();
+            if gap < reach && best.as_ref().is_none_or(|(g, _)| gap < *g) {
                 best = Some((
                     gap,
                     Under {
@@ -443,6 +519,7 @@ pub fn under_tufts(
                         corners,
                         u,
                         v,
+                        height,
                     },
                 ));
             }
@@ -676,6 +753,85 @@ mod cover_tests {
 
 /// How many tufts one task of `on_all_cores` works on at a time.
 const TUFTS_A_TASK: usize = 1024;
+
+/// How much darker than the ground beside it a plant's place on the lightmap
+/// must be to count as buried.
+const BURIED: f32 = 0.25;
+/// How dark a plant's place is against the middle one of its patch for the
+/// plant to take the light of a free one, and how far away that may stand.
+const DARK: f32 = 0.2;
+const BORROW_M: f32 = 2.5;
+
+/// Moves the places on the lightmap that lie under a wall or a kerb to the
+/// ground beside it. A plant at the foot of a wall can have its root inside
+/// the wall. The bake finds no light there, and the whole plant would be
+/// drawn black, the leaves in front of the wall too.
+pub fn unbury(
+    textures: &std::collections::BTreeMap<String, asset_odyssey::texture::TextureIr>,
+    grass: &mut SceneGrass,
+) {
+    for patch in &mut grass.patches {
+        let name = patch.lightmap.as_ref().or(patch.ground_lightmap.as_ref());
+        let (Some(blades), Some(texture)) = (&patch.blades, name.and_then(|n| textures.get(n)))
+        else {
+            continue;
+        };
+        let map = crate::grass_blades::LightMap::new(texture);
+        let texel = Vec2::new(texture.width.max(1) as f32, texture.height.max(1) as f32).recip();
+        let mut order: Vec<f32> = (blades.tufts.iter())
+            .filter(|tuft| !is_ground_unlit(tuft.lightmap_uv))
+            .filter_map(|tuft| map.at(tuft.lightmap_uv))
+            .collect();
+        order.sort_by(f32::total_cmp);
+        let usual = order.get(order.len() / 2).copied().unwrap_or(0.0);
+        let moved = crate::wall_shape::on_all_cores(blades.tufts.len(), TUFTS_A_TASK, |i| {
+            let uv = blades.tufts[i].lightmap_uv;
+            if is_ground_unlit(uv) {
+                return None;
+            }
+            let own = map.at(uv)?;
+            // The nearest ring of texels that is lit gives the place.
+            [1.5_f32, 2.5, 4.0, 7.0, 11.0, 16.0].into_iter().find_map(|far| {
+                (0..8)
+                    .map(|k| {
+                        let turn = k as f32 * std::f32::consts::FRAC_PI_4;
+                        let at = Vec2::from_array(uv) + Vec2::from_angle(turn) * texel * far;
+                        (map.at(at.to_array()).unwrap_or(0.0), at.to_array())
+                    })
+                    // A spot under a lamp or on another surface is no place for it.
+                    .filter(|(light, _)| *light < 1.5 * usual)
+                    .max_by(|a, b| a.0.total_cmp(&b.0))
+                    .filter(|(light, _)| *light > 1e-3 && own < BURIED * light)
+                    .map(|(_, at)| at)
+            })
+        });
+        // A plant that borrows its light can have borrowed it from one deep
+        // under a kerb. It takes the light of a plant that stands free.
+        let uv = |i: usize| moved[i].unwrap_or(blades.tufts[i].lightmap_uv);
+        let lights: Vec<f32> = (0..blades.tufts.len())
+            .map(|i| Some(uv(i)).filter(|uv| !is_ground_unlit(*uv)).and_then(|uv| map.at(uv)).unwrap_or(-1.0))
+            .collect();
+        let flat = |i: usize| Vec3::new(blades.tufts[i].position[0], blades.tufts[i].position[1], 0.0);
+        let free: Vec<usize> = (0..lights.len()).filter(|&i| lights[i] > 0.4 * usual && lights[i] < 1.5 * usual).collect();
+        let near = Nearest::new(free.iter().map(|&i| flat(i)).collect());
+        let moved = crate::wall_shape::on_all_cores(lights.len(), TUFTS_A_TASK, |i| {
+            if lights[i] < 0.0 || lights[i] >= DARK * usual || free.is_empty() {
+                return moved[i];
+            }
+            (near.of(flat(i)).map(|n| free[n]))
+                .filter(|&n| flat(n).distance(flat(i)) < BORROW_M)
+                .map_or(moved[i], |n| Some(uv(n)))
+        });
+        if moved.iter().all(Option::is_none) {
+            continue;
+        }
+        if let Some(blades) = &mut patch.blades {
+            for (tuft, at) in blades.tufts.iter_mut().zip(moved) {
+                tuft.lightmap_uv = at.unwrap_or(tuft.lightmap_uv);
+            }
+        }
+    }
+}
 
 /// The light under each shaped tuft of each patch, by which its plant is
 /// chosen: its place's on the patch's lightmap, or the brightness of its

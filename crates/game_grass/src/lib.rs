@@ -1486,7 +1486,7 @@ fn spawn(
                 Some(
                     lightmaps
                         .entry(name)
-                        .or_insert_with(|| images.add(scene::material_image(texture)))
+                        .or_insert_with(|| loaded.images.shared(name, texture, &mut images))
                         .clone(),
                 )
             });

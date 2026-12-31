@@ -5573,6 +5573,51 @@ struct GrassSetup<'a> {
     /// A prototype shape asked for in an area without a flora file, for a
     /// test (`grass_blades::density`).
     prototype: bool,
+    /// For each layer of the flora that grows beside the walkmesh, the
+    /// ground from which someone on the walkmesh sees it (`Seen`). None for
+    /// the other layers.
+    seen: Vec<Option<Seen>>,
+}
+
+/// The cells of an area (game space) that lie within a distance of ground
+/// that someone walks on. A plant outside them has faded out before the
+/// camera comes near enough to draw it, so it is not planted. Large areas
+/// have wide hills that nobody reaches.
+struct Seen(bevy::platform::collections::HashSet<(i32, i32)>);
+
+impl Seen {
+    /// The side of a cell, in metres.
+    const CELL_M: f32 = 8.0;
+    /// How far the camera may stand from walkable ground, in metres.
+    const CAMERA_M: f32 = 12.0;
+
+    fn cell(at: [f32; 2]) -> (i32, i32) {
+        ((at[0] / Self::CELL_M).floor() as i32, (at[1] / Self::CELL_M).floor() as i32)
+    }
+
+    /// The cells that a box around `corners` touches.
+    fn around(corners: &[[f32; 2]; 3]) -> impl Iterator<Item = (i32, i32)> + use<> {
+        let edge = |pick: fn(f32, f32) -> f32, i: usize| {
+            corners.iter().map(|c| c[i]).reduce(pick).unwrap_or(0.0)
+        };
+        let low = Self::cell([edge(f32::min, 0), edge(f32::min, 1)]);
+        let high = Self::cell([edge(f32::max, 0), edge(f32::max, 1)]);
+        (low.0..=high.0).flat_map(move |x| (low.1..=high.1).map(move |y| (x, y)))
+    }
+
+    /// The cells within `fade_m` and the camera's distance of `walked`.
+    fn of(walked: &bevy::platform::collections::HashSet<(i32, i32)>, fade_m: f32) -> Seen {
+        let reach = (((fade_m + Self::CAMERA_M) / Self::CELL_M).ceil() as i32).min(64) + 1;
+        let round: Vec<(i32, i32)> = (-reach..=reach)
+            .flat_map(|x| (-reach..=reach).map(move |y| (x, y)))
+            .filter(|(x, y)| x * x + y * y <= reach * reach)
+            .collect();
+        Seen(
+            (walked.iter())
+                .flat_map(|(x, y)| round.iter().map(move |(a, b)| (x + a, y + b)))
+                .collect(),
+        )
+    }
 }
 
 impl GrassSetup<'_> {
@@ -5622,7 +5667,33 @@ fn grass_setup<'a>(
         && flora.is_none()
         && placing.is_some()
         && crate::grass_blades::density().is_some();
+    let beside = |layer: &crate::flora::Layer| {
+        matches!(layer.ground, crate::flora::Ground::Beside { .. })
+    };
+    let layers = flora.as_ref().map_or(&[][..], |flora| &flora.layers);
+    let seen = if layers.iter().any(beside) {
+        let walk: Vec<bool> = walkable.iter().map(Option::is_some).collect();
+        let walked = par_map(&area.rooms, |room| {
+            let Some(parsed) = parsed_or_left_out_arc(resolver, &room.model) else {
+                return Vec::new();
+            };
+            (asset_odyssey::grass::faces(&parsed, &walk).faces.iter())
+                .flat_map(|face| {
+                    let [x, y, _] = room.position;
+                    Seen::around(&face.corners.map(|c| [c[0] + x, c[1] + y]))
+                })
+                .collect()
+        });
+        let walked = walked.into_iter().flatten().collect();
+        layers
+            .iter()
+            .map(|layer| beside(layer).then(|| Seen::of(&walked, layer.fade_m.1)))
+            .collect()
+    } else {
+        layers.iter().map(|_| None).collect()
+    };
     let setup = GrassSetup {
+        seen,
         placing,
         grassy,
         walkable,
@@ -5635,14 +5706,40 @@ fn grass_setup<'a>(
 
 /// A room's grass: KOTOR's tufts, the walkmesh's lightmap under them, their
 /// ground light, the lightmap of the room's replacement under them, and the
-/// shaped grass's tufts (`GrassPatch`).
+/// shaped grass's tufts (`GrassPatch`). Then the shaped grass that grows on
+/// the drawn ground of a mod's room, by the lightmap of that ground.
 type RoomGrass = (
     Vec<asset_odyssey::grass::Tuft>,
     Option<String>,
     Vec<[f32; 3]>,
     Option<String>,
     Option<BladeTufts>,
+    Vec<(String, BladeTufts)>,
 );
+
+/// The patches of the grass of the room `room` at `origin`.
+fn patches_of(room: usize, origin: [f32; 3], grass: RoomGrass) -> Vec<GrassPatch> {
+    let (tufts, lightmap, ground, ground_lightmap, blades, beside) = grass;
+    let own = (!tufts.is_empty() || blades.is_some()).then_some(GrassPatch {
+        room,
+        tufts,
+        lightmap,
+        origin,
+        ground,
+        ground_lightmap,
+        blades,
+    });
+    let beside = beside.into_iter().map(|(lightmap, blades)| GrassPatch {
+        room,
+        tufts: Vec::new(),
+        lightmap: Some(lightmap),
+        origin,
+        ground: Vec::new(),
+        ground_lightmap: None,
+        blades: Some(blades),
+    });
+    own.into_iter().chain(beside).collect()
+}
 
 /// The grass of `room`, whose model is `parsed` (as `ir`), placed by
 /// `setup`; none where nothing grows.
@@ -5673,16 +5770,41 @@ fn room_grass(
                     Some(asset_odyssey::grass::faces(parsed, &wanted))
                 }
                 crate::flora::Ground::Beside { textures, min_up } => Some(
-                    asset_odyssey::grass::ground_faces(parsed, textures, *min_up),
+                    match crate::replacement::draw_meshes(area_data, ir, true) {
+                        Some(drawn) => crate::grass_load::drawn_ground(ir, &drawn, textures, *min_up),
+                        None => asset_odyssey::grass::ground_faces(parsed, textures, *min_up),
+                    },
                 ),
             };
-            let placed = asset_odyssey::grass::denser_tufts(
+            let replaced = crate::replacement::draw_meshes(area_data, ir, true).is_some();
+            let place = if replaced {
+                asset_odyssey::grass::even_tufts
+            } else {
+                asset_odyssey::grass::denser_tufts
+            };
+            let seen = setup.seen.get(index).and_then(Option::as_ref);
+            let beside = beside.map(|mut ground| {
+                if let Some(seen) = seen {
+                    let [x, y, _] = room.position;
+                    ground.faces.retain(|face| {
+                        Seen::around(&face.corners.map(|c| [c[0] + x, c[1] + y]))
+                            .any(|cell| seen.0.contains(&cell))
+                    });
+                }
+                ground
+            });
+            let mut placed = place(
                 beside.as_ref().unwrap_or(&faces),
                 placing,
                 room.position,
                 l.count,
                 l.seed,
             );
+            if let Some(seen) = seen {
+                placed.retain(|tuft| {
+                    seen.0.contains(&Seen::cell([tuft.position[0], tuft.position[1]]))
+                });
+            }
             layer.extend(std::iter::repeat_n(index as u8, placed.len()));
             blades.extend(placed.into_iter().map(|mut tuft| {
                 tuft.size *= l.size;
@@ -5704,6 +5826,59 @@ fn room_grass(
     if tufts.is_empty() && blades.is_none() {
         return None;
     }
+    // On the drawn ground of a mod's room each tuft takes the light of the
+    // mesh it stands on, which may have any of the room's lightmaps.
+    let mut beside = std::collections::BTreeMap::<String, BladeTufts>::new();
+    let ground = (setup.flora.is_some())
+        .then(|| crate::replacement::draw_meshes(area_data, ir, true))
+        .flatten();
+    let blades = match (blades, &setup.flora, &ground) {
+        (Some((tufts, layers)), Some(flora), Some(ground)) => {
+            let stands = |layer: u8| {
+                let layer = flora.layers.get(usize::from(layer));
+                layer.is_some_and(|l| matches!(l.ground, crate::flora::Ground::Beside { .. }))
+            };
+            let soils: Vec<String> = (flora.layers.iter())
+                .filter_map(|l| match &l.ground {
+                    crate::flora::Ground::Beside { textures, .. } => Some(textures.clone()),
+                    _ => None,
+                })
+                .flatten()
+                .collect();
+            let under = crate::grass_load::under_within(ir, ground, room.position, &tufts, crate::grass_load::LIFT_REACH_M);
+            let lit = crate::grass_load::own_lightmaps(ground, &under);
+            let light = crate::grass_load::ground_light(ground, &tufts, &under);
+            let floors = (flora.kinds.iter().any(|k| k.floor > 0.0))
+                .then(|| crate::grass_load::ground_texture(ground, &under));
+            let mut kept = (Vec::new(), Vec::new());
+            for (i, ((mut tuft, layer), lit)) in tufts.into_iter().zip(layers).zip(lit).enumerate()
+            {
+                let on_drawn = stands(layer)
+                    || crate::grass_load::lift(&mut tuft, ground, under[i].as_ref(), &soils);
+                let Some((lightmap, place)) = lit.filter(|_| on_drawn) else {
+                    kept.0.push(tuft);
+                    kept.1.push(layer);
+                    continue;
+                };
+                tuft.lightmap_uv = place;
+                let of = beside.entry(lightmap).or_insert_with(|| BladeTufts {
+                    tufts: Vec::new(),
+                    ground: Vec::new(),
+                    fields: Vec::new(),
+                    layer: Vec::new(),
+                    floor: Vec::new(),
+                });
+                of.tufts.push(tuft);
+                of.layer.push(layer);
+                of.ground.extend(light.get(i).copied());
+                if let Some(floors) = &floors {
+                    of.floor.push(floors.get(i).cloned().flatten());
+                }
+            }
+            Some(kept).filter(|(tufts, _)| !tufts.is_empty())
+        }
+        (blades, _, _) => blades,
+    };
     let lightmap = faces.lightmap;
     // The meshes drawn under the grass, where the walkmesh has no lightmap:
     // the room's replacement (`replacement`), or the room's own when it has
@@ -5765,7 +5940,7 @@ fn room_grass(
             floor,
         }
     });
-    Some((tufts, lightmap, ground, ground_lightmap, blades))
+    Some((tufts, lightmap, ground, ground_lightmap, blades, beside.into_iter().collect()))
 }
 
 /// What the shaped grass takes for drawn water (`asset_odyssey::grass::
@@ -6223,16 +6398,8 @@ impl FloraJob {
                 };
                 area_walk.extend(walk);
                 area_feet.extend(feet);
-                if let Some((tufts, lightmap, ground, ground_lightmap, blades)) = grass {
-                    drawn.patches.push(GrassPatch {
-                        room: index,
-                        tufts,
-                        lightmap,
-                        origin: room.position,
-                        ground,
-                        ground_lightmap,
-                        blades,
-                    });
+                if let Some(grass) = grass {
+                    drawn.patches.extend(patches_of(index, room.position, grass));
                 }
             }
             if setup.shaped() {
@@ -6254,6 +6421,7 @@ impl FloraJob {
                 )
                 .all(|name| self.looked_for.contains(name));
             if drawn.flora.is_some() && known {
+                crate::grass_load::unbury(&self.textures, drawn);
                 let ready = crate::grass_load::prepare(&self.textures, drawn);
                 drawn.prepared = Some(crate::grass_load::Prepared(Arc::new(ready)));
             }
@@ -6297,10 +6465,7 @@ impl GroundJob {
             source,
             area_data: Arc::clone(&scene.area_data),
             plants,
-            floors: crate::ground::floor_faces(&crate::wall_bake::room_meshes(
-                &scene.rooms,
-                &scene.models,
-            )),
+            floors: crate::ground::drawn_floors(&scene.rooms, &scene.models, &scene.area_data),
         })
     }
 
@@ -6419,18 +6584,9 @@ pub fn module_scene_with(
             Some((ir, grass_tufts, fx_item, walk)) => {
                 area_walk.extend(walk);
                 area_feet.extend(trunk_feet(&area_data, &ir, room.position, area_baked));
-                if let (Some((tufts, lightmap, ground, ground_lightmap, blades)), Some(drawn)) =
-                    (grass_tufts, grass.as_mut())
+                if let (Some(grass), Some(drawn)) = (grass_tufts, grass.as_mut())
                 {
-                    drawn.patches.push(GrassPatch {
-                        room: room_idx,
-                        tufts,
-                        lightmap,
-                        origin: room.position,
-                        ground,
-                        ground_lightmap,
-                        blades,
-                    });
+                    drawn.patches.extend(patches_of(room_idx, room.position, grass));
                 }
                 if let Some((loops, scripted, chunks, fx)) = fx_item {
                     own_fx.push(OwnFx {
@@ -7113,6 +7269,7 @@ pub fn module_scene_with(
     {
         exclude_flooded_tufts(drawn, floor_shapes.as_deref());
         let ready = drawn.prepared.take().unwrap_or_else(|| {
+            crate::grass_load::unbury(&textures, drawn);
             crate::grass_load::Prepared(Arc::new(crate::grass_load::prepare(&textures, drawn)))
         });
         plants = crate::grass_load::standing_plants(drawn, &ready.0);
@@ -7122,6 +7279,7 @@ pub fn module_scene_with(
     // plants while the rest is read.
     let mut choosing = None;
     if let Some(mut drawn) = grass.take_if(|g| g.flora.is_some() && g.prepared.is_none()) {
+        crate::grass_load::unbury(&textures, &mut drawn);
         grass = Some(drawn.without_patches());
         let unprepared = crate::grass_load::Unprepared::of(&textures, &drawn);
         choosing = Some(std::thread::spawn(move || {
@@ -7131,7 +7289,7 @@ pub fn module_scene_with(
         }));
     }
     let floors = ground.as_ref().map_or_else(Vec::new, |_| {
-        crate::ground::floor_faces(&crate::wall_bake::room_meshes(&rooms, &models))
+        crate::ground::drawn_floors(&rooms, &models, &area_data)
     });
     let ground = ground.and_then(|g| area_ground(resolver, area, &area_data, &area_walk, &floors, &plants, g));
     drop(floors);

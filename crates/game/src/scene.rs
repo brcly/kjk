@@ -1244,6 +1244,20 @@ impl SharedImages {
         true
     }
 
+    /// The stock image of `name`: the one that is loaded, or `texture`
+    /// uploaded now. Whoever draws with it sees what `replace` puts there.
+    pub fn shared(
+        &self,
+        name: &str,
+        texture: &TextureIr,
+        images: &mut Assets<Image>,
+    ) -> Handle<Image> {
+        let known = self.known().get(&(name.to_string(), 0, 0)).copied();
+        known
+            .and_then(|id| images.get_strong_handle(id))
+            .unwrap_or_else(|| self.renew(name, texture, images))
+    }
+
     /// Uploads `texture` as the stock image of `name` from now on. What was
     /// spawned with the image before keeps that one until it is given this.
     pub fn renew(&self, name: &str, texture: &TextureIr, images: &mut Assets<Image>) -> Handle<Image> {
