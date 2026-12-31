@@ -259,7 +259,9 @@ fn vertex(
         } else if kind == GLOW {
             half_size = HALO_M * mix(0.7, 1.2, r.x);
         }
-        let drawn = max(half_size, 0.5 * select(LEAST_PX, GLOW_PX, kind == GLOW) * pixel);
+        // A glow keeps its share of a picture higher than 900 pixels.
+        let glow_px = GLOW_PX * max(view.viewport.w / 900.0, 1.0);
+        let drawn = max(half_size, 0.5 * select(LEAST_PX, glow_px, kind == GLOW) * pixel);
         opacity *= clamp(pow(half_size / drawn, select(1.5, 0.6, kind == GLOW)), 0.0, 1.0);
         world = bug.at + (right * corner.x + above * corner.y) * drawn;
         if kind == SEED {

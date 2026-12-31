@@ -6,6 +6,8 @@ Everything here is drawn only for the view. The game's rules never read it. Clas
 
 The crate `game_small_life` gives each seed, insect and butterfly a home on the ground when the area loads. The homes lie in square fields 20 metres wide. A field farther than 75 metres from the camera is hidden. The shader `small_life.wesl` works out where each one is from its home and the clock, so nothing moves on the processor.
 
+In a picture higher than 900 pixels the glow of the insects grows with the picture, so it stays visible in 4K.
+
 Seeds, midges and butterflies are out by day. The glowing insects come out as night falls. An area whose sky has no day keeps the ones of its fixed hour.
 
 ## `[small_life]`

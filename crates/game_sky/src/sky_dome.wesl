@@ -105,13 +105,18 @@ fn clouds(p: vec3<f32>) -> f32 {
 /// The cells along one side of the cube that the stars stand on.
 const STAR_CELLS: f32 = 110.0;
 
+/// The height of a picture, in pixels, up to which a star is about a pixel
+/// wide. In a larger picture it keeps its share of the picture, as a star of
+/// one pixel is hardly seen in 4K.
+const STAR_PICTURE: f32 = 900.0;
+
 /// The stars and the galaxy's band. A cell of a cube around the eye holds one
 /// star at most, well inside it, so no pixel looks at a neighbouring cell.
 fn star_light(seen: vec3<f32>) -> vec3<f32> {
     let clear = smoothstep(0.0, dome.stars.w, seen.y);
     let turn = dome.star_turn;
     let way = seen + 2.0 * cross(turn.xyz, cross(turn.xyz, seen) + turn.w * seen);
-    let pixel = max(length(fwidth(way)) * 0.7, 1e-5);
+    let pixel = max(length(fwidth(way)) * 0.7 * max(view.viewport.w / STAR_PICTURE, 1.0), 1e-5);
     if clear <= 0.0 || (dome.stars.x <= 0.0 && dome.stars.z <= 0.0) {
         return vec3<f32>(0.0);
     }

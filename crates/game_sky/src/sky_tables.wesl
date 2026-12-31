@@ -111,9 +111,13 @@ fn bounced_light(radius: f32, mu: f32) -> vec3<f32> {
 /// The light of a sun at the top of the air, from its light at the ground:
 /// the sky file gives what the area shows, and the air has taken its share
 /// of it. A sun near the horizon would need an endless light, so its share
-/// is held to a tenth at least.
+/// is held to a tenth at least. The planet hides a sun that sets from one
+/// moment to the next. The share goes over to the tenth slowly around then, or
+/// the whole sky would grow brighter in one frame.
 fn over_air(light: vec3<f32>, way: vec3<f32>) -> vec3<f32> {
-    return light / max(sun_through(air.planet.x + 0.001, way.y), vec3<f32>(0.1));
+    let least = vec3<f32>(0.1);
+    let through = max(sun_through(air.planet.x + 0.001, max(way.y, 0.01)), least);
+    return light / mix(least, through, smoothstep(-0.07, 0.035, way.y));
 }
 
 @if(SKY_VIEW)
