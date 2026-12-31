@@ -342,7 +342,7 @@ impl FgPresenterInner {
         let (fg_requests, worker_req) = mpsc::channel();
         let (worker_ctx, fg_contexts) = mpsc::channel();
         let (worker_disp, fg_dispatches) = mpsc::channel();
-        worker::spawn(
+        let worker = worker::spawn(
             device.clone(),
             queue.clone(),
             pipeline_cache.clone(),
@@ -414,7 +414,7 @@ impl FgPresenterInner {
             })
             .ok();
 
-        let mut workers = Vec::new();
+        let mut workers = Vec::from_iter(worker);
         if let Some(h) = presenter {
             workers.push(h);
         }
@@ -1535,6 +1535,11 @@ impl Drop for FgPresenterInner {
         self.drain_in_flight();
         self.stop.store(true, Ordering::Release);
         self.pacer_tx.take();
+        // The frame generation worker ends when nobody can ask it any more. It
+        // may be the last to hold DLSS, and freeing DLSS waits for the whole
+        // device. Vulkan allows that only while no other thread uses a queue,
+        // so it must have ended before the present engine's queue is waited on.
+        self.fg_requests = mpsc::channel().0;
         for handle in self.workers.drain(..) {
             let _ = handle.join();
         }

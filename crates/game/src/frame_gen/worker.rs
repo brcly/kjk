@@ -153,7 +153,7 @@ pub(crate) fn spawn(
     requests: Receiver<Request>,
     contexts: Sender<ContextReply>,
     dispatches: Sender<DispatchReply>,
-) {
+) -> Option<std::thread::JoinHandle<()>> {
     let spawned = std::thread::Builder::new()
         .name("fsr_fg".into())
         .spawn(move || {
@@ -167,9 +167,9 @@ pub(crate) fn spawn(
                 &dispatches,
             )
         });
-    if let Err(error) = spawned {
-        warn!("fsr_fg: worker thread could not start: {error}");
-    }
+    spawned
+        .inspect_err(|error| warn!("fsr_fg: worker thread could not start: {error}"))
+        .ok()
 }
 
 fn run(
