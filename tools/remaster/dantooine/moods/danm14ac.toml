@@ -1,0 +1,42 @@
+
+# The dark side at the ruins. Juhani calls the Grove the place of their dark power. While they stand there, the sun does not set, the light turns red and thick haze lies between the pillars. The place is whole again when they leave or die.
+[mood]
+at = [440.0, 381.0, 61.5]
+inner = 42.0
+outer = 105.0
+creature = "dan14_juhani"
+hour = 17.75
+fade_s = 14.0
+
+[mood.look]
+sun = [0.92, 0.42, 0.34]
+soft_light = [0.56, 0.24, 0.24]
+fog_colour = [0.42, 0.10, 0.09]
+top = [0.18, 0.058, 0.060]
+top_strength = 1.0
+zenith = [0.16, 0.052, 0.056]
+zenith_strength = 1.0
+horizon = [0.76, 0.42, 0.33]
+horizon_strength = 0.95
+clouds = [1.0, 0.54, 0.43]
+stars = 0.0
+dust = 0.9
+
+[mood.air]
+density = 0.030
+floor = 60.5
+halves_m = 7.0
+wisps = 0.75
+sun = 0.15
+soft_deg = 2.2
+glow = [0.040, 0.0085, 0.0080]
+hides = 1.0
+
+# A dark cloud hangs over the ruins on the evening's side, as the original's sky has them there.
+[[clouds.bank]]
+bearing_deg = 252
+distance_m = 3600
+wide_deg = 40
+deep_m = 1500
+height_m = 520
+density = 1.6

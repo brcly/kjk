@@ -1,0 +1,34 @@
+
+# Grey moss and dead vines hang from the old trees around the ruins. Above the ground of the players they start at least 5 m high. The longest is 3 m, so it ends at least 2 m above the ground.
+[[hosts]]
+name = "old wood"
+from = "mesh"
+# The engine lets plants only climb on a trunk, so this wood does not count as one.
+trunk = false
+textures = ["dan_oldbark"]
+
+[[kinds]]
+name = "moss"
+shape = "strand"
+mesh = "flora/meadow/meadow_fringe.obj"
+picture = "flora/meadow/meadow.png"
+color = [0.16, 0.13, 0.10]
+radius_m = 0.007
+length_m = [0.6, 3.0]
+lean = -1.0
+leaf_spacing_m = 0.10
+leaf_scale = [0.45, 0.95]
+leaf_start = 0.02
+leaf_tip_density = 0.8
+leaf_bare_share = 0.12
+leaf_back = 0.6
+leaf_sheen = 0.1
+
+[[layers]]
+name = "moss"
+kind = "moss"
+host = "old wood"
+when = "smooth(0.1, -0.5, up) * smooth(2.0, 3.5, floor) * smooth(0.42, 0.66, drift(1.6, 6))"
+density = 40.0
+spacing_m = 0.10
+clearance_m = 5.0

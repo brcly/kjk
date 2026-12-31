@@ -14,6 +14,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE)]
 import building  # noqa: E402
+import grove  # noqa: E402
 import lightmap  # noqa: E402
 import materials  # noqa: E402
 import room_file  # noqa: E402
@@ -308,6 +309,9 @@ def build(area, export, mod, outline):
         rooms.setdefault(room, []).extend(more.get(room, []))
     for room in gone:
         hide.setdefault(room, []).extend(gone[room])
+    if area == 'ac':                                       # The old trees around the ruins.
+        for room, trees in grove.wood(export, materials.TILE['dan_oldbark']).items():
+            rooms.setdefault(room, []).extend(trees)
     for room in LEFT_OUT:
         if (export / f'{room}.glb').exists():
             hide[room] = [mesh['kjk_index'] for mesh in room_file.read(export / f'{room}.glb')[1] if mesh['texture'] == 'lda_grass07']

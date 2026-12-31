@@ -43,3 +43,19 @@ The first version of Dantooine from December 2026 was compared with the trailer 
 - All areas share one set of materials, plants, trees, lamps and doors. A shared part is improved once and shows everywhere.
 - The layout and the collision do not change. Characters are out of scope.
 - The user sees one finished room before the rest of an area is built.
+
+## Juhani's ruins in the Grove
+
+Juhani calls the Grove the place of their dark power. While Juhani is there, the light around the ruins turns crimson and thick haze lies between the pillars. The look follows the Grove in the KOTOR Remake trailer.
+
+- `tools/remaster/dantooine/moods/danm14ac.toml` holds the colours, the haze and the hour. `shared.py` adds it to the sky file of the Grove.
+- `tools/remaster/dantooine/moods/danm14ac.hanging.toml` lets moss hang from the old trees.
+- `tools/remaster/dantooine/grove.py` makes 15 old trees on the ridges and hills around the ruins. The original has only the great tree there. The new trees stand where the player cannot walk.
+
+The pillars, the paving, the great tree and the ground keep their places.
+
+These points were tested on 31 December 2026:
+
+- The red fades to the normal hour over 14 seconds after Juhani dies. It also fades after Juhani is spared, once they have walked out of the Grove.
+- A saved game from after Juhani's death loads with the normal light.
+- A player cannot walk to any of the 15 new trees. The lowest branch over the ground that a player can walk on hangs 2.31 metres above it.

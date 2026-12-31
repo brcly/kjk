@@ -215,6 +215,22 @@ def bark(folder, name, side=2048):
     tile(folder, name, (4.5, 5.5), colour, height, .88 + .08 * (middle - .5), cavity=np.clip(1 - .6 * crease, .3, 1))
 
 
+@material(1.6)
+def oldbark(folder, name, side=2048):
+    """The bark of the old trees around the ruins of the Grove. Deep furrows run along the wood, and lichen lies on the ridges."""
+    large, middle, fine = noise(side, 3, 231), noise(side, 30, 232), noise(side, 480, 233)
+    furrow = np.clip(abs(noise_box(side, 15, 2.2, 234) + .06 * (middle - .5) - .5) * 4.2, 0, 1)
+    small = np.clip(abs(noise_box(side, 44, 7, 235) + .05 * (fine - .5) - .5) * 4.2, 0, 1)
+    plate = np.clip(abs(noise_box(side, 9, 16, 236) - .5) * 6, 0, 1)          # Cracks across the ridges.
+    deep = np.exp(-furrow / .16) + .45 * np.exp(-small / .16) + .35 * np.exp(-plate / .10)
+    colour = np.array([.255, .205, .160]) * (1 + .30 * (large - .5) + .30 * (middle - .5) + .22 * (fine - .5) - .62 * np.clip(deep, 0, 1.2))[..., None]
+    colour = colour + np.array([.085, .080, .070]) * (furrow * small)[..., None] * middle[..., None]
+    lichen = np.clip((noise_box(side, 14, 12, 237) + .35 * (middle - .5) - .66) * 6, 0, 1) * furrow * .6
+    colour = colour * (1 - lichen)[..., None] + np.array([.300, .305, .215]) * (.7 + .6 * fine)[..., None] * lichen[..., None]
+    height = .020 * furrow ** .6 + .006 * small ** .6 + .004 * plate ** .5 + .003 * middle + .0008 * fine
+    tile(folder, name, (1.6, 1.6), colour, height, .90 + .07 * (middle - .5), cavity=np.clip(1 - .75 * deep, .2, 1))
+
+
 def noise_box(side, across, up, seed):
     """Soft noise from 0 to 1 with `across` spots along U and `up` spots along V."""
     f = np.fft.fftfreq(side) * side

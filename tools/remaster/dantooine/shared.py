@@ -9,6 +9,7 @@ import re
 import sys
 from pathlib import Path
 
+HERE = Path(__file__).resolve().parent
 AREAS = {'danm13': (137.5, 'm13aa_99z', 'the Enclave'), 'danm14ab': (0, 'm14ab_02e', 'the Matale grounds'),
          'danm14ac': (0, 'm14ac_10g', 'the Grove'), 'danm14ad': (0, 'm14ad_05g', 'the Sandral grounds')}
 
@@ -35,7 +36,8 @@ if __name__ == '__main__':
     for area, (degrees, room, name) in AREAS.items():
         text, count = re.subn(r'(?m)^replaces = .*$', f'replaces = ["{room}"]', turned(body, degrees) if degrees else body)
         assert count == 1
-        (mod / f'sky/{area}.toml').write_text(note(f'The sky over {name}', 'sky') + text)
+        mood = HERE / f'moods/{area}.toml'                            # Only the Grove has one.
+        (mod / f'sky/{area}.toml').write_text(note(f'The sky over {name}', 'sky') + text + (mood.read_text() if mood.exists() else ''))
         if area == 'danm13':
             continue
         for kind in ('flora', 'ground', 'shading', 'distance', 'looks', 'hanging'):
@@ -43,6 +45,10 @@ if __name__ == '__main__':
             text = (mod / file.format('danm14aa')).read_text()
             if kind == 'hanging':                                     # The ivy grows only on the Enclave.
                 text = text[:text.index('# The ivy')]
+                moss = HERE / f'moods/{area}.hanging.toml'
+                text += moss.read_text() if moss.exists() else ''
             if kind == 'looks':                                       # The mist lies on the lowest ground of the players.
                 text = re.sub(r'(?m)^height_floor = .*$', f'height_floor = {FLOOR[area]}', text)
+                if mood.exists():                                     # Dead leaves blow through the air there.
+                    text = text.replace('[small_life]\n', '[small_life]\nleaves = 2.60\nleaf_colour = [0.34, 0.20, 0.15]\n')
             (mod / file.format(area)).write_text(note(f'The {kind} plants of {name}' if kind == 'hanging' else f'The {kind} of {name}', kind) + text)

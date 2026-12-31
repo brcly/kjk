@@ -1,0 +1,35 @@
+# The old trees of the Grove. Crooked, half bare branches with thin twigs and a few narrow, dark leaves.
+[grow]
+twigs = 1.1
+spread_m = 0.6
+apart_m = 0.16
+step_m = 0.15
+from_radius_m = 0.30
+crook = 0.62
+wander = 0.55
+sag = 0.10
+bare_m = 0.9
+
+[twig]
+models = 8
+length_m = 0.50
+fan = 1
+thorns = 6
+thorn_m = 0.03
+
+[leaf]
+length_m = 0.095
+width = 0.34
+droop = 0.35
+upper = [0.25, 0.26, 0.13]
+lower = [0.36, 0.35, 0.22]
+through = [0.60, 0.46, 0.14]
+other = [0.42, 0.25, 0.12]
+other_share = 0.4
+other_patch_m = 1.8
+other_sun = 0.4
+vary = 0.22
+
+[wood]
+thick = [0.30, 0.24, 0.19]
+thin = [0.22, 0.17, 0.13]
