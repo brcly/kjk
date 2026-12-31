@@ -295,12 +295,19 @@ pub(crate) fn extract_render_asset<A: RenderAsset>(
     mut extracted_assets: ResMut<ExtractedAssets<A>>,
     mut main_world: ResMut<MainWorld>,
     mut needs_extracting: Local<HashSet<AssetId<A::SourceAsset>>>,
+    render_assets: Option<Res<RenderAssets<A>>>,
+    bpf: Res<RenderAssetBytesPerFrameLimiter>,
+    mut held: Local<HashSet<AssetId<A::SourceAsset>>>,
 ) {
+    let before = held.len();
+    let mut late = Vec::new();
     extracted_assets.extracted.clear();
     extracted_assets.removed.clear();
     extracted_assets.modified.clear();
     extracted_assets.added.clear();
-    needs_extracting.clear();
+    // kjk: what the upload limit held back last frame stays in
+    // `needs_extracting`.
+    let mut bytes = 0;
 
     let reextract_ids = to_reextract
         .as_mut()
@@ -343,7 +350,21 @@ pub(crate) fn extract_render_asset<A: RenderAsset>(
                 }
             }
 
-            for id in needs_extracting.drain() {
+            // kjk: the limit holds here too, and not only in `prepare_assets`. The
+            // mesh allocator uploads every extracted mesh before
+            // `prepare_assets` looks at the limit. An asset that is drawn
+            // already is never held back.
+            needs_extracting.retain(|&id| {
+                if bpf.max_bytes.is_some_and(|most| bytes >= most)
+                    && !render_assets.as_ref().is_some_and(|made| made.get(id).is_some())
+                    && assets.contains(id)
+                {
+                    held.insert(id);
+                    return true;
+                }
+                if held.remove(&id) {
+                    late.push(id.untyped());
+                }
                 if let Some(asset) = assets.get(id) {
                     let asset_usage = A::asset_usage(asset);
                     if asset_usage.contains(RenderAssetUsages::RENDER_WORLD) {
@@ -352,6 +373,7 @@ pub(crate) fn extract_render_asset<A: RenderAsset>(
                                 let previous_asset = maybe_render_assets.as_ref().and_then(|render_assets| render_assets.get(id));
                                 match A::take_gpu_data(asset, previous_asset) {
                                     Ok(gpu_data_asset) => {
+                                        bytes += A::byte_len(&gpu_data_asset).unwrap_or(0);
                                         extracted_assets.extracted.push((id, gpu_data_asset));
                                         extracted_assets.added.insert(id);
                                     }
@@ -361,16 +383,25 @@ pub(crate) fn extract_render_asset<A: RenderAsset>(
                                 };
                             }
                         } else {
-                            extracted_assets.extracted.push((id, asset.clone()));
+                            let copy = asset.clone();
+                            bytes += A::byte_len(&copy).unwrap_or(0);
+                            extracted_assets.extracted.push((id, copy));
                             extracted_assets.added.insert(id);
                         }
                     }
                 }
-            }
+                false
+            });
 
             cached_state.state.apply(world);
         },
     );
+
+    // An asset that was removed while it waited waits no more.
+    held.retain(|id| needs_extracting.contains(id));
+    note_late(late);
+    UPLOADS_HELD.fetch_add(held.len(), Ordering::Relaxed);
+    UPLOADS_HELD.fetch_sub(before, Ordering::Relaxed);
 }
 
 // TODO: consider storing inside system?
@@ -378,12 +409,53 @@ pub(crate) fn extract_render_asset<A: RenderAsset>(
 #[derive(Resource)]
 pub struct PrepareNextFrameAssets<A: RenderAsset> {
     assets: Vec<(AssetId<A::SourceAsset>, A::SourceAsset)>,
+    /// kjk: how many of them wait for the frame's upload limit
+    /// (`uploads_held`).
+    held: usize,
+}
+
+/// kjk: the assets of every type that wait for the upload limit.
+static UPLOADS_HELD: AtomicUsize = AtomicUsize::new(0);
+
+/// kjk: how many assets the last frame left for the next one, because it had
+/// uploaded as much as `RenderAssetBytesPerFrame` allows. While there are
+/// any, a new scene is not drawn whole.
+pub fn uploads_held() -> usize {
+    UPLOADS_HELD.load(Ordering::Relaxed)
+}
+
+/// kjk: the assets that the upload limit held back and that came in the last
+/// frames.
+static LATE_UPLOADS: std::sync::Mutex<Vec<bevy_asset::UntypedAssetId>> =
+    std::sync::Mutex::new(Vec::new());
+
+fn note_late(mut late: Vec<bevy_asset::UntypedAssetId>) {
+    if !late.is_empty() {
+        LATE_UPLOADS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .append(&mut late);
+    }
+}
+
+/// kjk: takes the assets that came to the render world in a later frame than
+/// they were asked for, because of the upload limit. `bevy_pbr` looks at an
+/// object when it is first shown or changes. It skips one whose mesh is not
+/// there, and does not try again as it does for a missing material. So the
+/// objects of these meshes must be marked as changed.
+pub fn take_late_uploads() -> Vec<bevy_asset::UntypedAssetId> {
+    core::mem::take(
+        &mut *LATE_UPLOADS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+    )
 }
 
 impl<A: RenderAsset> Default for PrepareNextFrameAssets<A> {
     fn default() -> Self {
         Self {
             assets: Default::default(),
+            held: 0,
         }
     }
 }
@@ -398,9 +470,13 @@ pub fn prepare_assets<A: RenderAsset>(
     bpf: Res<RenderAssetBytesPerFrameLimiter>,
 ) {
     let mut wrote_asset_count = 0;
+    let mut held = 0;
 
     let mut param = param.into_inner();
     let queued_assets = core::mem::take(&mut prepare_next_frame.assets);
+    // kjk: the assets of the queue that are uploaded now, if the limit held any.
+    let was_held = prepare_next_frame.held > 0;
+    let mut late = Vec::new();
     for (id, extracted_asset) in queued_assets {
         if extracted_assets.removed.contains(&id) || extracted_assets.added.contains(&id) {
             // skip previous frame's assets that have been removed or updated
@@ -413,6 +489,7 @@ pub fn prepare_assets<A: RenderAsset>(
             // this way we always write at least one (sized) asset per frame.
             // in future we could also consider partial asset uploads.
             if bpf.exhausted() {
+                held += 1;
                 prepare_next_frame.assets.push((id, extracted_asset));
                 continue;
             }
@@ -425,6 +502,9 @@ pub fn prepare_assets<A: RenderAsset>(
         match A::prepare_asset(extracted_asset, id, &mut param, previous_asset) {
             Ok(prepared_asset) => {
                 render_assets.insert(id, prepared_asset);
+                if was_held {
+                    late.push(id.untyped());
+                }
                 bpf.write_bytes(write_bytes);
                 wrote_asset_count += 1;
             }
@@ -452,7 +532,11 @@ pub fn prepare_assets<A: RenderAsset>(
         let previous_asset = render_assets.remove(id);
 
         let write_bytes = if let Some(size) = A::byte_len(&extracted_asset) {
-            if bpf.exhausted() {
+            // kjk: an asset that is drawn already is updated whatever the
+            // limit says. Its old version was just removed, so it would
+            // vanish from the picture until its turn came.
+            if bpf.exhausted() && previous_asset.is_none() {
+                held += 1;
                 prepare_next_frame.assets.push((id, extracted_asset));
                 continue;
             }
@@ -478,6 +562,11 @@ pub fn prepare_assets<A: RenderAsset>(
             }
         }
     }
+
+    note_late(late);
+    let before = core::mem::replace(&mut prepare_next_frame.held, held);
+    UPLOADS_HELD.fetch_add(held, Ordering::Relaxed);
+    UPLOADS_HELD.fetch_sub(before, Ordering::Relaxed);
 
     if bpf.exhausted() && !prepare_next_frame.assets.is_empty() {
         debug!(

@@ -1410,6 +1410,8 @@ pub(crate) struct Spawner<'t> {
     /// The number of the part being spawned when it moves by itself, and how
     /// it moves (`moving_parts`).
     move_part: Option<(Arc<kjk_game::moving_parts::Number>, Arc<kjk_game::moving_parts::Moves>)>,
+    /// How the arms of a tree move the part being spawned (`limb_sway`).
+    limb_part: Option<kjk_game::limb_sway::LimbPart>,
     /// Whether the part being spawned has lighter versions (`room_lods`).
     /// Each version is then kept packed (`packed`).
     pack_part: bool,
@@ -1452,6 +1454,11 @@ pub(crate) struct Spawner<'t> {
     /// merged with other meshes, and marked `scene::BackgroundStrip`, so the
     /// background can hide it while it draws its band.
     pub(crate) strips: Vec<String>,
+    /// The rooms' meshes that the area's crowns take the place of. Such a mesh
+    /// is drawn alone, marked `scene::CrownReplaced`, and no ray meets it.
+    pub(crate) crowned: Vec<kjk_game::crowns::Named>,
+    /// The trees whose arms sway (`limb_sway`).
+    pub(crate) limbs: Option<Arc<kjk_game::limb_sway::AreaLimbs>>,
     /// The textures of the falls' layers (`water_falls`), with each one's
     /// rank among its fall's layers. Empty in an area with no falls.
     /// The area's bark (`kjk_game::surface_bark`), which takes over the
@@ -1827,6 +1834,7 @@ impl<'t> Spawner<'t> {
             keep_part: false,
             wind_part: None,
             move_part: None,
+            limb_part: None,
             pack_part: false,
             lit_part: None,
             merge_prop: false,
@@ -1842,6 +1850,8 @@ impl<'t> Spawner<'t> {
             walls: Vec::new(),
             walls_except: Vec::new(),
             strips: Vec::new(),
+            crowned: Vec::new(),
+            limbs: None,
             falls: Vec::new(),
             fall_feet: Vec::new(),
             fall_bodies: Vec::new(),
@@ -2329,7 +2339,7 @@ impl<'t> Spawner<'t> {
             let contact = contact.or_else(|| {
                 let stones = self.stones.as_deref()?;
                 let texture = part.texture.as_deref()?;
-                stones.contact(texture, &part.positions).map(<[_]>::to_vec)
+                stones.contact(texture, &part.positions)
             });
             let part = shaped.as_ref().map_or(part, |(mesh, _)| mesh);
             // A floor of the ground's textures is drawn as the floor bake
@@ -2401,6 +2411,22 @@ impl<'t> Spawner<'t> {
             if moved.is_some() {
                 self.wind_part = None;
             }
+            // A tree's bark whose arms sway.
+            let swaying = (self.limbs.clone())
+                .filter(|_| is_room && moved.is_none())
+                .and_then(|area| {
+                    let texture = part.texture.as_deref();
+                    let is = |mesh: &kjk_game::crowns::Named| mesh.is(&placed.ir.name, node_name(placed, part), texture);
+                    let tree = area.trees.iter().position(|tree| tree.bark.iter().any(is))?;
+                    let nodes = kjk_game::scene::node_rest_transforms(&placed.ir.nodes);
+                    let room_from_mesh = nodes.get(part.node).copied().unwrap_or(Mat4::IDENTITY);
+                    Some(kjk_game::limb_sway::LimbMesh { area, tree, room_from_mesh })
+                });
+            let limb_part = |positions: &[[f32; 3]]| {
+                let own = swaying.as_ref()?;
+                Some(own.area.trees[own.tree].part(positions, own.room_from_mesh))
+            };
+            self.limb_part = limb_part(&part.positions);
             let modded = replaced.is_some()
                 || shaped.is_some()
                 || floor.is_some()
@@ -2425,7 +2451,7 @@ impl<'t> Spawner<'t> {
             let levels = (lighter.as_deref())
                 .and_then(|lighter| lighter.get(part_index))
                 .map_or(&[][..], Vec::as_slice);
-            let whole = air.is_none() && self.wind_part.is_none() && moved.is_none() && levels.is_empty();
+            let whole = air.is_none() && self.wind_part.is_none() && moved.is_none() && levels.is_empty() && swaying.is_none();
             let merge = ((room_merge || prop_merge) && whole).then(|| StaticMerge {
                 part_index,
                 lit,
@@ -2452,6 +2478,7 @@ impl<'t> Spawner<'t> {
                         .filter(|_| blown > 0.0 && winds.is_some() && moved.is_none())
                         .map(|wind| (wind, blown));
                     self.move_part.clone_from(&moved);
+                    self.limb_part = limb_part(&level.mesh.positions);
                     let made = self.mesh(
                         commands,
                         stores,
@@ -2466,6 +2493,10 @@ impl<'t> Spawner<'t> {
             }
             self.pack_part = false;
             self.move_part = None;
+            self.limb_part = None;
+            if let (Some(limbs), Some((full, ..))) = (swaying, spawned.first()) {
+                commands.entity(*full).insert(limbs);
+            }
             if let (Some((number, moves)), Some((full, ..))) = (moved, spawned.first()) {
                 commands.entity(*full).insert(kjk_game::moving_parts::MovingPart { number, moves });
             }
@@ -2594,7 +2625,7 @@ impl<'t> Spawner<'t> {
                 skinned: false,
             });
         }
-        if self.bakes && self.owner.is_some() && self.area.shadowed {
+        if self.bakes && !is_scenery(placed) && self.owner.is_some() && self.area.shadowed {
             crate::shadow_tiles::bake(
                 commands,
                 (stores.meshes, stores.materials),
@@ -2694,6 +2725,9 @@ impl<'t> Spawner<'t> {
         let strip = is_room
             && (self.strips.iter())
                 .any(|pattern| kjk_game::hanging::glob_match(pattern, node_name(placed, part)));
+        let crowned = is_room
+            && (self.crowned.iter())
+                .any(|mesh| mesh.is(&placed.ir.name, node_name(placed, part), part.texture.as_deref()));
         let built = (self.built.as_deref())
             .filter(|_| is_room && !barked)
             .and_then(|built| built.material_of(part.texture.as_deref()));
@@ -2710,7 +2744,7 @@ impl<'t> Spawner<'t> {
         let textures = &self.textures;
         let usage = match self.keep_part {
             true => RenderAssetUsages::default(),
-            false => mesh_usage(placed, part, self.bakes),
+            false => mesh_usage(placed, part, self.bakes && !is_scenery(placed)),
         };
         let texture = part
             .texture
@@ -3438,6 +3472,7 @@ impl<'t> Spawner<'t> {
         // sheet with a lightmap is a layer on the ground, such as wet sand. A
         // crown that sways throws the shadow it has at rest, as in the bake.
         let sheet = self.casts_live
+            && !crowned
             && lightmap.is_none()
             && matches!(surface, Surface::Cutout | Surface::OpaqueAlpha)
             && skinned.is_none()
@@ -3492,6 +3527,7 @@ impl<'t> Spawner<'t> {
         }
         if let Some(merge) = merge
             && !strip
+            && !crowned
             && !merge.dynamic.get(part.node).copied().unwrap_or(true)
             && skinned.is_none()
             && part.dangly.is_none()
@@ -3662,6 +3698,9 @@ impl<'t> Spawner<'t> {
                     if strip {
                         commands.entity(child).insert(kjk_game::scene::BackgroundStrip);
                     }
+                    if crowned {
+                        commands.entity(child).insert(kjk_game::scene::CrownReplaced);
+                    }
                     commands.entity(parent_entity).add_child(child);
                 }
                 self.tally.drawn += 1;
@@ -3710,6 +3749,16 @@ impl<'t> Spawner<'t> {
         {
             number.insert(&mut base_mesh);
             swept = moves.bounds(&part.positions);
+        }
+        let mut bent = None;
+        let mut inner = None;
+        if let Some(limbs) = self.limb_part.take()
+            && skinned.is_none()
+            && part.dangly.is_none()
+            && limbs.insert(&mut base_mesh)
+        {
+            bent = limbs.bounds(&part.positions);
+            inner = Some(limbs.inner);
         }
         let mut whole_skin = false;
         if let Some(skin) = skinned {
@@ -3800,6 +3849,9 @@ impl<'t> Spawner<'t> {
             if strip {
                 commands.entity(child).insert(kjk_game::scene::BackgroundStrip);
             }
+            if crowned {
+                commands.entity(child).insert(kjk_game::scene::CrownReplaced);
+            }
             if let Some(room) = self.room {
                 commands.entity(child).insert(room_tag(room));
                 // Under a bake, a room's mesh lit as an object takes the
@@ -3819,17 +3871,33 @@ impl<'t> Spawner<'t> {
                 if (self.walled || (self.casts_live && lightmap.is_some()))
                     && material::writes_depth(surface)
                     && surface != Surface::Cutout
+                    && !crowned
                     && !outlined
                     && skinned.is_none()
                     && part.dangly.is_none()
                     && swept.is_none()
                 {
+                    // The rays meet the arms of a tree a little thinner, and
+                    // standing still (`limb_sway`).
+                    let met = match inner.take() {
+                        None => child,
+                        Some(inner) => {
+                            let copy = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+                                .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, inner)
+                                .with_inserted_indices(Indices::U32(part.indices.clone()));
+                            let copy = commands
+                                .spawn((Mesh3d(stores.meshes.add(copy)), Transform::IDENTITY, Name::new("arms for the rays")))
+                                .id();
+                            commands.entity(child).add_child(copy);
+                            copy
+                        }
+                    };
                     commands
-                        .entity(child)
+                        .entity(met)
                         .insert(crate::ray_structures::RayRoom(room));
                     if let Some(slot) = self.ray_slot {
                         commands
-                            .entity(child)
+                            .entity(met)
                             .insert(crate::ray_structures::RaySlot(slot));
                     }
                     let small = texture.and_then(|name| {
@@ -3857,7 +3925,7 @@ impl<'t> Spawner<'t> {
                     );
                     if !tris.is_empty() {
                         commands
-                            .entity(child)
+                            .entity(met)
                             .insert(crate::ray_structures::RayTriSurface(Arc::new(tris)));
                     }
                 }
@@ -3868,7 +3936,7 @@ impl<'t> Spawner<'t> {
                     .entity(child)
                     .insert(kjk_game::light_probes::Unowned);
             }
-            if let Some(bounds) = swept {
+            if let Some(bounds) = swept.or(bent) {
                 commands
                     .entity(child)
                     .insert((bounds, bevy::camera::visibility::NoAutoAabb));
@@ -4322,13 +4390,25 @@ pub(crate) fn forget_scene_textures(
     if keep_pixels.is_some() {
         return;
     }
+    let stones = |entry: &kjk_game::active_scenes::CellSceneEntry| {
+        !entry.stones_pruned
+            && entry.state == CellRenderState::Active
+            && (entry.scene.builds.get::<kjk_game::ground_stones::GroundStones>()).is_some()
+    };
+    if scenes.iter().any(|(_, entry)| stones(entry)) {
+        for (_, entry) in scenes.bypass_change_detection().iter_mut() {
+            if stones(entry)
+                && let Some(loaded) = entry.scene_mut()
+            {
+                let taken = kjk_game::ground_stones::take_drawn(loaded);
+                kjk_game::stream_loader::drop_off_thread(taken);
+                entry.stones_pruned = true;
+            }
+        }
+    }
     let any_to_prune = scenes
         .iter()
-        .any(|(_, entry)| {
-            !entry.pixels_pruned
-                && entry.state == CellRenderState::Active
-                && !entry.scene.reads_textures_later()
-        });
+        .any(|(_, entry)| !entry.pixels_pruned && entry.state == CellRenderState::Active);
     if !any_to_prune {
         return;
     }
@@ -4337,24 +4417,13 @@ pub(crate) fn forget_scene_textures(
         if entry.pixels_pruned || entry.state != CellRenderState::Active {
             continue;
         }
-        if entry.scene.reads_textures_later() {
-            continue;
-        }
         let Some(loaded) = entry.scene_mut() else {
             continue;
         };
         // The memory of the pixels is freed on another thread, because that
         // takes too long for the frame that shows the cell.
         let stored = std::mem::take(&mut loaded.stored_lightmaps);
-        let mut keep_keys: std::collections::HashSet<String> = std::collections::HashSet::new();
-        if let Some(grass) = &loaded.grass {
-            keep_keys.insert(grass.texture.clone());
-            for patch in &grass.patches {
-                if let Some(lm) = patch.lightmap.as_ref().or(patch.ground_lightmap.as_ref()) {
-                    keep_keys.insert(lm.clone());
-                }
-            }
-        }
+        let mut keep_keys = loaded.plant_textures();
         keep_keys.extend(loaded.ship_textures());
         if let Some(animated) = animated.as_deref() {
             for mode_entry in &animated.mode_swapped {
@@ -4441,13 +4510,18 @@ pub(crate) fn spawn_cells(
     mut animated: Option<ResMut<AnimatedMaterials>>,
     mut streaming: StreamingSpawnState,
     mut jobs: Option<ResMut<SpawnJobs>>,
+    loading: Option<Res<kjk_game::sim_host::Loading>>,
 ) {
+    let covered = loading.is_some_and(|loading| kjk_game::lifecycle_view::screen_up(&loading));
+    scenes.bypass_change_detection().hold_back(covered);
+    let held_back = scenes.is_emptying();
     let pending: Vec<(RenderCell, bool)> = scenes
         .iter()
         .filter_map(|(&cell, entry)| match entry.state {
             CellRenderState::PendingSpawn { hidden } => Some((cell, hidden)),
             _ => None,
         })
+        .filter(|(_, hidden)| *hidden || !held_back)
         .collect();
     if pending.is_empty() {
         return;
@@ -4790,6 +4864,8 @@ pub(crate) fn build_cell(
     // lighting.
     if site.enhanced {
         spawner.strips = kjk_game::impostor_band::strip_patterns(&loaded.area_data);
+        spawner.crowned = kjk_game::crowns::replaced(&loaded.area_data);
+        spawner.limbs = loaded.builds.shared::<kjk_game::limb_sway::AreaLimbs>();
         spawner.floor_shapes = loaded.floor_shapes.clone();
         spawner.dunes = loaded.ground.clone().filter(|g| g.ground.sand_wind != [0.0; 2]);
     }
@@ -5681,10 +5757,10 @@ pub(crate) fn activate_area(
     }
     // Wait until the primary cell has been spawned by `spawn_cells` (`M2`):
     // do NOT bump `PrimarySceneRev` until activation actually runs.
-    if let Some(p) = primary_cell
-        && scenes
-            .entry(p)
-            .is_some_and(|e| matches!(e.state, CellRenderState::PendingSpawn { .. }))
+    if scenes.is_emptying()
+        || primary_cell.and_then(|p| scenes.entry(p)).is_some_and(|e| {
+            matches!(e.state, CellRenderState::PendingSpawn { .. })
+        })
     {
         return;
     }
@@ -9326,6 +9402,15 @@ fn keep_encoded_views(mut views: Query<&mut ResolvedCompositingSpace, With<Encod
     }
 }
 
+/// Whether `placed` is the floor's stones and roots (`ground_stones`). They
+/// are spawned among the characters, whose lighting they take, but nothing
+/// moves or cuts them. So they need no character's shadow meshes and no copy
+/// in main memory, which are gigabytes for an area with millions of their
+/// triangles.
+fn is_scenery(placed: &Placed) -> bool {
+    placed.ir.name == kjk_game::ground_stones::MODEL
+}
+
 /// Where a mesh of `placed` is kept. A skinned mesh stays in main memory
 /// too: a cut reads it (`severing`), and so do a body's marks
 /// (`body_marks`), a head's too. Every other mesh is kept only where it is
@@ -9430,6 +9515,16 @@ pub fn verify_pruning_invariants() -> Result<String, String> {
         .insert("grass_blades".into(), rgba_tex(32, 180));
     scene.textures.insert("grass_lm".into(), rgba_tex(32, 120));
     scene.textures.insert("fx_spark".into(), rgba_tex(32, 255));
+    scene.textures.insert("vine_lm".into(), rgba_tex(32, 60));
+    // An area with hanging plants whose bake is stale, so it is not loaded.
+    let mut wall = batching_probe_mesh(0, 1.0);
+    wall.lightmap = Some("vine_lm".into());
+    let wall = batching_probe_model(Vec::new(), vec![wall], Vec::new());
+    scene.models.push(wall);
+    scene.area_data = Arc::new(
+        kjk_game::area_data::AreaData::default()
+            .with_hanging_file("mod".into(), "mod/flora/area.hanging.toml".into()),
+    );
     scene
         .stored_lightmaps
         .insert("room_lm".into(), rgba_tex(64, 90));
@@ -9488,6 +9583,7 @@ pub fn verify_pruning_invariants() -> Result<String, String> {
         || loaded.textures["grass_blades"].mips.is_empty()
         || loaded.textures["grass_lm"].mips.is_empty()
         || loaded.textures["fx_spark"].mips.is_empty()
+        || loaded.textures["vine_lm"].mips.is_empty()
     {
         return Err("forget_scene_textures retention/pruning mismatch".into());
     }

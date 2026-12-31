@@ -16,6 +16,12 @@ use bevy::render::renderer::{RenderAdapterInfo, RenderDevice};
 
 const KIND: &str = "cache/wgpu-pipeline-cache";
 
+/// The largest file that a game starts with, in bytes. Every version of kjk
+/// adds its shaders to the file and none are ever taken out, and the graphics
+/// driver keeps all of it in memory while the game runs. One area under one
+/// set of options makes about 13 MB.
+const LARGEST_FILE: u64 = 256 * 1024 * 1024;
+
 fn enabled() -> bool {
     std::env::var("KJK_PIPELINE_CACHE").map_or(true, |value| {
         let trimmed = value.trim();
@@ -35,6 +41,8 @@ struct Inner {
     key: store::Key,
     last_hash: Mutex<Option<[u8; 32]>>,
     saving: AtomicBool,
+    /// A save was asked for and waits for the load to end (`save_asked`).
+    asked: AtomicBool,
 }
 
 impl SharedPipelineCache {
@@ -43,8 +51,15 @@ impl SharedPipelineCache {
         self.inner.cache.clone()
     }
 
-    /// Saves updated pipeline cache bytes to the store on a background thread.
+    /// Asks for a save of the updated pipeline cache. It happens on a thread
+    /// of its own once no area is loading (`save_asked`), because it holds
+    /// the whole cache in memory while it writes, and a load needs the most
+    /// memory of a session.
     pub fn save_async(&self) {
+        self.inner.asked.store(true, Ordering::Release);
+    }
+
+    fn save_on_thread(&self) {
         if self.inner.saving.swap(true, Ordering::AcqRel) {
             return;
         }
@@ -62,6 +77,24 @@ impl SharedPipelineCache {
     pub(crate) fn save_sync(&self) {
         save_inner(&self.inner);
     }
+}
+
+/// The saved cache to start with. A file of more than `largest` bytes is left
+/// out, so the game starts an empty cache. That file stays until the first
+/// save takes its place, which happens in one step (`store::Store::put`), so a
+/// game that ends before that leaves a cache that works.
+fn saved(store: &store::Store, key: &store::Key, largest: u64) -> Option<Vec<u8>> {
+    let bytes = std::fs::metadata(store.find(KIND, key)?).ok()?.len();
+    if bytes > largest {
+        info!(
+            target: "pipelines",
+            bytes,
+            largest,
+            "the wgpu pipeline cache file is too large, so a new one is started and takes its place at the first save"
+        );
+        return None;
+    }
+    store.get(KIND, key)
 }
 
 fn save_inner(inner: &Inner) {
@@ -99,6 +132,18 @@ fn save_inner(inner: &Inner) {
         ms = started.elapsed().as_millis(),
         "saved wgpu pipeline cache"
     );
+}
+
+/// Starts the save that was asked for (`save_async`), unless an area is
+/// loading.
+fn save_asked(cache: Res<SharedPipelineCache>, loading: Option<Res<crate::sim_host::Loading>>) {
+    if loading.is_some_and(|loading| loading.active)
+        || cache.inner.saving.load(Ordering::Acquire)
+        || !cache.inner.asked.swap(false, Ordering::AcqRel)
+    {
+        return;
+    }
+    cache.save_on_thread();
 }
 
 /// Flushes the pipeline cache when the app exits so pipelines compiled after
@@ -139,7 +184,7 @@ impl Plugin for PipelineDiskCachePlugin {
         };
         let key = store::Key::of("wgpu-pipeline-cache-v1", &[adapter_key.as_bytes()]);
         let started = Instant::now();
-        let initial = store::Store::open().and_then(|store| store.get(KIND, &key));
+        let initial = store::Store::open().and_then(|store| saved(&store, &key, LARGEST_FILE));
         let initial_bytes = initial.as_ref().map_or(0, Vec::len);
         let initial_hash = initial.as_ref().map(|b| *blake3::hash(b).as_bytes());
         // SAFETY: `fallback: true` allows wgpu/Vulkan to safely ignore stale or
@@ -168,10 +213,38 @@ impl Plugin for PipelineDiskCachePlugin {
                 key,
                 last_hash: Mutex::new(initial_hash),
                 saving: AtomicBool::new(false),
+                asked: AtomicBool::new(false),
             }),
         };
         render_app.insert_resource(shared.clone());
         app.insert_resource(shared.clone())
-            .insert_resource(SaveOnDrop(shared));
+            .insert_resource(SaveOnDrop(shared))
+            .add_systems(Last, save_asked);
     }
+}
+
+/// A cache file up to the limit is read, one above it is not and stays on the
+/// disk, and the next save takes its place.
+#[cfg(feature = "probes")]
+pub fn probes() -> sim::probe::Checks {
+    let folder = std::env::temp_dir().join(format!("kjk-pipeline-cache-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let store = store::Store::at(&folder);
+    let key = store::Key::of("probe", &[]);
+    let put = |bytes: &[u8]| store.put(KIND, &key, bytes).is_ok();
+    let none = saved(&store, &key, 4).is_none();
+    let fits = put(&[1; 4]) && saved(&store, &key, 4).is_some_and(|bytes| bytes == [1; 4]);
+    let too_large = put(&[2; 5]) && saved(&store, &key, 4).is_none();
+    let stays = store.get(KIND, &key).is_some_and(|bytes| bytes == [2; 5]);
+    let replaced = put(&[3; 2]) && saved(&store, &key, 4).is_some_and(|bytes| bytes == [3; 2]);
+    let _ = std::fs::remove_dir_all(&folder);
+    vec![(
+        "pipeline_cache_file_has_a_limit",
+        sim::probe::check(
+            none && fits && too_large && stays && replaced,
+            format!(
+                "no file gives nothing {none}, a file at the limit is read {fits}, a larger one is not {too_large} and stays {stays}, a new one takes its place {replaced}"
+            ),
+        ),
+    )]
 }

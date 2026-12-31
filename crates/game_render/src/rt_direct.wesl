@@ -278,11 +278,20 @@ fn is_plant(tap: vec2<i32>) -> bool {
     return is_split() && textureLoad(normal_tex, tap, 0i).a < 0.1;
 }
 
+// Whether a pixel is a leaf of a crown (`LEAF_MARK` in `crown.wesl`). Its twig
+// knows its share of the suns, so no ray leaves it.
+fn is_leaf(tap: vec2<i32>) -> bool {
+    let mark = textureLoad(normal_tex, tap, 0i);
+    return all(mark.rgb > vec3<f32>(0.99)) && mark.a > 0.2 && mark.a < 0.5;
+}
+
 // How far from its surface a sun's ray starts, and from where on it meets
 // things. A start of 4 cm jumps over the edge of a groove.
+// The place of a pixel is less exact far away, and a ray that starts inside its
+// own wall leaves a dark patch there, so the start grows with the distance.
 fn sun_start(lin_depth: f32, ndotl: f32) -> vec2<f32> {
     let far = vec2<f32>(0.04 + lin_depth * 0.003 + (1.0 - ndotl) * 0.05, max(0.04, lin_depth * 0.0015));
-    let near = vec2<f32>(0.001 + lin_depth * 0.0001, 0.0005);
+    let near = vec2<f32>(0.001 + lin_depth * (0.0001 + lin_depth * 0.00001), 0.0005);
     return select(far, near, is_split());
 }
 
@@ -387,7 +396,7 @@ fn initial_temporal(@builtin(global_invocation_id) gid: vec3<u32>) {
     let idx = tiled_idx(gid.xy, tiles_x);
     let tap = vp_tap_of(gid.xy, dims);
     let depth_val = textureLoad(depth_tex, tap, 0i);
-    if depth_val <= 1e-6 {
+    if depth_val <= 1e-6 || is_leaf(tap) {
         res_temp[min(idx, RT_DI_PIXELS - 1u)] = empty_reservoir();
         return;
     }
@@ -538,7 +547,7 @@ fn spatial_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
     let idx = tiled_idx(gid.xy, tiles_x);
     let tap = vp_tap_of(gid.xy, dims);
     let depth_val = textureLoad(depth_tex, tap, 0i);
-    if depth_val <= 1e-6 {
+    if depth_val <= 1e-6 || is_leaf(tap) {
         res_next[min(idx, RT_DI_PIXELS - 1u)] = empty_reservoir();
         irrad_next[min(idx, RT_DI_PIXELS - 1u)] = RtIrradHistory(vec4<f32>(0.0), vec4<f32>(0.0));
         if full_up {
@@ -901,7 +910,7 @@ fn upsample_full(
     let tex_max = max(vec2<i32>(di_params.tex_dims.xy), vec2<i32>(1)) - vec2<i32>(1);
     let tap = clamp(vec2<i32>(vp_origin) + vec2<i32>(gid.xy), vec2<i32>(0), tex_max);
     let depth_val = textureLoad(depth_tex, tap, 0i);
-    if depth_val <= 1e-6 {
+    if depth_val <= 1e-6 || is_leaf(tap) {
         out_grid.texels[min(full_idx, RT_DI_FULL_PIXELS - 1u)] = vec4<u32>(0u, 0u, 0u, 0xffff0000u);
         return;
     }

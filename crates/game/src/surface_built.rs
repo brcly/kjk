@@ -950,7 +950,7 @@ fn redo_built(
     if !uploads.is_changed() || uploads.is_added() {
         return;
     }
-    let pruned = (scenes.primary_entry()).is_some_and(|entry| entry.pixels_pruned);
+    let pruned = (scenes.primary_entry()).is_some_and(|entry| entry.is_pruned());
     let Some(loaded) = scenes.bypass_change_detection().primary_mut() else {
         return;
     };
@@ -984,7 +984,7 @@ fn redo_built(
     let respawn = before != fresh.spawned();
     if respawn && pruned {
         warn!(
-            "built: the area cannot be spawned again, as its textures were let go of, so its built materials are kept as they were"
+            "built: the built materials are kept as they were, because the area's textures left main memory after they reached the graphics card. Load the area again to see the change, or make it in kjk Studio, which keeps the textures"
         );
         return;
     }

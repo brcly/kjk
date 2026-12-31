@@ -175,6 +175,9 @@ pub struct CellSceneEntry {
     pub room_base: u32,
     pub area_data: Option<CellAreaData>,
     pub pixels_pruned: bool,
+    /// The floor's stones and roots were let go of after the spawn
+    /// (`ground_stones::take_drawn`).
+    pub stones_pruned: bool,
     /// The bodies of the players' seats among the models of a hidden scene.
     pub bodies: Vec<usize>,
     /// The cell was the one that is shown, now or before.
@@ -203,6 +206,7 @@ impl CellSceneEntry {
             room_base: 0,
             area_data: None,
             pixels_pruned: false,
+            stones_pruned: false,
             bodies: Vec::new(),
             was_shown: !hidden,
         }
@@ -212,6 +216,12 @@ impl CellSceneEntry {
     /// cell's entities from it.
     pub fn scene_mut(&mut self) -> Option<&mut LoadedScene> {
         Arc::get_mut(&mut self.scene)
+    }
+
+    /// Whether the spawn's data was let go of, so that the scene cannot be
+    /// spawned again.
+    pub fn is_pruned(&self) -> bool {
+        self.pixels_pruned || self.stones_pruned
     }
 
     /// `scene_mut` for a change of the scene's models.
@@ -336,7 +346,16 @@ pub struct ActiveScenes {
     pending_removed: Vec<CellRemoved>,
     pending_primary_changed: Vec<PrimaryCellChanged>,
     needs_activate: bool,
+    /// The frames that a new primary cell is still held back
+    /// ([`ActiveScenes::hold_back`]), and that cell.
+    emptying: u8,
+    held_back: Option<RenderCell>,
 }
+
+/// How many frames a new area's spawn waits behind the loading screen for
+/// the area left to go. Its entities go in the first one. The render world,
+/// which can be two frames behind, then lets go of what they drew with.
+const EMPTYING_FRAMES: u8 = 4;
 
 impl ActiveScenes {
     /// Allocates a monotonic, never-reused [`RenderCell`]. Uses the shared
@@ -394,6 +413,52 @@ impl ActiveScenes {
         let waits =
             |entry: &CellSceneEntry| matches!(entry.state, CellRenderState::PendingSpawn { .. });
         self.entries.values().any(waits)
+    }
+
+    /// Holds a new primary cell back for `EMPTYING_FRAMES` frames from the one
+    /// that takes down the area left, so that two large areas are never in
+    /// memory at once. Meanwhile there is no primary cell, as before the first
+    /// area of a session: what is worked out once for each area still belongs
+    /// to the one left, and must not be read with the rooms of the new one.
+    /// Only a cell that is not spawned yet is held back, and only while a
+    /// loading screen is up (`covered`), as no area is drawn meanwhile. Called
+    /// once in every frame, right before the cells are spawned.
+    pub fn hold_back(&mut self, covered: bool) {
+        self.emptying = if !covered {
+            0
+        } else if self.pending_teardowns.iter().any(|left| left.immediate) {
+            EMPTYING_FRAMES
+        } else {
+            self.emptying.saturating_sub(1)
+        };
+        if self.emptying == 0 {
+            self.bring_back();
+            return;
+        }
+        let waits = CellRenderState::PendingSpawn { hidden: false };
+        let unspawned =
+            |cell: &RenderCell| (self.entries.get(cell)).is_some_and(|e| e.state == waits);
+        if let Some(cell) = self.primary.filter(unspawned) {
+            self.primary = None;
+            self.held_back = Some(cell);
+        }
+    }
+
+    /// Makes the cell that is held back the primary one again. It counts as
+    /// another change of the scene, for whoever looked at the first one while
+    /// there was no primary cell.
+    fn bring_back(&mut self) {
+        self.emptying = 0;
+        if let Some(cell) = self.held_back.take() {
+            self.primary = Some(cell);
+            self.bump_primary_rev();
+        }
+    }
+
+    /// Whether a new area is held back while the one left goes
+    /// ([`ActiveScenes::hold_back`]).
+    pub fn is_emptying(&self) -> bool {
+        self.held_back.is_some()
     }
 
     /// Returns the active primary cell's [`LoadedScene`], if any.
@@ -571,6 +636,7 @@ impl ActiveScenes {
         scene: Box<LoadedScene>,
         origin_mm: [i64; 3],
     ) -> Option<RenderCell> {
+        self.bring_back();
         let old = self.primary;
         if let Some(old_cell) = old {
             self.enqueue_removal(old_cell, true);
@@ -601,13 +667,15 @@ impl ActiveScenes {
     /// scene, place and simulation, and tears the old cell's entities down at
     /// once. A redo asks for it when it changed what the spawn reads
     /// (`redo`). `None` without a primary cell, and when the textures' pixels
-    /// were let go of (`pixels_pruned`), which the spawn needs.
+    /// or the floor's stones were let go of (`is_pruned`), which the spawn
+    /// needs.
     pub fn respawn_primary(
         &mut self,
         alloc: Option<&mut StreamSlotAllocator>,
     ) -> Option<RenderCell> {
+        self.bring_back();
         let old = self.primary?;
-        if self.entries.get(&old)?.pixels_pruned {
+        if self.entries.get(&old)?.is_pruned() {
             return None;
         }
         let mut entry = self.entries.remove(&old)?;
@@ -674,6 +742,7 @@ impl ActiveScenes {
         if !self.entries.contains_key(&cell) {
             return None;
         }
+        self.bring_back();
         let old = self.primary;
         if old == Some(cell) {
             if let Some(entry) = self.entries.get_mut(&cell)
@@ -727,6 +796,9 @@ impl ActiveScenes {
     pub fn evict_cell(&mut self, cell: RenderCell, immediate: bool) -> bool {
         if !self.entries.contains_key(&cell) {
             return false;
+        }
+        if self.held_back == Some(cell) {
+            self.bring_back();
         }
         let was_primary = self.primary == Some(cell);
         self.enqueue_removal(cell, immediate);
@@ -833,6 +905,7 @@ impl ActiveScenes {
 
     /// Hard clear used by `scene::uninstall()` on return to the menu.
     pub fn clear_all(&mut self) {
+        self.bring_back();
         let old = self.primary;
         self.entries.clear();
         self.primary = None;

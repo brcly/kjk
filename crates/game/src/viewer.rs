@@ -599,13 +599,42 @@ fn far_haze(area_data: &crate::area_data::AreaData) -> Option<crate::distance_fi
 }
 
 impl LoadedScene {
-    /// Whether a system may read any texture's pixels after the scene is
-    /// spawned, so that none are let go of: the area's flora and hanging
-    /// plants are made again when the lighting changes.
-    pub fn reads_textures_later(&self) -> bool {
-        (self.grass.as_ref()).is_some_and(|grass| grass.flora.is_some())
-            || self.hanging.is_some()
-            || self.area_data.hanging_file().is_some()
+    /// The textures whose pixels the grass, the flora and the hanging plants
+    /// read again after the spawn, because they are made again when the
+    /// lighting changes or a flora file is edited: the grass's own picture,
+    /// the lightmaps of its patches and of the hanging plants, and the floors
+    /// whose colour the plants' feet take. Every other texture's pixels are
+    /// let go of once the graphics card has them.
+    pub fn plant_textures(&self) -> std::collections::HashSet<String> {
+        let mut names = std::collections::HashSet::new();
+        if let Some(grass) = &self.grass {
+            names.insert(grass.texture.clone());
+            for patch in &grass.patches {
+                names.extend(patch.lightmap.iter().cloned());
+                names.extend(patch.ground_lightmap.iter().cloned());
+                for (floor, _) in (patch.blades.iter())
+                    .flat_map(|blades| &blades.floor)
+                    .flatten()
+                {
+                    if !names.contains(floor) {
+                        names.insert(floor.clone());
+                    }
+                }
+            }
+        }
+        if let Some(hanging) = &self.hanging {
+            names.extend(hanging.bake.lightmaps.iter().cloned());
+        } else if self.area_data.hanging_file().is_some() {
+            // A stale bake is not loaded here, but the hanging plants still
+            // draw it from its file, on any of the rooms' lightmaps.
+            let meshes = self.models.iter().flat_map(|placed| &placed.ir.meshes);
+            for lightmap in meshes.filter_map(|mesh| mesh.lightmap.as_ref()) {
+                if !names.contains(lightmap) {
+                    names.insert(lightmap.clone());
+                }
+            }
+        }
+        names
     }
 
     /// The textures of the sky's ships, whose pixels are kept, because the
@@ -1897,6 +1926,9 @@ pub fn companion_texture_arc(
         warn!("companion map {name} does not decode");
         return None;
     };
+    // The file's own pixels, which are hundreds of megabytes for the largest
+    // maps, are not held while the texture is fitted.
+    drop(texture);
     let mut fitted = crate::scene::fit_to_gpu(&decoded, Some(name)).unwrap_or(decoded);
     if let Some(txi) = &txi {
         fitted.facts.tuning = crate::material_maps::tuning_of(txi);
@@ -6468,10 +6500,13 @@ pub fn module_scene_with(
     }
     // The stones, slabs and roots the floor shape bake placed as meshes
     // (`ground_stones`), as one model drawn with the rooms.
-    let stones = ground_stones(&area_data);
-    if let Some(stones) = &stones {
+    let (stones, stone_model, stone_textures) = match ground_stones(&area_data) {
+        Some(built) => (Some(built.stones), Some(built.model), built.textures),
+        None => (None, None, Vec::new()),
+    };
+    if let Some(model) = stone_model {
         models.push(Placed {
-            ir: stones.model.clone(),
+            ir: model,
             offset: [0.0; 3],
             facing: 0.0,
             // Lit as an object, by the light probes: a static model takes
@@ -6971,8 +7006,8 @@ pub fn module_scene_with(
         textures.extend(sky.textures.clone());
         missing.retain(|name| !sky.textures.contains_key(name));
     }
-    if let Some(stones) = &stones {
-        textures.extend(stones.textures.iter().cloned());
+    if stones.is_some() {
+        textures.extend(stone_textures);
         missing.retain(|name| !crate::ground_stones::GroundStones::is_piece(name));
     }
     for room in &own_fx {
@@ -7432,7 +7467,7 @@ fn read_wear_maps(textures: &mut BTreeMap<String, TextureIr>, lights: &[String],
 /// The ground's pieces of `area_data`'s area (`ground_stones`), when it has
 /// the rules and the floor shape bake placed some. A placed file or a mesh
 /// that does not read is logged, and the area draws without them.
-fn ground_stones(area_data: &crate::area_data::AreaData) -> Option<crate::ground_stones::GroundStones> {
+fn ground_stones(area_data: &crate::area_data::AreaData) -> Option<crate::ground_stones::Built> {
     area_data.ground_pieces_text()?;
     let file = crate::floor_pieces::placed_file(area_data.floor_bake_file()?);
     if !file.is_file() {
@@ -7451,17 +7486,17 @@ fn ground_stones(area_data: &crate::area_data::AreaData) -> Option<crate::ground
     }
     let folder = file.parent()?;
     match crate::ground_stones::build(&placed, folder) {
-        Ok(stones) => {
+        Ok(built) => {
             bevy::log::info!(
                 "floor pieces: {} pieces of {} meshes, {} triangles, and {} root lines from {} ({:.0} ms)",
-                stones.pieces,
-                stones.model.meshes.len(),
-                stones.triangles,
+                built.stones.pieces,
+                built.model.meshes.len(),
+                built.stones.triangles,
                 placed.root.len(),
                 file.display(),
                 started.elapsed().as_secs_f64() * 1000.0
             );
-            Some(stones)
+            Some(built)
         }
         Err(why) => {
             bevy::log::warn!("floor pieces: {why}");
