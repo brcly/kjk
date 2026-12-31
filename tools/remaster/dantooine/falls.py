@@ -36,8 +36,16 @@ def stretch(a):
     return np.clip((a - low) / (high - low), 0, 1)
 
 
-def strands(count, wide, long, seed):
-    """Clumps with a sharp bright lower edge and a tail that thins upward. The nearest clump covers the others."""
+def threads(across, down, seed):
+    """Fine threads of water that run down the picture, sway a little and part. They repeat like the noise does."""
+    sway = ((noise(5, 4, seed + 1, 3) - .5) * 70).astype(int)
+    line = stretch(noise(across, down, seed, 3))
+    return line[np.arange(SIZE)[:, None], (np.arange(SIZE)[None] + sway) % SIZE]
+
+
+def strands(count, wide, long, seed, soft=.06):
+    """Clumps with a bright lower edge and a tail that thins upward. The nearest clump covers the others. A higher
+    `soft` blurs the lower edge."""
     rng = np.random.default_rng(seed)
     bend = (noise(7, 5, seed + 1) - .5) * 60
     dense, head, height = (np.zeros((SIZE, SIZE)) for _ in range(3))
@@ -51,7 +59,7 @@ def strands(count, wide, long, seed):
         t = (rows / l)[:, None]                                         # 0 at the end of the tail, 1 at the lower edge.
         x = (cols[None] + bend[at]) / (w * (.35 + .75 * np.clip(t, 0, 1)))
         edge = 1 - .10 * x * x                                          # The lower edge is round.
-        body = np.exp(-x * x) * np.clip(t / edge, 0, 1) ** .8 * np.clip((edge + .05 - t) / .06, 0, 1)
+        body = np.exp(-x * x) * np.clip(t / edge, 0, 1) ** .8 * np.clip((edge + .05 - t) / soft, 0, 1)
         front = body * np.exp(-((edge - t) / .13) ** 2)
         lift = level * .6 + .4 * body
         over = body * (.55 + .45 * level)
@@ -62,10 +70,11 @@ def strands(count, wide, long, seed):
 
 
 def main(mod):
-    a, b = strands(420, (.010, .045), (.18, .55), 3), strands(1500, (.004, .013), (.06, .22), 5)
+    a, b = strands(300, (.008, .034), (.35, .95), 3, .22), strands(1300, (.0025, .008), (.12, .42), 5, .16)
+    wide, fine = threads(56, 3, 21), threads(170, 7, 23)
     grain = stretch(noise(128, 96, 9, 3))
-    clumps = [np.clip(.62 * a[0] + .38 * b[0] + .16 * (noise(24, 5, 11) - .5), 0, 1), np.clip(.6 * a[1] + .5 * b[1], 0, 1),
-              np.clip(.65 * a[2] + .35 * b[2], 0, 1), np.clip(grain * (.35 + .65 * a[0]), 0, 1)]
+    clumps = [stretch(.40 * a[0] + .22 * b[0] + .24 * wide + .20 * fine), np.clip((.55 * a[1] + .45 * b[1]) * (.45 + .75 * fine), 0, 1),
+              stretch(.45 * a[2] + .20 * b[2] + .20 * wide + .15 * fine), np.clip(grain * (.35 + .65 * a[0]), 0, 1)]
     c = strands(2600, (.004, .012), (.03, .12), 7)
     lace = np.clip(1 - abs(stretch(noise(26, 14, 13)) - .5) * 3.4, 0, 1) * .55 + c[0] * .45
     drops = stretch(noise(200, 150, 15, 2)) ** 3 * (.3 + .7 * c[0])

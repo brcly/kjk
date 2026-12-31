@@ -1,0 +1,4 @@
+# The river below the Enclave has a liquid of its own (`materials.toml`).
+[texture.lda_water03]
+role = "river"
+liquid = "enclave_river"

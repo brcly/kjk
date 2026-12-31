@@ -10,7 +10,7 @@ The user decided on 30 December 2026 to start outside the Enclave, with the gras
 | --- | --- | --- | --- |
 | 1 | The grassland outside, which the game calls the Courtyard | `danm14aa` | Gold grass, the river, the bridge and the standing stones |
 | 2 | The Jedi Enclave | `danm13` | The Ebon Hawk on its landing pad, the great trees, the Council and the training room |
-| 3 | The Matale Grounds | `danm14ab` | The Matale estate and the waterfall |
+| 3 | The Matale Grounds | `danm14ab` | The Matale estate and the river that leaves the land |
 | 4 | The Grove | `danm14ac` | Juhani in the ruins |
 | 5 | The Sandral Grounds | `danm14ad` | The Sandral estate with the freighter on its roof |
 | 6 | The Crystal Cave | `danm14ae` | Lightsaber crystals and the kinrath |
@@ -59,3 +59,19 @@ These points were tested on 31 December 2026:
 - The red fades to the normal hour over 14 seconds after Juhani dies. It also fades after Juhani is spared, once they have walked out of the Grove.
 - A saved game from after Juhani's death loads with the normal light.
 - A player cannot walk to any of the 15 new trees. The lowest branch over the ground that a player can walk on hangs 2.31 metres above it.
+
+## The rivers and the waterfall
+
+`tools/remaster/dantooine/mod/water/materials.toml` holds the settings that every area shares. A file named after one area, such as `danm14ac.toml`, adds what only that area has. Such a file may hold the tables `[texture]` and `[fall]`. A `[liquid]` table in it is an error, and the engine then draws its own bright blue water. Every liquid therefore belongs in `materials.toml`.
+
+These settings need the engine branch `dantooine-engine`:
+
+| Setting | What it does |
+| --- | --- |
+| `streams` in `[fall]` | It parts the sheet of the waterfall into thick and thin streams. The value 0 gives one even sheet, and 1 gives the strongest streams. |
+| `[[fall.stone]]` | It names a stone that stands in the water at the foot of a waterfall. `at` is the place where the stone meets the water, and `radius_m` is its radius in metres. White water and mist rise around it. |
+| `[[fall.brink]]` | It names an edge over which a river leaves the area. `from` and `to` are the two ends of the edge. The water falls to the right of the way from the first end to the second. Froth and mist take the place of the original's white puffs there. |
+
+The rivers no longer mirror their own bed or the low banks. That mirror image made them look dry.
+
+Grass and sedge grow in clumps on the pebbles between the meadow and the water. The layers `bank-carpet` and `bank-sedge` in `mod/flora/danm14aa.toml` make them. The engine grows no plants under the water.

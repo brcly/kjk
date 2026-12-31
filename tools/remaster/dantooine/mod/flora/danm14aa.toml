@@ -142,3 +142,35 @@ grow = [
   { kind = "ripe", when = "0.25 + 0.55 * ripe" },
   { kind = "dry", when = "0.15 + 0.45 * russet" },
 ]
+
+# The banks of the rivers. Clumps of grass and sedge stand on the pebbles between the meadow and the water, so that
+# the meadow does not end in a straight line. The game grows nothing under the water itself.
+[[layers]]
+name = "bank-carpet"
+height = "feet"
+density = { normal = 9.0, dense = 12.0, very_dense = 15.0 }
+seed = 31
+beside = ["dan_bed"]
+beside_min_up = 0.55
+fade_m = [24, 60]
+pick = "first"
+grow = [
+  { kind = "short-russet", when = "0.35 * group(6, 5, 0.50)" },
+  { kind = "short-green", when = "0.90 * group(6, 5, 0.50)" },
+]
+
+[[layers]]
+name = "bank-sedge"
+height = "hips"
+density = { normal = 3.2, dense = 4.4, very_dense = 5.6 }
+seed = 32
+beside = ["dan_bed"]
+beside_min_up = 0.55
+fade_m = [45, 110]
+shadows = true
+pick = "strongest"
+cover = "clamp(strongest, 0, 1)"
+grow = [
+  { kind = "long", when = "0.95 * group(6, 5, 0.38)" },
+  { kind = "dry", when = "0.60 * group(14, 7, 0.22)" },
+]
