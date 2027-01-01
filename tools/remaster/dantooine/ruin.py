@@ -52,6 +52,7 @@ SHEETS = dict(
         + [cut_(28, 0, .36, .148, .165, -.008, carve=False), cut_(4, 0, .05, .300, .334, -.014), cut_(4, 0, .05, .352, .454, -.026), cut_(4, .22, .46, .378, .403, -.022), cut_(4, .60, .84, .378, .403, -.022)]
         + [cut_(4, .06, .94, .537, .714, -.026), cut_(4, .22, .80, .541, .713, .016), cut_(4, .22, .32, .541, .713, .004, carve=False), cut_(4, .70, .80, .541, .713, .004, carve=False),
            cut_(4, .30, .385, .578, .592, .009, carve=False), cut_(4, .385, .455, .587, .601, .012), cut_(4, .635, .72, .578, .592, .009, carve=False), cut_(4, .565, .635, .587, .601, .012), cut_(4, .315, .440, .599, .628, -.013), cut_(4, .580, .705, .599, .628, -.013), cut_(4, .465, .555, .604, .650, .012), cut_(4, .335, .685, .664, .698, -.015)] + [cut_(4, x, x + .045, .664, .698, .011, carve=False) for x in (.358, .434, .541, .617)]
+        + [cut_(4, x, x + .045, .686, .712, -.014, carve=False) for x in (.300, .675)]        # The corners of the mouth hang down.
         + [cut_(5, .05, .30, .766, .798, .016), cut_(5, .46, .58, .766, .798, .020), cut_(5, .74, .86, .766, .798, .012), cut_(5, .00, .09, .801, .861, -.036), cut_(5, .62, .68, .801, .861, -.018), cut_(5, .30, .44, .812, .846, -.012),
            cut_(5, .78, .92, .815, .850, -.012), cut_(5, .10, .18, .895, .946, -.030), cut_(5, .55, .62, .895, .946, -.018), cut_(5, .26, .42, .905, .935, -.010), cut_(5, .72, .90, .905, .935, -.010)]))
 
@@ -332,7 +333,19 @@ def rounds(c, o, chosen):
     return found
 
 
+def hash_place(c):
+    """Whether a part takes the second version of its picture. Neighbours that are 19 m apart, which is the distance of the great columns, never look alike."""
+    if not len(c):
+        return False
+    p = c[..., :3].reshape(-1, 3)
+    i, j = np.floor((p.min(0) + p.max(0))[:2] / 2 / 9.5).astype(int)
+    return bool((i // 2 + j // 2 + (i % 2) * (j % 2)) % 2)
+
+
 HIGH = 15.                                                   # A round shaft that is higher than this is a great column.
+
+
+TWICE = ('rui_ashlar', 'rui_tall', 'rui_trim_b')             # These pictures have a second version with other scenes and other wear.
 
 
 def stone_skins(c, o, upright, rings):
@@ -467,7 +480,7 @@ def turned(c, ring, sheet, fine, parts):
 
 # Light falls through narrow wells in the ceiling of the halls. Each line is the place on the floor, the strength and the cosine of the half angle.
 CEILING = 27.9
-SHAFTS = [((147.5, 79), .55, .960), ((147.5, 102.5), 1.15, .960), ((147.5, 121), .45, .965), ((147.5, 135.3), 1.0, .955), ((113, 135.3), 1.15, .955), ((132.5, 135.3), .40, .965), ((180, 135.3), 1.15, .955), ((190.5, 135.3), .95, .955),
+SHAFTS = [((147.5, 79), .80, .960), ((147.5, 90.5), .55, .960), ((147.5, 102.5), 1.15, .960), ((147.5, 121), .45, .965), ((147.5, 135.3), 1.0, .955), ((113, 135.3), 1.15, .955), ((132.5, 135.3), .40, .965), ((180, 135.3), 1.15, .955), ((190.5, 135.3), .95, .955),
           ((161, 135.3), .40, .965), ((147.5, 150), .50, .960), ((147.5, 169.5), .45, .960), ((148.1, 187.0), .50, .955)]
 OUTSIDE = [(128, 84), (126, 112), (167, 106), (169, 163), (127, 158), (106, 168), (187, 158), (168, 84), (98, 108), (205, 152), (148, 216), (121, 196), (176, 192), (196, 110), (204, 190), (92, 148)]
 # The great columns beside the halls, and the way from each to the middle of its hall.
@@ -622,8 +635,10 @@ def build(export, mod):
         for number in range(len(meshes)):
             rows = o == number
             n[rows] = building.smooth_normals(c[rows], 40)
+        other = np.array([hash_place(c[o == k]) for k in range(len(meshes))])[o] & np.isin(skin.astype(str), TWICE)
+        skin[other] = [f'{s}2' for s in skin[other]]
         new = []
-        print({k: int((skin == k).sum()) for k in np.unique(skin.astype(str))})
+        print({str(k): int((skin == k).sum()) for k in np.unique(skin.astype(str))})
         for number, name in sorted(set(zip(o.tolist(), skin.tolist()))):
             m, rows = meshes[number], (o == number) & (skin == name)
             data = np.concatenate([c[rows][..., :3] - offset, n[rows], uv[rows], c[rows][..., 5:7]], 2).reshape(-1, 10)

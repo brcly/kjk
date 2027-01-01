@@ -226,7 +226,9 @@ def mask(pic, cut, x0, x1, y0, y1, rng):
         for k in range(4):                                    # Ear pieces and the steps of the crown.
             box(pic, *m(.0, .07), .30 + .12 * k, .38 + .12 * k)
             box(pic, *m(.08 + .09 * k, .16 + .09 * k), .76, .82 + .045 * k)
-    box(pic, .42, .58, .36, .64), box(pic, .36, .64, .36, .44), box(pic, .14, .86, .08, .30), box(cut, .19, .81, .13, .25)
+    box(pic, .42, .58, .36, .64), box(pic, .36, .64, .36, .44), box(pic, .10, .90, .04, .32), box(cut, .19, .81, .13, .27)
+    for a, b in ((.13, .22), (.78, .87)):                     # The corners of the mouth hang down.
+        box(cut, a, b, .055, .17)
     for k in range(6):
         box(pic, .215 + .098 * k, .285 + .098 * k, .13 if k % 2 else .18, .20 if k % 2 else .25)
     for k in range(3):

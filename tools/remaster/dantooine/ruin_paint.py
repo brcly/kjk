@@ -81,21 +81,22 @@ def cut_in(colour, high, work):
     return mix(colour, WARM * 1.06, .30 * gone), high + shape, 1 - .50 * hole
 
 
-def wall_work(field, figure, cut):
+def wall_work(field, figure, cut, other=False):
     """The walls and the columns: three lines of text, a row of figures, a band of hooks and a band of holes. Above them the stone is bare."""
-    rng = np.random.default_rng(31)
+    rng = np.random.default_rng(41 if other else 31)
     for y in (.20, .60, 1.00):
         carving.writing(cut, 0, 6, y, .27, rng)
     for y in (.08, .535, .935, 1.38, 4.42):
         cut.line((0, y), (6, y), .018)
     field.box(0, 6, 1.50, 3.00)
-    carving.march(figure, cut, 1.50, 1.44, ['forge', 'praise', 'left', 'left', 'staff', 'right', 'right', 'spire'])
+    carving.march(figure, cut, 1.50, 1.44, ['spire', 'right', 'staff', 'praise', 'left', 'forge', 'point', 'left'] if other else ['forge', 'praise', 'left', 'left', 'staff', 'right', 'right', 'spire'])
     carving.hooks(cut, 3.16, 3.68, 10, .045)
     field.box(0, 6, 3.10, 3.74, 110)
     carving.holes(field, 3.80, 4.36, 12)
 
 
 def sheet_work(name):
+    other = name.endswith('2')
     def a(field, figure, cut):
         rng = np.random.default_rng(32)
         y = lambda t: (1 - t) * 6
@@ -105,7 +106,7 @@ def sheet_work(name):
         carving.writing(cut, 0, 6, y(.285), .20, rng)
 
     def b(field, figure, cut):
-        rng = np.random.default_rng(33)
+        rng = np.random.default_rng(43 if other else 33)
         y = lambda t: (1 - t) * 6
         for k in range(4):
             field.box((k + .22) * 1.5, (k + .80) * 1.5, y(.713), y(.541))
@@ -116,13 +117,16 @@ def sheet_work(name):
         carving.bearers(figure, cut, y(.141), y(.048), 7)
         carving.writing(cut, 0, 6, y(.527), .22, rng), carving.writing(cut, 0, 6, y(.031), .14, rng)
         carving.hooks(cut, y(.853), y(.806), 18, .026), carving.writing(cut, 0, 6, y(.985), .17, rng)
-    return a if name.endswith('a') else b
+    return a if name == 'rui_trim_a' else b
+
+
+SEEDS = dict(rui_trim_a=(40, 340), rui_trim_b=(70, 360), rui_trim_b2=(75, 410))
 
 
 def sheet(folder, name, size=4096, metres=6.):
     """A sheet of carved bands. The large steps are real shapes, so the normal map only gets what the builder does not carve."""
-    bands = ruin.SHEETS[dict(rui_trim_a='lrk_trim01', rui_trim_b='lrk_trim02')[name]]
-    colour, fine, broken, crack = weather(size, 40 if name.endswith('a') else 70, metres)
+    bands = ruin.SHEETS[dict(rui_trim_a='lrk_trim01', rui_trim_b='lrk_trim02', rui_trim_b2='lrk_trim02')[name]]
+    colour, fine, broken, crack = weather(size, SEEDS[name][0], metres)
     u = ((np.arange(size) + .5) / size)[None] * np.ones((size, 1))
     t = 1 - ((np.arange(size) + .5) / size)[:, None] * np.ones((1, size))               # Row 0 is the foot of the sheet.
     whole = ruin.height(bands, u, t)
@@ -143,7 +147,7 @@ def sheet(folder, name, size=4096, metres=6.):
     colour = mix(colour, DARK, np.clip(.30 * hole + .22 * dirt + .06 * smooth(.35, .65, run), 0, .6))
     colour = mix(colour, PALE * 1.15, .40 * edge * (1 - broken))
     high = small * metres + fine
-    work = carved(size, metres, sheet_work(name), .030, 340 if name.endswith('a') else 360, ground=.45 if name.endswith('a') else .30 + .70 * box(t, .046, .143))
+    work = carved(size, metres, sheet_work(name), .030, SEEDS[name][1], ground=.45 if name.endswith('a') else .30 + .70 * box(t, .046, .143))
     colour, high, shade = cut_in(colour, high, work)
     rough = .80 + .10 * (f(40, 40, 66) - .5) - .10 * edge + .05 * hole
     paint.tile(folder, name, (metres, metres), np.clip(colour, 0, 1), high, np.clip(rough, .3, 1), cavity=np.clip(shade * (1 - .40 * hole - .12 * dirt), .4, 1))
@@ -245,7 +249,7 @@ def floor(folder, size=4096, metres=7.5):
     paint.tile(folder, 'rui_floor', (metres, metres), np.clip(colour * 1.20, 0, 1), high, np.clip(.84 - .30 * step - .05 * lean[..., 1], .32, 1), cavity=np.clip(shade * (.80 + .20 * top), 0, 1), depth=.02)
 
 
-def ashlar(folder, size=4096, metres=6., name='rui_ashlar', tint=1., work=wall_work):
+def ashlar(folder, size=4096, metres=6., name='rui_ashlar', tint=1., work=wall_work, seed=320):
     """Walls and shafts of long blocks in level courses. Thin layers run through every block."""
     rng = np.random.default_rng(12)
     colour, fine, broken, crack = weather(size, 120, metres)
@@ -265,32 +269,32 @@ def ashlar(folder, size=4096, metres=6., name='rui_ashlar', tint=1., work=wall_w
     colour = colour * (1 + .035 * tone)[..., None]
     run = smooth(.35, .7, f(3, 70, 124)) * smooth(.3, .6, f(5, 12, 125))
     colour = mix(mix(colour, DARK * 1.15, .40 * (1 - face)), DARK, .07 * run)
-    colour, high, shade = cut_in(colour, .006 * face + .001 * tone * face + fine, carved(size, metres, work, .045, 320, 4)) if work else (colour, .006 * face + .001 * tone * face + fine, 1.)
+    colour, high, shade = cut_in(colour, .006 * face + .001 * tone * face + fine, carved(size, metres, work, .045, seed, 4)) if work else (colour, .006 * face + .001 * tone * face + fine, 1.)
     paint.tile(folder, name, (metres, metres), np.clip(colour * tint, 0, 1), high, .84 + .10 * (f(30, 30, 126) - .5), cavity=np.clip(shade * (.80 + .20 * face), 0, 1))
 
 
-def tall_work(field, figure, cut):
+def tall_work(field, figure, cut, other=False):
     """The great columns. The scenes are as tall as a person and a half, so they can be read from the floor."""
-    rng = np.random.default_rng(36)
+    rng = np.random.default_rng(46 if other else 36)
     for y in (.10, .95, 3.72, 4.95, 7.72, 8.62):
         cut.line((0, y), (ruin.TALL, y), .040)
     carving.hooks(cut, .20, .85, 12, .070)
     field.box(0, ruin.TALL, 1.05, 3.62)
-    carving.march(figure, cut, 1.05, 2.50, ['praise', 'forge', 'praise', 'left', 'left', 'staff', 'spire'])
+    carving.march(figure, cut, 1.05, 2.50, ['staff', 'right', 'right', 'spire', 'praise', 'point', 'forge'] if other else ['praise', 'forge', 'praise', 'left', 'left', 'staff', 'spire'])
     for y in (3.86, 4.42):
         carving.writing(cut, 0, ruin.TALL, y, .42, rng)
     for k in range(4):                                        # Masks stand over the scenes, and a Builder with a staff stands between two of them.
         x = (k + .5) * ruin.TALL / 4
         field.box(x - 1.02, x + 1.02, 5.06, 7.62)
-        if k % 2:
+        if k % 2 != other:
             carving.mask(figure, cut, x - .88, x + .88, 5.16, 7.54, rng)
         else:
-            carving.builder(figure, cut, x, 5.06, 2.05, 'staff', 1 if k else -1)
+            carving.builder(figure, cut, x, 5.06, 2.05, 'praise' if other else 'staff', 1 if k else -1)
     carving.holes(field, 7.84, 8.50, 12)
     carving.writing(cut, 0, ruin.TALL, 8.76, .46, rng)
 
 
-def tall(folder, size=4096, metres=ruin.TALL):
+def tall(folder, size=4096, metres=ruin.TALL, name='rui_tall', work=tall_work, seed=330):
     """The shafts of the great columns. Each drum of stone is a third of the picture high."""
     colour, fine, broken, crack = weather(size, 130, metres)
     f = lambda a, b, k: near.field(a, b, k, size)
@@ -299,8 +303,8 @@ def tall(folder, size=4096, metres=ruin.TALL):
     face = smooth(.001, .012, (.5 - up) * metres / 3 + .005 * (f(60, 60, 132) - .5))
     run = smooth(.35, .7, f(3, 80, 134)) * smooth(.3, .6, f(5, 12, 135))
     colour = mix(mix(colour, DARK * 1.15, .35 * (1 - face)), DARK, .10 * run)
-    colour, high, shade = cut_in(colour, .006 * face + fine, carved(size, metres, tall_work, .075, 330, 4, .20, ground=.75))
-    paint.tile(folder, 'rui_tall', (metres, metres), np.clip(colour, 0, 1), high, .84 + .10 * (f(40, 40, 136) - .5), cavity=np.clip(shade * (.80 + .20 * face), 0, 1))
+    colour, high, shade = cut_in(colour, .006 * face + fine, carved(size, metres, work, .075, seed, 4, .20, ground=.75))
+    paint.tile(folder, name, (metres, metres), np.clip(colour, 0, 1), high, .84 + .10 * (f(40, 40, 136) - .5), cavity=np.clip(shade * (.80 + .20 * face), 0, 1))
 
 
 def rib(folder, size=1024):
@@ -624,7 +628,12 @@ def flag_frame(folder, size=1024):
     paint.tile(folder, 'rui_flagframe', (.14, .6), colour, high, .62 + .25 * worn, cavity=1 - .3 * hole)
 
 
-JOBS = dict(rui_tall=tall, rui_rib=rib, rui_plain=lambda to: ashlar(to, 2048, 3., 'rui_plain', work=None), rui_dark=lambda to: ashlar(to, 2048, 6., 'rui_dark', OLD * DARKER), rui_darkglyph=lambda to: glyph(to, 2048, 'rui_darkglyph', OLD * DARKER), rui_old=lambda to: ashlar(to, 2048, 6., 'rui_old', OLD), rui_oldglyph=lambda to: glyph(to, 2048, 'rui_oldglyph', OLD), rui_rust=rust_plain, rui_rustbowl=rust_bowl, rui_screen=screens, rui_flag=flag_cloth, rui_flagframe=flag_frame,
+def second(work):
+    return lambda field, figure, cut: work(field, figure, cut, True)
+
+
+JOBS = dict(rui_tall=tall, rui_tall2=lambda to: tall(to, name='rui_tall2', work=second(tall_work), seed=420), rui_ashlar2=lambda to: ashlar(to, name='rui_ashlar2', work=second(wall_work), seed=430), rui_trim_b2=lambda to: sheet(to, 'rui_trim_b2'),
+            rui_rib=rib, rui_plain=lambda to: ashlar(to, 2048, 3., 'rui_plain', work=None), rui_dark=lambda to: ashlar(to, 2048, 6., 'rui_dark', OLD * DARKER), rui_darkglyph=lambda to: glyph(to, 2048, 'rui_darkglyph', OLD * DARKER), rui_old=lambda to: ashlar(to, 2048, 6., 'rui_old', OLD), rui_oldglyph=lambda to: glyph(to, 2048, 'rui_oldglyph', OLD), rui_rust=rust_plain, rui_rustbowl=rust_bowl, rui_screen=screens, rui_flag=flag_cloth, rui_flagframe=flag_frame,
             rui_map=star_map, rui_mapfoot=map_foot, rui_mapstar=map_star, rui_door=door, rui_sky=sky, rui_trim_a=lambda to: sheet(to, 'rui_trim_a'), rui_trim_b=lambda to: sheet(to, 'rui_trim_b'), rui_floor=floor, rui_ashlar=ashlar, rui_glyph=glyph)
 
 
