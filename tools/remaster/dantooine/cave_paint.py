@@ -127,6 +127,8 @@ def crystals(folder):
         light = np.clip(light, .015, 1)
         tint = mix(colour(*deep), colour(*pale), np.clip(light * 2.1, 0, 1))
         tint = mix(tint, colour(*other), .60 * ramp(f(5, 6, 8) * .7 + plane * .3, .48, .66) * np.clip(light * 2, 0, 1))
+        play = .5 + .5 * np.cos(2 * np.pi * (1.6 * f(4, 5, 17) + .8 * plane + .5 * f(16, 16, 18))[..., None] + np.array([0, 2.1, 4.2]))     # Mother-of-pearl. Thin layers inside split the light into pink, green and blue.
+        tint = tint * (1 - .30 * ramp(f(5, 5, 19), .40, .62)[..., None] * np.clip(light * 2.5, 0, 1)[..., None] * (1 - play))
         foot = ramp(v, 0, .08) * np.ones_like(cloud)
         glow = tint ** 2.2 * (light[..., None] * 1.05 + .45 * fleck[..., None]) * (.30 + .70 * foot[..., None])
         height = .0008 * f(170, 5, 9) + .0004 * f(300, 40, 10)                     # Fine growth lines cross the sides.

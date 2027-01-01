@@ -22,7 +22,7 @@ ROCK, FLOOR = 'lko_cliff01', 'lrk_flr03'
 GONE = ('lko_moss01', 'lda_ultimate1', 'lda_ultimate2', 'lda_ultimate3')     # Flat pictures of lichen and of crystal dust. Real ones take their place.
 CRYSTALS = dict(lda_crystalblue='cav_blue', lda_crystalgrn='cav_green', lda_crystalred='cav_red', lda_crystalylw='cav_yellow', lda_crystalprpl='cav_violet')
 # The light that each kind of crystal gives, linear. The original's light textures show these colours on its rock.
-SHED = dict(cav_blue=(.11, .44, .51), cav_green=(.42, .74, .24), cav_red=(1., .27, .09), cav_yellow=(.95, .72, .28), cav_violet=(.70, .22, .68))
+SHED = dict(cav_blue=(.075, .30, .35), cav_green=(.42, .74, .24), cav_red=(1., .27, .09), cav_yellow=(.95, .72, .28), cav_violet=(.70, .22, .68))
 WATER = 7.05                # The height of the pool.
 
 
