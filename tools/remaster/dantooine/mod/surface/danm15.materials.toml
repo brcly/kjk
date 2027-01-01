@@ -1,0 +1,15 @@
+# The stone of the ancient ruins. This file takes the place of materials.toml there.
+
+# The grain of the stone, close to the player.
+[[built]]
+name = "ruin_stone"
+textures = ["rui_trim_a", "rui_trim_b", "rui_ashlar", "rui_floor", "rui_glyph"]
+fade_m = [7.0, 22.0]
+sharpness = 5.0
+[built.paint]
+picture = "near/stone.png"
+pbr = "near/stone_pbr.png"
+tile_m = 0.9
+colour = 0.3
+relief = 0.35
+roughness = 0.2

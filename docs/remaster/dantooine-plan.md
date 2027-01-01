@@ -105,3 +105,19 @@ Three things to know before changing it:
 - The look file sets `wet_highlight` to 0.3. At the default of 4 the shine of the crystals on the mud turns white.
 - The tiling by hexagons is off. It cut straight lines through the layers of the rock.
 - The bake needs no sky, so `bake.sh` of the grassland does not fit. `KJK_BAKE_TEXEL=0.05` gives the shadows their shape.
+
+## The ancient ruins
+
+The ruins are a temple of the Builders, and the first Star Map stands in them. Five halls form a cross. An open, dark hall with many columns lies round them. The layout, the sizes and the collision are those of the original.
+
+- `tools/remaster/dantooine/ruin.py` builds both rooms and writes the lamps. It turns every upright column round and carves the bands of the original into the stone. The description of the bands is in `SHEETS`.
+- `tools/remaster/dantooine/ruin_paint.py` paints the stone. It reads the same description, so the paint fits the carving.
+- `tools/remaster/dantooine/ruin_props.py` builds the sliding doors, the pillars and the obelisks.
+- The original has no lamps in the halls. Cool violet light now falls through 11 narrow wells in the ceiling. The ceiling lies at 27.9 m, and a lamp must stand below it.
+- The engine gives each part of the Star Map its own lamp. These 28 lamps hid the map in white haze, so one soft blue lamp and one faint spot take their place.
+- The user found the first version hard to read, because its dark joints, streaks and engraved lines were stronger than the shapes of the temple. Joints must stay faint here. Wear belongs in the shape of the stone and not in dark paint.
+- The Star Map keeps the shape and the animations of the original. Its carvings follow the original's picture, with signs along the edges, framed panels and 14 gold stars on the ball. The light picture that appears when the map opens is still the original's. Every Star Map in the game shares this model.
+- To see the Star Map open, run `module danm15 wp_player` in a script. The player then arrives inside the trigger.
+- Columns that lean keep the original's exact shape. A builder that turned them round an upright line left a hole to the outside of the level.
+- Neighbouring rows of carved blocks must share the corners on their common edge. Otherwise one can look through between them.
+- The party screen opens when the player enters. A script must press `BTN_ACCEPT` and then `BTN_DONE` before it takes a picture.

@@ -1,0 +1,26 @@
+# The air of the ancient ruins. It is dry and full of dust, so that the light from above shows as shafts.
+emissive_strength = 1.0
+
+[weather]
+air = "mist"
+density = 0.014
+height_floor = 4.4
+height_scale = 9.0
+wisps = 0.6
+wind = [0.10, 0.06]
+ambient = [0.0, 0.0, 0.0]
+colour = [0.90, 0.88, 1.0]
+
+[fog_grid]
+density = 0.014
+gain = 1.5
+reach = 1.6
+core = 0.35
+anisotropy = 0.45
+far = 110
+
+[texture.rui_floor]
+parallax_depth = 0.02
+
+[texture.rui_glyph]
+parallax_depth = 0.16
