@@ -81,3 +81,17 @@ haze_opacity = 0.04
 [wet]
 colour = 0.72
 roughness = 0.65
+
+# The pool of the Crystal Cave. Nothing moves it but the drops from the roof.
+[liquid.cave_pool]
+absorption = [1.5, 0.80, 0.65]
+colour_from = "given"
+colour = [0.012, 0.030, 0.034]
+roughness = 0.03
+current_mps = 0.0
+bed_colour = [0.10, 0.09, 0.075]
+ripples = 0.10
+murk = 0.35
+refract = 0.06
+edge_fade_m = 0.10
+reflect = 1.6

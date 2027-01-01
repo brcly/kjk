@@ -1,0 +1,56 @@
+# The air of the Crystal Cave. It is damp, and mist lies on the floor, as in the original.
+damp = 0.75
+wet_darken = 0.55
+wet_streaks = 1.2
+# A higher number turns the coloured shine of the crystals on the mud white.
+wet_highlight = 0.7
+emissive_strength = 1.1
+
+[weather]
+air = "mist"
+density = 0.060
+height_floor = 6.9
+height_scale = 0.9
+wisps = 0.8
+wind = [0.10, 0.06]
+ambient = [0.0, 0.0, 0.0]
+colour = [0.95, 0.97, 1.0]
+
+[fog_grid]
+density = 0.060
+gain = 1.0
+reach = 1.6
+core = 0.35
+anisotropy = 0.35
+far = 90
+
+# The pattern of a crystal lies inside it and shifts as the player walks past.
+[texture.cav_blue]
+parallax_depth = 0.10
+height_occlusion = 0.0
+parallax_shadow = 0.0
+height_lamp_shadows = 0.0
+
+[texture.cav_green]
+parallax_depth = 0.10
+height_occlusion = 0.0
+parallax_shadow = 0.0
+height_lamp_shadows = 0.0
+
+[texture.cav_red]
+parallax_depth = 0.10
+height_occlusion = 0.0
+parallax_shadow = 0.0
+height_lamp_shadows = 0.0
+
+[texture.cav_yellow]
+parallax_depth = 0.10
+height_occlusion = 0.0
+parallax_shadow = 0.0
+height_lamp_shadows = 0.0
+
+[texture.cav_violet]
+parallax_depth = 0.10
+height_occlusion = 0.0
+parallax_shadow = 0.0
+height_lamp_shadows = 0.0

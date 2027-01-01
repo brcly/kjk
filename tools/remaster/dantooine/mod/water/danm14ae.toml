@@ -1,0 +1,4 @@
+# The small pool of the Crystal Cave. Its water is still, dark and clear.
+[texture.lda_water04]
+role = "pool"
+liquid = "cave_pool"

@@ -1,0 +1,32 @@
+# The rock of the Crystal Cave. This file takes the place of materials.toml there.
+[[rock]]
+name = "crystal_cave"
+textures = ["cav_rock"]
+picture = "cave/cave_rock.png"
+pbr = "cave/cave_rock_pbr.png"
+tile_m = 3.8
+# The hexagons of the tiling would cut straight through the layers of this rock. The large picture hides the repeats.
+hex = false
+variation = 0.30
+macro_picture = "cave/cave_large.png"
+macro_pbr = "cave/cave_large_pbr.png"
+macro_tile_m = 14.0
+macro_colour = 0.6
+macro_relief = 0.8
+streaks = 0.7
+# The original has patches of pale lichen on the walls around the crystals.
+lichen = 0.30
+
+# The mud of the floor, close to the player.
+[[built]]
+name = "cave_mud"
+textures = ["cav_floor"]
+fade_m = [8.0, 24.0]
+sharpness = 5.0
+[built.paint]
+picture = "near/clay.png"
+pbr = "near/clay_pbr.png"
+tile_m = 1.1
+colour = 0.7
+relief = 0.6
+roughness = 0.2

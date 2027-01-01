@@ -83,3 +83,24 @@ One picture covers 24 metres of a clay wall, so a single metre of it holds few d
 
 - The stones within 14 metres of the waterfall in the Grove wear thick moss, as in the original. The paint is `spraymoss` in `wild.py`, and `SPRAY` in `land.py` names the place. The name `dan_moss` already belongs to the ivy beds of the Enclave.
 - The pillars at the ruins are pale grey stone that is baked together from broken lumps, as in the original. The paint is `ruin` in `materials.py`. It must stay different from the pebbles of the river bed.
+
+## The Crystal Cave
+
+The first version of the cave was too bright. This one starts from darkness, as the original does.
+
+| Anchor of the original | What we built |
+| --- | --- |
+| The daylight at the mouth is gold, and it lights only the first bend. | Two lamps in the colour of the original's own lamp light the bend. |
+| A faint grey light shows the way through the first passage. | Soft lamps without a visible source stand every 8.5 metres under the roof. |
+| The crystals stand in clusters of blue, green, red, yellow and violet. | Every crystal keeps its place, its size and its colour. Each group of crystals has a lamp of its own. |
+| The crystals are pale, and each of their faces has its own tone. | The paint has a dark half and a bright half, and the faces of a crystal take them in turn. The pattern lies 10 centimetres under the surface. |
+| Mist lies on the floor. | The fog grid is dense at the floor and thin above it. |
+| Pale lichen grows on the walls. | The rock material draws the lichen. |
+
+`cave.py` builds the rooms and the lamps, and `cave_paint.py` paints the rock, the mud and the crystals. The settings are in `surface/danm14ae.materials.toml`, `looks/danm14ae.toml` and `water/danm14ae.toml`. The collision of the original stays.
+
+Three things to know before changing it:
+
+- The look file sets `wet_highlight` to 0.7. At the default of 4 the shine of the crystals on the mud turns white.
+- The tiling by hexagons is off. It cut straight lines through the layers of the rock.
+- The bake needs no sky, so `bake.sh` of the grassland does not fit. `KJK_BAKE_TEXEL=0.05` gives the shadows their shape.

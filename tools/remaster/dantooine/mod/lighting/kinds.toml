@@ -11,3 +11,55 @@ lamp = false
 texture = "lda_waterfall"
 on = "room"
 lamp = false
+
+# The crystals of the Crystal Cave. Each group has a lamp of its own in lights/danm14ae.toml.
+
+[[kind]]
+texture = "cav_blue"
+on = "room"
+lamp = false
+
+[[kind]]
+texture = "cav_green"
+on = "room"
+lamp = false
+
+[[kind]]
+texture = "cav_red"
+on = "room"
+lamp = false
+
+[[kind]]
+texture = "cav_yellow"
+on = "room"
+lamp = false
+
+[[kind]]
+texture = "cav_violet"
+on = "room"
+lamp = false
+
+[[kind]]
+texture = "lda_crystalblue"
+on = "room"
+lamp = false
+
+[[kind]]
+texture = "lda_crystalgrn"
+on = "room"
+lamp = false
+
+[[kind]]
+texture = "lda_crystalred"
+on = "room"
+lamp = false
+
+[[kind]]
+texture = "lda_crystalylw"
+on = "room"
+lamp = false
+
+[[kind]]
+texture = "lda_crystalprpl"
+on = "room"
+lamp = false
