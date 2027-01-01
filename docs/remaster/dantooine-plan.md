@@ -71,7 +71,15 @@ These settings need the engine branch `dantooine-engine`:
 | `streams` in `[fall]` | It parts the sheet of the waterfall into thick and thin streams. The value 0 gives one even sheet, and 1 gives the strongest streams. |
 | `[[fall.stone]]` | It names a stone that stands in the water at the foot of a waterfall. `at` is the place where the stone meets the water, and `radius_m` is its radius in metres. White water and mist rise around it. |
 | `[[fall.brink]]` | It names an edge over which a river leaves the area. `from` and `to` are the two ends of the edge. The water falls to the right of the way from the first end to the second. Froth and mist take the place of the original's white puffs there. |
+| `vents` in `[fall]` | It lists the names of the original's smoke emitters that are vents of a house. Soft steam drifts from them in place of the white puffs. |
 
 The rivers no longer mirror their own bed or the low banks. That mirror image made them look dry.
 
 Grass and sedge grow in clumps on the pebbles between the meadow and the water. The layers `bank-carpet` and `bank-sedge` in `mod/flora/danm14aa.toml` make them. The engine grows no plants under the water.
+
+## Clay and stone close up
+
+One picture covers 24 metres of a clay wall, so a single metre of it holds few details. The script `near.py` paints two small pictures, one of clay and one of stone. The file `mod/surface/materials.toml` lays them over the large pictures. They repeat every 1.6 metres on clay and every 1.1 metres on stone. They only make the large picture lighter and darker, so every wall keeps its colours. They need no new light bake.
+
+- The stones within 14 metres of the waterfall in the Grove wear thick moss, as in the original. The paint is `spraymoss` in `wild.py`, and `SPRAY` in `land.py` names the place. The name `dan_moss` already belongs to the ivy beds of the Enclave.
+- The pillars at the ruins are pale grey stone that is baked together from broken lumps, as in the original. The paint is `ruin` in `materials.py`. It must stay different from the pebbles of the river bed.

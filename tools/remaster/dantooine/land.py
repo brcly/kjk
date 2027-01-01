@@ -25,6 +25,7 @@ KINDS = {'lda_grass07': ('dan_meadow', 1.5, .75), 'lda_rock04': ('dan_cliff', .3
          'lda_bark04': ('dan_bark', .24, .7), 'lda_bark02': ('dan_bark', .20, .7)}
 # The rooms of each area, and the box (middle and half size) under a bridge in which no grass hangs.
 AREAS = {'aa': ('m14aa_01*', [(147, 138.6, 11, 4)]), 'ab': ('m14ab_*', [(262.9, 122.7, 9, 5)]), 'ac': ('m14ac_*', []), 'ad': ('m14ad_*', [(400, 145, 8, 7)])}
+SPRAY = {'ac': (351, 447, 14)}          # Stones within so many metres of a waterfall wear moss.
 LEFT_OUT = {'m14aa_01f', 'm14ac_10g'}     # The ground in the sky's rooms is a wide flat field. The far land takes its place.
 
 
@@ -293,10 +294,12 @@ def build(area, export, mod, outline):
                 rows = (owner == number) & chosen
                 if not rows.any():
                     continue
+                if name == 'dan_lichen' and area in SPRAY and np.hypot(*(middle[rows, :2].mean(0) - SPRAY[area][:2])) < SPRAY[area][2]:
+                    name = 'dan_spraymoss'
                 corner = faces[rows].reshape(-1)
                 e = extra[rows].reshape(-1, 7)
                 uv = points[corner, :2] / 3 if name in ('dan_meadow', 'dan_bed') else e[:, :2] * 2 if name == 'dan_lip' else e[:, :2] / ([wild.REPEAT, 1] if paint == 'dan_cliff' else [1, 1])
-                if name == 'dan_lichen':
+                if name in ('dan_lichen', 'dan_spraymoss'):
                     axis, p = abs(e[:, 4:]).argmax(1), points[corner] / wild.STONE[0]
                     uv = np.where((axis == 0)[:, None], p[:, [1, 2]], np.where((axis == 1)[:, None], p[:, [0, 2]] + .37, p[:, :2] + .61))
                 data = np.concatenate([points[corner] - mesh['offset'], normals[corner], uv, e[:, 2:4]], 1)

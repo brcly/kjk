@@ -1,4 +1,7 @@
-# The river of the Sandral Grounds leaves the land over this edge.
+# The river of the Sandral Grounds leaves the land over this edge. Steam drifts from the vents of the house.
+[fall]
+vents = ["smoke12", "smoke14"]
+
 [[fall.brink]]
 from = [389.7, 88.6, 54.2]
 to = [400.5, 88.6, 54.2]

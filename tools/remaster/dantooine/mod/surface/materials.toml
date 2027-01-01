@@ -1,0 +1,30 @@
+# What clay and stone show close up. The script near.py paints the pictures. They repeat along the axes of the
+# world and only make the wall's own picture lighter and darker, so each wall keeps its colours.
+
+# The walls of dry clay.
+[[built]]
+name = "clay"
+textures = ["dan_cliff"]
+fade_m = [14.0, 40.0]
+sharpness = 5.0
+[built.paint]
+picture = "near/clay.png"
+pbr = "near/clay_pbr.png"
+tile_m = 1.6
+colour = 1.0
+relief = 1.0
+roughness = 0.6
+
+# The standing stones, the stones in the rivers and the ruins.
+[[built]]
+name = "stone"
+textures = ["dan_lichen", "dan_spraymoss", "dan_block", "dan_grove", "dan_ruin"]
+fade_m = [12.0, 34.0]
+sharpness = 5.0
+[built.paint]
+picture = "near/stone.png"
+pbr = "near/stone_pbr.png"
+tile_m = 1.1
+colour = 0.8
+relief = 0.9
+roughness = 0.6

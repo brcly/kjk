@@ -5,6 +5,7 @@ All materials are quiet from a distance. Their large changes are soft, and the f
 """
 import numpy as np
 
+import near
 from paint import cover, noise, slab, squares, tile
 
 TILE = {}                              # The metres that one picture covers, for each material.
@@ -184,8 +185,31 @@ def block(folder, name):
 
 @material(4.0)
 def ruin(folder, name):
-    """The dark stone of the old pillars and of the way down to the ruins."""
-    redstone(folder, name, tint=(.225, .220, .195), seed=1200)
+    """The grey stone of the old pillars and of the way down to the ruins. It is baked together from broken lumps, and time has worn it."""
+    side = 2048
+    large, middle, fine = noise(side, 4, 1201), noise(side, 26, 1202), noise(side, 380, 1203)
+    crumb = noise(side, 110, 1204)
+    height, light, gap = np.zeros((side, side)), np.ones((side, side)), np.ones((side, side))
+    for count, high in ((86, .010), (44, .024)):                      # Small lumps fill the gaps between the large ones.
+        bend = [(noise(side, 2.2 * count, k + count) - .5) * .8 for k in (1210, 1212)]
+        edge, number = near.cells(side, count, 1230 + count, bend)
+        rng = np.random.default_rng(1220 + count)
+        size = rng.uniform(.05, .34, count ** 2)[number]              # The gaps beside a small lump are wide.
+        dome = np.clip((edge - size + .30 * (crumb - .5)) / .30, 0, 1) ** .6
+        on = np.clip(dome * 4, 0, 1)
+        height = height * (1 - on) + (high * (.35 + .65 * dome) * rng.uniform(.6, 1, count ** 2)[number]) * on
+        light = light * (1 - on) + (rng.uniform(.78, 1.22, count ** 2)[number] * (.60 + .40 * dome)) * on
+        gap = gap * (1 - on)
+    warm = noise(side, 30, 1206)[..., None]
+    colour = (np.array([.430, .455, .490]) * (1 - warm) + np.array([.500, .485, .465]) * warm) * light[..., None]
+    worn = np.clip((noise(side, 6, 1207) - .50) * 5, 0, 1) * .55      # Worn places are flat, and dust fills the gaps there.
+    plain = np.array([.400, .405, .405])
+    colour = colour * (1 - .5 * worn)[..., None] + plain * (.5 * worn)[..., None]
+    height, gap = height * (1 - .6 * worn), gap * (1 - .6 * worn)
+    colour = colour * ((1 - .32 * gap) * (1 + .24 * (large - .5) + .22 * (middle - .5) + .22 * (fine - .5)))[..., None]
+    moss = np.clip((noise(side, 7, 1208) + .30 * (middle - .5) - .64) * 6, 0, 1) * (.35 + .4 * gap)
+    colour = colour * (1 - moss)[..., None] + np.array([.290, .310, .165]) * (.7 + .6 * fine)[..., None] * moss[..., None]
+    tile(folder, name, (4, 4), np.clip(colour, 0, 1), height + .0012 * fine, .88 + .06 * (middle - .5), cavity=np.clip(1 - .6 * gap, .3, 1))
 
 
 @material(4.0)

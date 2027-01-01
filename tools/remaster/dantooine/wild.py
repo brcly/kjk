@@ -139,8 +139,27 @@ def lichen(folder, name):
     tile(folder, name, STONE, np.clip(stone, 0, 1), height, .88 + .08 * (middle - .5), cavity=np.clip(1 - .6 * crack - .25 * (1 - middle), .3, 1))
 
 
+def spraymoss(folder, name):
+    """The stones at the waterfall. The spray keeps them wet, so thick moss covers most of their pink and grey skin, as in the original."""
+    shape = (2048, 2048)
+    large, middle, fine, grain = noise(shape, (4, 5), 151), noise(shape, (26, 26), 152), noise(shape, (130, 130), 153), noise(shape, (600, 600), 154)
+    split = np.clip(abs(noise(shape, (3, 15), 155) + .14 * (middle - .5) - .5) * 4, 0, 1)          # The stone splits along its height.
+    crack = np.exp(-split / .06)
+    stone = np.array([.660, .590, .520]) * (.74 + .34 * large + .30 * (middle - .5) + .20 * (fine - .5) + .10 * (grain - .5))[..., None]
+    stone *= (1 - .55 * crack)[..., None]
+    height = .020 * split ** .6 + .008 * middle + .003 * fine + .0008 * grain
+    grow = noise(shape, (6, 11), 156) + .30 * (middle - .5) + .26 * (fine - .5) + .16 * crack
+    cushion = noise(shape, (75, 75), 157)
+    for tone, need, thick in (((.300, .320, .125), .40, .006), ((.440, .430, .175), .54, .005), ((.540, .515, .245), .68, .003)):
+        on = smooth(need - .03, need + .09, grow + .26 * (cushion - .5))
+        fur = (.52 + .55 * cushion + .42 * fine + .16 * (grain - .5))[..., None]
+        stone = stone * (1 - on[..., None]) + np.asarray(tone) * fur * on[..., None]
+        height = height + thick * on * (.35 + .9 * cushion + .35 * fine)
+    tile(folder, name, STONE, np.clip(stone, 0, 1), height, .90 + .06 * (fine - .5), cavity=np.clip(1 - .5 * crack - .35 * (1 - cushion), .3, 1))
+
+
 def paint_all(folder):
     from concurrent.futures import ProcessPoolExecutor
     with ProcessPoolExecutor(3) as pool:
-        for job in [pool.submit(cliff, folder, 'dan_cliff'), pool.submit(lichen, folder, 'dan_lichen')]:
+        for job in [pool.submit(cliff, folder, 'dan_cliff'), pool.submit(lichen, folder, 'dan_lichen'), pool.submit(spraymoss, folder, 'dan_spraymoss')]:
             job.result()
