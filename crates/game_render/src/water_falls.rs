@@ -228,6 +228,11 @@ pub struct FallLook {
     pub stones: Vec<Stone>,
     /// The places where a river leaves the land (`[[fall.brink]]`).
     pub brinks: Vec<Brink>,
+    /// The node names of the original's emitters that are vents of a house
+    /// (`vents`). Steam drifts from them in place of their puffs, wherever in
+    /// the area they stand. Emitters with the same texture that belong to a
+    /// scene of the story keep their own look, because names choose the vents.
+    pub vents: Vec<String>,
 }
 
 /// A stone in the water at a fall's foot. White water breaks round it.
@@ -356,6 +361,7 @@ impl Default for FallLook {
             replace_reach_m: 8.0,
             stones: Vec::new(),
             brinks: Vec::new(),
+            vents: Vec::new(),
         }
     }
 }
@@ -483,6 +489,12 @@ impl FallLook {
             let place = kjk_game::look_file::vec3(entry, key);
             place.map(|at| game_to_bevy() * Vec3::from_array(at))
         };
+        if let Some(list) = table.get("vents").and_then(|item| item.as_array()) {
+            self.vents = (list.iter())
+                .filter_map(|value| value.as_str())
+                .map(str::to_ascii_lowercase)
+                .collect();
+        }
         for entry in entries("stone") {
             match (place(entry, "at"), kjk_game::look_file::number(entry, "radius_m")) {
                 (Some(at), Some(radius)) => self.stones.push(Stone { at, radius: radius.max(0.1) }),
@@ -585,6 +597,8 @@ pub struct AreaFalls {
 /// (metres a second).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Replaced {
+    /// It is a vent of a house (`FallLook::vents`).
+    pub vent: bool,
     pub model: usize,
     pub node: String,
     pub at: Vec3,
@@ -656,15 +670,17 @@ fn replaced(scene: &LoadedScene, falls: &Falls, look: &FallLook) -> Vec<Replaced
                 at.distance(fall.landing()) < reach + fall.half_width
                     || at.distance(fall.top) < reach + fall.half_width
             }) || look.brinks.iter().any(|brink| brink.distance(at) < reach);
-            if near && !listed {
+            let vent = (look.vents.iter()).any(|name| emitter.node.eq_ignore_ascii_case(name));
+            if near && !listed && !vent {
                 others.insert(emitter.texture.to_ascii_lowercase());
             }
-            if near && listed {
+            if (near && listed) || vent {
                 use fmt_odyssey::mdl::emitter_controller as emit;
                 let rest = |kind: u32, default: f32| emitter.at_rest(kind).unwrap_or(default);
                 out.push(Replaced {
                     model: own.model,
                     node: emitter.node.clone(),
+                    vent,
                     at,
                     sides: [axis(Vec3::X), axis(Vec3::Y)],
                     area_m: [
@@ -747,7 +763,7 @@ fn prebuild(scene: &LoadedScene) -> Option<AreaFalls> {
     let mod_dirs: Vec<_> = scene.area_data.mod_dirs().collect();
     let clumps_image = load_fall_texture(mod_dirs.iter().copied(), "fall_clumps.png");
     let micro_image = load_fall_texture(mod_dirs.iter().copied(), "fall_micro.png");
-    (!falls.is_empty() || !map.look.brinks.is_empty()).then_some(AreaFalls {
+    (!falls.is_empty() || !map.look.brinks.is_empty() || !replaced.is_empty()).then_some(AreaFalls {
         falls,
         look: map.look,
         replaced,
@@ -1172,8 +1188,10 @@ fn emitters(area: &AreaFalls) -> Vec<kjk_game::gpu_particles::Emitter> {
     }
     out.extend(look.stones.iter().flat_map(|stone| round_stone(stone, look)));
     out.extend(look.brinks.iter().flat_map(|brink| over_brink(brink, look)));
+    let vents = area.replaced.iter().filter(|original| original.vent);
+    out.extend(vents.map(|original| from_vent(original, look)));
     if look.in_place_puffs >= 1.0 {
-        for original in &area.replaced {
+        for original in area.replaced.iter().filter(|original| !original.vent) {
             let Some(fall) = (area.falls.falls.iter()).min_by(|a, b| {
                 let da = a
                     .landing()
@@ -1243,6 +1261,36 @@ fn emitters(area: &AreaFalls) -> Vec<kjk_game::gpu_particles::Emitter> {
         }
     }
     out
+}
+
+/// The steam that a house's vent blows out: thin at the slats, then wider
+/// and slower, until the wind takes it. It heads where the original's puffs
+/// do, along its emitter's z.
+fn from_vent(original: &Replaced, look: &FallLook) -> kjk_game::gpu_particles::Emitter {
+    use kjk_game::gpu_particles::{Emitter, Kind};
+    let out = original.sides[0].cross(original.sides[1]).normalize_or_zero();
+    let half = original.sides[1] * (original.area_m[1] * 0.4);
+    Emitter {
+        kind: Kind::Mist,
+        from: original.at - half,
+        to: original.at + half,
+        radius: (original.area_m[0] * 0.3).max(0.15),
+        count: 80,
+        life_s: 3.4,
+        velocity: out * (original.speed * 0.2) + Vec3::Y * 0.3,
+        spread: Vec3::new(0.35, 0.25, 0.35),
+        gravity: -0.12,
+        drag: 0.9,
+        wind: 0.8,
+        size_m: original.size_m.map(|m| m * 0.45),
+        opacity: 0.13,
+        fade: [0.04, 0.75],
+        // Steam is white, without the blue of the water.
+        colour: Vec3::splat(look.mist_colour.element_sum() / 3.0),
+        forward: 0.6,
+        own_light: look.mist_own_light * 0.5,
+        streak_s: 0.0,
+    }
 }
 
 /// The white water and the low mist round a stone at a fall's foot.
