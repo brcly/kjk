@@ -1,4 +1,4 @@
-"""The doors, pillars and obelisks of the ancient ruins.
+"""The doors, pillars, obelisks, war flags, computers and the Star Map of the ancient ruins.
 
     ruin_props.py <folder of the exported original models> <mod folder>
 
@@ -50,8 +50,8 @@ def column(low, high, middle):
     return c
 
 
-def mesh(name, texture, template, c, uv=None, angle=40):
-    n = building.smooth_normals(c, angle)
+def mesh(name, texture, template, c, uv=None, angle=40, n=None):
+    n = building.smooth_normals(c, angle) if n is None else n
     data = np.concatenate([c[..., :3], n, c[..., 3:5] if uv is None else uv], 2).reshape(-1, 8)
     same, index = np.unique(np.round(data, 5), axis=0, return_inverse=True)
     normal = same[:, 3:6] / np.maximum(np.linalg.norm(same[:, 3:6], axis=1), 1e-9)[:, None]
@@ -76,8 +76,16 @@ def door(export, mod, model):
     return sum(len(m['faces']) for m in new)
 
 
+def sides(c, size):
+    """Places on a picture of `size` metres, seen straight from the side that a face looks to most. The two halves of a bent side then fit together."""
+    axis = abs(building.flat_normals(c)[0]).argmax(1)
+    u = np.where(axis[:, None] == 0, c[..., 1], c[..., 0])
+    return np.stack([u, np.where(axis[:, None] == 2, c[..., 1], c[..., 2])], -1) / size
+
+
 def pillar(export, mod, model):
     """The blocks get round, worn edges. The carved waist shows the lattice of the high walls."""
+    kind = 'dark' if model == 'plc_rnepillr' else 'old'       # The names of the game are swapped. This one is the tall obelisk.
     m = room_file.read(export / f'{model}.glb')[1][0]
     f = np.asarray(m['faces'])
     c = np.concatenate([np.asarray(m['points'], float)[f], np.asarray(m['uv'], float)[f], np.zeros((len(f), 3, 2))], 2)
@@ -87,12 +95,17 @@ def pillar(export, mod, model):
     lattice[..., 3], lattice[..., 4] = (lattice[..., 3] - .665) / .325 * .25, lattice[..., 4] * .75
     stone = c[~waist]
     edges, open_ = ruin.hard_edges(stone)
-    stone = ruin.finer(stone, edges, .11, .12)
-    uv = building.metres(stone, building.flat_normals(stone)[0]) / ruin.TILE
-    stone = ruin.chipped(stone, edges, open_, 47, .09, .14)
-    new = [mesh('stone', 'rui_ashlar', m['kjk_index'], stone, uv)]
+    # Some sides are bent along their diagonal. The smooth normals of the large faces hide that, so they stay wherever nothing has broken off.
+    stone = ruin.finer(np.concatenate([stone, building.smooth_normals(stone, 40)], 2), edges, .085, .15)
+    uv = sides(stone, ruin.TILE)
+    whole = stone
+    stone = ruin.chipped(stone, edges, open_, 47, .13, .19)
+    worn = smooth_step(np.linalg.norm(stone[..., :3] - whole[..., :3], axis=2), .001, .006)[..., None]
+    n = building.smooth_normals(stone, 40) * worn + stone[..., 7:10] * (1 - worn)
+    n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-9)
+    new = [mesh('stone', f'rui_{kind}', m['kjk_index'], stone, uv, n=n)]
     if len(lattice):
-        new.append(mesh('waist', 'rui_glyph', m['kjk_index'], lattice))
+        new.append(mesh('waist', f'rui_{kind}glyph', m['kjk_index'], lattice))
     room_file.write(mod / 'models' / f'{model}.glb', [m['kjk_index']], new)
     return sum(len(x['faces']) for x in new)
 
@@ -158,6 +171,121 @@ def star_map(export, mod):
     return sum(len(x['faces']) for x in new)
 
 
+def sweep(rows):
+    """A skin over rows of points. Each row is a closed line with the same number of points: x, y, z, u, v."""
+    g = np.concatenate([rows, rows[:, :1]], 1)
+    g[:, -1, 3] = 1 if np.ptp(rows[..., 3]) > .5 else rows[:, 0, 3]
+    g = np.concatenate([g, np.zeros(g.shape[:2] + (2,))], 2)
+    i, j = (x.reshape(-1) for x in np.meshgrid(np.arange(len(g) - 1), np.arange(g.shape[1] - 1), indexing='ij'))
+    return np.concatenate([np.stack([g[i, j], g[i, j + 1], g[i + 1, j]], 1), np.stack([g[i, j + 1], g[i + 1, j + 1], g[i + 1, j]], 1)])
+
+
+def outward(c):
+    """Turns a closed skin so that its faces look outward."""
+    a, b, d = (c[:, k, :3] for k in range(3))
+    return c[:, ::-1] if np.einsum('ij,ij->i', a, np.cross(b, d)).sum() < 0 else c
+
+
+def rod(a, b, r, around=20):
+    """A round rod between two places."""
+    a, b = np.array(a, float), np.array(b, float)
+    way = (b - a) / np.linalg.norm(b - a)
+    s = np.cross(way, [0, 1, 0])
+    t = np.cross(way, s)
+    turn = np.linspace(0, 2 * np.pi, around, endpoint=False)
+    ring = lambda m, q, v: np.c_[m + q * (np.cos(turn)[:, None] * s + np.sin(turn)[:, None] * t), turn / (2 * np.pi) * .2 + .75, np.full(around, v)]
+    return outward(sweep(np.stack([ring(a, 1e-4, 0), ring(a, r, 0), ring(b, r, np.linalg.norm(b - a) / .6), ring(b, 1e-4, 1)])))
+
+
+def flag(export, mod):
+    """The war flag of the Rakata. The frame follows the outline of the original as a smooth curve, and the cloth hangs in soft folds."""
+    parts = room_file.read(export / 'plc_rakatflg.glb')[1]
+    index = {m['node']: m['kjk_index'] for m in parts}
+    # The inner and the outer line of the right half as (x, z), from the middle of the foot to the tip of the horn.
+    inner = [(0, .405), (.075, .425), (.15, .47), (.25, .56), (.28, .68), (.295, 1.0), (.30, 1.38), (.28, 1.78), (.33, 1.93), (.46, 2.06), (.71, 2.16)]
+    outer = [(0, .305), (.11, .335), (.22, .39), (.35, .55), (.38, .68), (.39, 1.0), (.39, 1.38), (.39, 1.78), (.42, 1.89), (.52, 1.99), (.712, 2.158)]
+    half = np.concatenate([inner, outer], 1)
+    line = np.concatenate([half[:0:-1] * [-1, 1, -1, 1], half])
+    way = np.r_[0, np.cumsum(np.linalg.norm(np.diff((line[:, :2] + line[:, 2:]) / 2, axis=0), axis=1))]
+    at = np.unique(np.round(np.r_[np.linspace(0, way[-1], 150), way[0], way[-1]], 4))
+    # A cubic through all points that does not overshoot, so that the long sides stay straight.
+    step, slope = np.diff(way), np.diff(line, axis=0) / np.diff(way)[:, None]
+    tangent = np.zeros_like(line)
+    a, b = slope[:-1], slope[1:]
+    tangent[1:-1] = np.where(a * b > 0, 2 * a * b / np.where(a + b == 0, 1, a + b), 0)
+    tangent[0], tangent[-1] = slope[0], slope[-1]
+    k = np.clip(np.searchsorted(way, at, 'right') - 1, 0, len(way) - 2)
+    t, h = ((at - way[k]) / step[k])[:, None], step[k][:, None]
+    curve = (2 * t ** 3 - 3 * t ** 2 + 1) * line[k] + (t ** 3 - 2 * t ** 2 + t) * h * tangent[k] + (3 * t ** 2 - 2 * t ** 3) * line[k + 1] + (t ** 3 - t ** 2) * h * tangent[k + 1]
+    wide = np.linalg.norm(curve[:, 2:] - curve[:, :2], axis=1)
+    thick = np.clip(wide / .09, .05, 1.1)
+    section = [(0, .012, .04), (.05, .019, .10), (.50, .021, .52), (.60, .017, .62), (.94, .004, .95)]
+    section = [(s, y, u) for s, y, u in section] + [(1, 0, 1)] + [(s, -y, u) for s, y, u in section[::-1]]
+    rows = np.stack([np.stack([curve[:, 0] + (curve[:, 2] - curve[:, 0]) * s, y * thick, curve[:, 1] + (curve[:, 3] - curve[:, 1]) * s, np.full(len(at), u), at / .6], 1) for s, y, u in section], 1)
+    skin = [outward(sweep(rows))]
+    foot = []                                                 # The stepped foot.
+    for q, z in ((.001, 0), (.100, 0), (.100, .030), (.092, .038), (.080, .042), (.074, .080), (.066, .088), (.046, .200), (.044, .240), (.052, .246), (.052, .262), (.040, .270), (.038, .345)):
+        x, y = q, q * .8 if z < .2 else q * .6
+        r = min(.25 * q, .012)
+        corner = [(x - r, -y), (x, -y + r), (x, y - r), (x - r, y), (-x + r, y), (-x, y - r), (-x, -y + r), (-x + r, -y)]
+        foot.append([(a, b, z, .66 + .3 * n / 8, z / .6) for n, (a, b) in enumerate(corner)])
+    skin.append(outward(sweep(np.array(foot))))
+    new = [mesh('ngon05', 'rui_flagframe', index['ngon05'], np.concatenate(skin), None, 34)]
+    for name, x, z in (('cylinder36', .30, 1.80), ('cylinder96', .33, 1.90)):
+        new.append(mesh(name, 'rui_flagframe', index[name], rod((-x, 0, z), (x, 0, z), .011)))
+    u, v = np.meshgrid(np.linspace(0, 1, 41), np.linspace(0, 1, 91))
+    width = np.interp(1 - v, [0, .17, .33, 1], [.085, .222, .240, .240])
+    x, z = (u * 2 - 1) * width, .53 + 1.285 * (1 - v)
+    low = np.clip(v * 1.15, 0, 1) ** .8                       # Folds open toward the foot of the cloth.
+    fold = low * (.016 * np.sin(u * 15.5 + 1.2 * v + .4) + .007 * np.sin(u * 31 + 2.1) + .010 * np.sin(v * 7 + u * 3))
+    z = z + .0025 * np.sin(u * 23) * smooth_step(v, .93, 1)
+    cloth = []
+    for sign in (-1, 1):
+        y = sign * (.0025 + .011 * np.exp(-((z - 1.80) / .016) ** 2)) + fold
+        g = np.stack([x, y, z, u if sign < 0 else 1 - u, 1 - v, x * 0, x * 0], -1)
+        i, j = (q.reshape(-1) for q in np.meshgrid(np.arange(90), np.arange(40), indexing='ij'))
+        c = np.concatenate([np.stack([g[i, j], g[i + 1, j], g[i, j + 1]], 1), np.stack([g[i, j + 1], g[i + 1, j], g[i + 1, j + 1]], 1)])
+        cloth.append(c if building.flat_normals(c)[0][:, 1].mean() * sign > 0 else c[:, ::-1])
+    new.append(mesh('line56', 'rui_flag', index['line56'], np.concatenate(cloth), None, 60))
+    room_file.write(mod / 'models/plc_rakatflg.glb', sorted(index.values()), new)
+    return sum(len(x['faces']) for x in new)
+
+
+def smooth_step(x, low, high):
+    t = np.clip((x - low) / (high - low), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def computer(export, mod):
+    """The computer of the Builders. Its bowl has ten flat sides in the original and is truly round here. The screens stay flat."""
+    hide, new = [], []
+    middle, step = np.array([0, -.2]), np.pi / 10
+    for m in room_file.read(export / 'plc_rakatcom.glb')[1]:
+        hide.append(m['kjk_index'])
+        f, p = np.asarray(m['faces']), np.asarray(m['points'], float)
+        c = np.concatenate([p[f], np.asarray(m['uv'], float)[f], np.zeros((len(f), 3, 2))], 2)
+        c = c[building.flat_normals(c)[1] > 1e-8]
+        if m['node'] in ('object06', 'object121', 'object122', 'object123', 'object124'):
+            new.append(mesh(m['node'], 'rui_screen', m['kjk_index'], c, c[..., 3:5], 20))
+            continue
+        c, _ = building.bevelled(c, np.zeros(len(c), int), [.007])
+        if m['node'] != 'sphere03':
+            new.append(mesh(m['node'], 'rui_rust', m['kjk_index'], c, sides(c, .8), 30))
+            continue
+        c = ruin.finer(c, None, .07)
+        d = c[..., :2] - middle
+        turn = np.arctan2(d[..., 1], d[..., 0])
+        c[..., :2] = middle + d * (np.cos((turn % step) - step / 2) / np.cos(step / 2))[..., None]
+        flat = abs(building.flat_normals(c)[0][:, 2]) > .88
+        uv = np.stack([turn / step / 2, np.interp(c[..., 2], [.61, .92, 1.29, 1.62], [0, 1, 2, 3])], -1)
+        flat |= np.ptp(uv[..., 0], axis=1) > .7
+        new.append(mesh('sphere03', 'rui_rustbowl', m['kjk_index'], c[~flat], uv[~flat], 34))
+        c = c[flat]
+        new.append(mesh('sphere03-rim', 'rui_rust', m['kjk_index'], c, sides(c, .8), 34))
+    room_file.write(mod / 'models/plc_rakatcom.glb', hide, new)
+    return sum(len(x['faces']) for x in new)
+
+
 if __name__ == '__main__':
     export, mod = Path(sys.argv[1]), Path(sys.argv[2])
     (mod / 'models').mkdir(parents=True, exist_ok=True)
@@ -166,3 +294,5 @@ if __name__ == '__main__':
     for model in ('plc_rnepillr', 'plc_rneoblsk'):
         print(model, pillar(export, mod, model), 'triangles')
     print('plc_starmap', star_map(export, mod), 'triangles')
+    print('plc_rakatflg', flag(export, mod), 'triangles')
+    print('plc_rakatcom', computer(export, mod), 'triangles')

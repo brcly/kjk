@@ -112,12 +112,24 @@ The ruins are a temple of the Builders, and the first Star Map stands in them. F
 
 - `tools/remaster/dantooine/ruin.py` builds both rooms and writes the lamps. It turns every upright column round and carves the bands of the original into the stone. The description of the bands is in `SHEETS`.
 - `tools/remaster/dantooine/ruin_paint.py` paints the stone. It reads the same description, so the paint fits the carving.
-- `tools/remaster/dantooine/ruin_props.py` builds the sliding doors, the pillars and the obelisks.
-- The original has no lamps in the halls. Cool violet light now falls through 11 narrow wells in the ceiling. The ceiling lies at 27.9 m, and a lamp must stand below it.
+- `tools/remaster/dantooine/ruin_props.py` builds the sliding doors, the pillars, the obelisks, the war flags, the two computers and the Star Map. These models are shared, so they also change wherever else the game uses them.
+- The original has no lamps in the halls. Cool violet light now falls through 12 narrow wells in the ceiling. The well at (190.5, 135.3) lights the east computer, because beams block the light of the next well there. The ceiling lies at 27.9 m, and a lamp must stand below it.
 - The engine gives each part of the Star Map its own lamp. These 28 lamps hid the map in white haze, so one soft blue lamp and one faint spot take their place.
 - The user found the first version hard to read, because its dark joints, streaks and engraved lines were stronger than the shapes of the temple. Joints must stay faint here. Wear belongs in the shape of the stone and not in dark paint.
 - The Star Map keeps the shape and the animations of the original. Its carvings follow the original's picture, with signs along the edges, framed panels and 14 gold stars on the ball. The light picture that appears when the map opens is still the original's. Every Star Map in the game shares this model.
+- The user wants the ruins to feel like an old, run-down Sith temple with echoes of Korriban, and with carvings on the walls. `tools/remaster/dantooine/ruin_carving.py` draws them. The square spirals, the U-shaped holes and the diamonds follow the walls and floors of the original tombs on Korriban. The masks follow the original panels of these ruins. The signs are made up.
+- The great columns show the Builders, the workers who carry stones, and the ball of stars. Their picture `rui_tall` repeats every 9.4 m. Small signs cannot be read on a wall that is 20 m high.
+- `lost` in the same file decides where the stone has broken off and the carving is gone. About a fifth of the walls is lost.
+- Carvings need light that runs along the wall. 20 lamps without haze shine down the great columns for that. They are listed in `RAKES`.
+- A frieze of round, squatting Builders runs under the lattice, in the place of the original's round figures. The sunk ground behind figures is dark, because light alone does not show them from the floor.
+- Sloped stones never take a part of a wall carving, because it would be cut off. The slopes beside the doors have their own picture `rui_rib`, which fits one slope exactly. Other slopes and the sides of these stones use `rui_plain`.
+- The teeth of the masks are only in the normal map. As real shapes they made the room file larger than the limit of 32 MiB.
 - To see the Star Map open, run `module danm15 wp_player` in a script. The player then arrives inside the trigger.
 - Columns that lean keep the original's exact shape. A builder that turned them round an upright line left a hole to the outside of the level.
 - Neighbouring rows of carved blocks must share the corners on their common edge. Otherwise one can look through between them.
+- The names of two models are swapped in the game. `plc_rnepillr` is the tall obelisk, and `plc_rneoblsk` is the pillar of blocks.
+- The obelisks have a darker stone than the pillars. A pale obelisk behind the Star Map drew the eye away from it.
+- The screens of the computers are invisible until a script switches the computer on. The signs on them are made up.
+- The ruins use only one kind of door, `dor_lrk04`.
+- After a change to the rooms, bake the light again. Without a matching bake the game shows the original props.
 - The party screen opens when the player enters. A script must press `BTN_ACCEPT` and then `BTN_DONE` before it takes a picture.

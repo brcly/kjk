@@ -18,6 +18,9 @@ import room_file  # noqa: E402
 
 ROOMS = ('m15aa_01a', 'm15aa_02a')
 PAINT = dict(lrk_trim01='rui_trim_a', lrk_trim02='rui_trim_b', lrk_trim03='rui_glyph', lrk_rock03='rui_ashlar', lrk_flr01='rui_floor', lrk_flr04='rui_floor', lrk_cave01='rui_ashlar')
+FLOOR = 4.42                                                 # The height of the floor of the halls.
+RIB = (.75, 2.05)                                            # The width and the length of the sloped stones beside the doors.
+TALL = 9.4                                                   # The carvings on the great columns repeat after this many metres.
 TILE = 6.                                                     # The stone courses repeat after this many metres.
 
 
@@ -45,11 +48,10 @@ SHEETS = dict(
         + [(.281, -.003), (.300, 0), (.318, 0), (.322, -.008), (.334, -.012), (.337, -.034), (.348, -.034), (.352, -.004), (.362, 0), (.375, 0), (.405, -.003), (.420, .005), (.440, .003), (.452, -.010), (.456, -.034),
            (.461, -.034), (.465, 0), (.475, 0), (.490, -.010), (.505, -.004), (.530, 0), (.716, 0), (.720, .006), (.735, .006), (.750, -.004), (.762, 0), (.766, -.022), (.797, -.022), (.801, 0), (.858, 0), (.862, -.050),
            (.893, -.050), (.897, -.004), (.944, -.004), (.950, 0), (1, 0)],
-        blocks=[cut_(7, .22, .78, .054, .138, .022, e=.012)]
+        blocks=[cut_(7, .22, .78, .050, .140, .024, e=.026)]
         + [cut_(28, 0, .36, .148, .165, -.008, carve=False), cut_(4, 0, .05, .300, .334, -.014), cut_(4, 0, .05, .352, .454, -.026), cut_(4, .22, .46, .378, .403, -.022), cut_(4, .60, .84, .378, .403, -.022)]
         + [cut_(4, .06, .94, .537, .714, -.026), cut_(4, .22, .80, .541, .713, .016), cut_(4, .22, .32, .541, .713, .004, carve=False), cut_(4, .70, .80, .541, .713, .004, carve=False),
-           cut_(4, .36, .66, .548, .557, .005, carve=False), cut_(4, .39, .63, .566, .589, -.014), cut_(4, .46, .56, .570, .588, .010, carve=False), cut_(4, .34, .68, .593, .603, .008),
-           cut_(4, .39, .63, .612, .664, -.012), cut_(4, .45, .57, .622, .654, .012), cut_(4, .36, .66, .671, .680, .008), cut_(4, .41, .61, .688, .708, -.014), cut_(4, .48, .54, .691, .707, .010, carve=False)]
+           cut_(4, .30, .385, .578, .592, .009, carve=False), cut_(4, .385, .455, .587, .601, .012), cut_(4, .635, .72, .578, .592, .009, carve=False), cut_(4, .565, .635, .587, .601, .012), cut_(4, .315, .440, .599, .628, -.013), cut_(4, .580, .705, .599, .628, -.013), cut_(4, .465, .555, .604, .650, .012), cut_(4, .335, .685, .664, .698, -.015)] + [cut_(4, x, x + .045, .664, .698, .011, carve=False) for x in (.358, .434, .541, .617)]
         + [cut_(5, .05, .30, .766, .798, .016), cut_(5, .46, .58, .766, .798, .020), cut_(5, .74, .86, .766, .798, .012), cut_(5, .00, .09, .801, .861, -.036), cut_(5, .62, .68, .801, .861, -.018), cut_(5, .30, .44, .812, .846, -.012),
            cut_(5, .78, .92, .815, .850, -.012), cut_(5, .10, .18, .895, .946, -.030), cut_(5, .55, .62, .895, .946, -.018), cut_(5, .26, .42, .905, .935, -.010), cut_(5, .72, .90, .905, .935, -.010)]))
 
@@ -204,11 +206,11 @@ def away(p, edges):
 
 
 def finer(c, edges, size=.20, reach=.12):
-    """Cuts the faces beside hard edges into small ones. Both sides of an edge are cut at the same places."""
+    """Cuts the faces beside hard edges into small ones. Both sides of an edge are cut at the same places. Without `edges` all faces are cut."""
     for _ in range(9):
         half = (c + np.roll(c, -1, 1)) / 2
         long = np.linalg.norm(c[..., :3] - np.roll(c, -1, 1)[..., :3], axis=2)
-        d, _ = away(half[..., :3].reshape(-1, 3), edges)
+        d = away(half[..., :3].reshape(-1, 3), edges)[0] if edges else np.zeros(half[..., 0].size)
         cut = long > np.maximum(size, (d.reshape(-1, 3) - reach) * 4)
         if not cut.any():
             break
@@ -259,13 +261,13 @@ def thickness(c):
     return least
 
 
-def chipped(c, edges, open_, seed, deep=.12, reach=.19, others=None):
+def chipped(c, edges, open_, seed, deep=.17, reach=.24, others=None):
     """Wears the hard edges down. Most of an edge is a little round, and here and there a piece has broken off."""
     import land
     p = c[..., :3].reshape(-1, 3)
     d, k = away(p, edges)
     way = np.array([e[2] for e in edges])[k]
-    broken = np.clip(.5 * land.lumps(p, .55, seed) + .45 * land.lumps(p, .19, seed + 1) + .25 * land.lumps(p, 2.5, seed + 2) - .06, 0, .5) * 2
+    broken = np.clip(.5 * land.lumps(p, .55, seed) + .45 * land.lumps(p, .19, seed + 1) + .25 * land.lumps(p, 2.5, seed + 2) - .03, 0, .5) * 2
     near = np.clip(1 - d / reach, 0, 1)
     depth = .014 * np.clip(1 - d / .05, 0, 1) + deep * broken * near * (.8 + .3 * land.lumps(p, .09, seed + 3))
     if open_:
@@ -330,10 +332,41 @@ def rounds(c, o, chosen):
     return found
 
 
+HIGH = 15.                                                   # A round shaft that is higher than this is a great column.
+
+
+def stone_skins(c, o, upright, rings):
+    """The picture that each face of the plain stones takes, and the finished places on it. Slopes get no part of a wall carving, because it would be cut off."""
+    n, _ = building.flat_normals(c)
+    skins, uv = np.full(len(c), 'rui_ashlar', object), stone_places(c, o, upright, rings)
+    for number in np.unique(o):
+        rows = np.flatnonzero(o == number)
+        p, up = c[rows][..., :3], abs(n[rows][:, 2])
+        size = np.ptp(p.reshape(-1, 3), axis=0)
+        if size.max() > HIGH and (number in rings or not upright[number]):
+            skins[rows] = 'rui_tall'
+            continue
+        if number in rings or not upright[number]:
+            continue
+        long = int(size[1] > size[0])
+        rib = size[1 - long] < .95 and 2 < size[long] < 3 and 2.2 < size[2] < 3
+        plain = rows if rib else rows[(up > .25) & (up < .97)]
+        skins[plain] = 'rui_plain'
+        uv[plain] *= TILE / 3
+        if rib:
+            front = (up > .2) & (up < .97) & (abs(n[rows][:, long]) > .5)
+            q = p[front]
+            if len(q):
+                low, high = q.reshape(-1, 3).min(0), q.reshape(-1, 3).max(0)
+                across = (q[..., 1 - long] - low[1 - long]) / (high - low)[1 - long]
+                skins[rows[front]], uv[rows[front]] = 'rui_rib', np.stack([across, (q[..., 2] - low[2]) / (high - low)[2]], -1)
+    return skins, uv
+
+
 def stone_places(c, o, upright, rings):
     """Places on the picture of the stone courses, in metres. Courses run level round walls and columns."""
     n, _ = building.flat_normals(c)
-    uv = building.metres(c, n) / TILE
+    uv = building.metres(c, n) / TILE - [0, FLOOR / TILE]              # The lines of text start at the floor.
     su, sv = scales(c)
     for number in np.unique(o):
         rows = o == number
@@ -342,12 +375,15 @@ def stone_places(c, o, upright, rings):
             d = c[rows][..., :2] - middle
             turn = (np.arctan2(d[..., 1], d[..., 0]) - first) / (2 * np.pi)
             turn = turn - np.round(turn - turn[:, :1])
-            side = np.stack([turn * max(1, round(2 * np.pi * wide / TILE)), c[rows][..., 2] / TILE], -1)
+            tall = np.ptp(c[rows][..., 2]) > HIGH
+            tile = TALL if tall else TILE
+            side = np.stack([turn * max(1, round(2 * np.pi * wide / tile)), (c[rows][..., 2] - (c[rows][..., 2].min() if tall else FLOOR)) / tile], -1)
             uv[rows] = np.where((abs(n[rows][:, 2]) < .9)[:, None, None], side, uv[rows])
         elif not upright[number]:                             # Fallen columns keep the original's own places.
             span = max(np.ptp(c[rows][..., 3]), 1e-3)
-            u = max(1, round(np.median(su[rows]) * span / TILE)) / span
-            uv[rows] = c[rows][..., 3:5] * [u, np.median(sv[rows]) / TILE]
+            tile = TALL if np.ptp(c[rows][..., :3].reshape(-1, 3), axis=0).max() > HIGH else TILE
+            u = max(1, round(np.median(su[rows]) * span / tile)) / span
+            uv[rows] = c[rows][..., 3:5] * [u, np.median(sv[rows]) / tile]
     return uv
 
 
@@ -431,9 +467,11 @@ def turned(c, ring, sheet, fine, parts):
 
 # Light falls through narrow wells in the ceiling of the halls. Each line is the place on the floor, the strength and the cosine of the half angle.
 CEILING = 27.9
-SHAFTS = [((147.5, 79), .55, .960), ((147.5, 102.5), 1.15, .960), ((147.5, 121), .45, .965), ((147.5, 135.3), 1.0, .955), ((113, 135.3), 1.15, .955), ((132.5, 135.3), .40, .965), ((180, 135.3), 1.15, .955),
-          ((161, 135.3), .40, .965), ((147.5, 150), .50, .960), ((147.5, 169.5), .60, .960), ((148.1, 187.0), .75, .955)]
+SHAFTS = [((147.5, 79), .55, .960), ((147.5, 102.5), 1.15, .960), ((147.5, 121), .45, .965), ((147.5, 135.3), 1.0, .955), ((113, 135.3), 1.15, .955), ((132.5, 135.3), .40, .965), ((180, 135.3), 1.15, .955), ((190.5, 135.3), .95, .955),
+          ((161, 135.3), .40, .965), ((147.5, 150), .50, .960), ((147.5, 169.5), .45, .960), ((148.1, 187.0), .50, .955)]
 OUTSIDE = [(128, 84), (126, 112), (167, 106), (169, 163), (127, 158), (106, 168), (187, 158), (168, 84), (98, 108), (205, 152), (148, 216), (121, 196), (176, 192), (196, 110), (204, 190), (92, 148)]
+# The great columns beside the halls, and the way from each to the middle of its hall.
+RAKES = [(x, y, a, 0) for y in (88, 107, 164, 183) for x, a in ((138, 1), (157, -1))] + [(x, y, 0, b) for x in (100, 119, 176, 195) for y, b in ((126, 1), (145, -1))] + [(x, y, a, b) for x, a in ((138, .7), (157, -.7)) for y, b in ((126, .7), (145, -.7))]
 COOL = np.array((.58, .66, 1.08))
 POWER = .75
 
@@ -462,12 +500,14 @@ def light_file(path, levels):
     for name in ('plc_starmap15', 'plc_starmap_06', 'plc_starmap14', 'fx_tex_13'):    # Each part of the Star Map has its own lamp in the engine. Together they hide the map in white haze.
         text += f'\n[[change]]\ntexture = "{name}"\nnear = [148.1, 191.5, 6.2]\nwithin = 2.5\nstrength = 0.0\nreason = "One soft blue lamp takes the place of the 28 lamps of the Star Map."\n'
     lamps = [dict(at=(148.1, 191.5, 7.6), colour=(.27, .38, .56), radius=10., aim=(0, 0, 1), cone=-1., air=.5),
-             dict(at=(146.2, 185.2, 8.6), colour=COOL * .9, radius=14., aim=(1.9, 6.3, -2.6), cone=.90, air=0.)]
+             dict(at=(146.2, 185.2, 8.6), colour=COOL * .6, radius=14., aim=(1.9, 6.3, -2.6), cone=.90, air=0.)]
     for (x, y), power, cone in SHAFTS:
         lamps.append(dict(at=(x, y, CEILING - .7), colour=COOL * power * POWER * 2.0, radius=40., aim=(0, 0, -1), cone=cone, air=1.))
         lamps.append(dict(at=(x, y, 8.5), colour=COOL * power * .012, radius=13., aim=(0, 0, -1), cone=-1., air=0.))
     for k, (x, y) in enumerate(OUTSIDE):
         lamps.append(dict(at=(x + 2, y - 2, 29.5), colour=COOL * POWER * (.38 + .25 * np.sin(k * 2.4)), radius=46., aim=(-2, 2, -25.), cone=.945, air=1.))
+    for x, y, a, b in RAKES:                                  # Light that runs down the great columns and throws shadows into their carvings.
+        lamps.append(dict(at=(x + 6.4 * a, y + 6.4 * b, 27.), colour=COOL * POWER * 1.3, radius=26., aim=(-.36 * a, -.36 * b, -1.), cone=.93, air=0.))
     for lamp in lamps:
         aim = np.array(lamp['aim'], float)
         lamp['aim'] = aim / np.linalg.norm(aim)
@@ -536,7 +576,7 @@ def build(export, mod):
         near = np.array([aside(c[o == k][..., :3].reshape(-1, 3)).min() < 13 for k in range(len(meshes))])
         fine = near & (room == ROOMS[0])
         textures = np.array([m['texture'] for m in meshes], object)
-        out, owners, places = [], [], []
+        out, owners, places, skins = [], [], [], []
         for texture in PAINT:
             sheet = SHEETS.get(texture)
             mine = np.flatnonzero(textures == texture)
@@ -567,27 +607,29 @@ def build(export, mod):
                             wear[k] = edges, open_
                     parts.append((x, np.full(len(x), k)))
                 a, b = np.concatenate([x for x, _ in parts]), np.concatenate([k for _, k in parts])
-                uv = stone_places(a, b, ~tilted, rings)
+                skin, uv = stone_skins(a, b, ~tilted, rings)
                 for k, (edges, open_) in wear.items():
                     a[b == k] = chipped(a[b == k], edges, open_, 31, others=c[o != k][..., :3])
             else:
                 uv = a[..., 3:5] * (.25 if texture == 'lrk_trim03' else .5)
-            out.append(a), owners.append(b), places.append(uv)
-        c, o, uv = (np.concatenate(x) for x in (out, owners, places))
+            if texture not in ('lrk_rock03', 'lrk_cave01'):
+                skin = np.full(len(a), PAINT[texture], object)
+            out.append(a), owners.append(b), places.append(uv), skins.append(skin)
+        c, o, uv, skin = (np.concatenate(x) for x in (out, owners, places, skins))
         _, area = building.flat_normals(c)
-        c, o, uv = (x[area > 1e-8] for x in (c, o, uv))
+        c, o, uv, skin = (x[area > 1e-8] for x in (c, o, uv, skin))
         n = np.zeros((len(c), 3, 3))
         for number in range(len(meshes)):
             rows = o == number
             n[rows] = building.smooth_normals(c[rows], 40)
         new = []
-        print({PAINT[t]: int((textures[o] == t).sum()) for t in PAINT})
-        for number, m in enumerate(meshes):
-            rows = o == number
+        print({k: int((skin == k).sum()) for k in np.unique(skin.astype(str))})
+        for number, name in sorted(set(zip(o.tolist(), skin.tolist()))):
+            m, rows = meshes[number], (o == number) & (skin == name)
             data = np.concatenate([c[rows][..., :3] - offset, n[rows], uv[rows], c[rows][..., 5:7]], 2).reshape(-1, 10)
             same, index = np.unique(np.round(data, 5), axis=0, return_inverse=True)
             normal = same[:, 3:6] / np.maximum(np.linalg.norm(same[:, 3:6], axis=1), 1e-9)[:, None]
-            new.append(dict(name=f"{PAINT[m['texture']]}-{m['node']}", texture=PAINT[m['texture']], template=m['kjk_index'], lightmap=m['lightmap'], points=same[:, :3], normals=normal, uv=same[:, 6:8], uv2=same[:, 8:10], faces=index.reshape(-1, 3)))
+            new.append(dict(name=f"{name}-{m['node']}", texture=name, template=m['kjk_index'], lightmap=m['lightmap'], points=same[:, :3], normals=normal, uv=same[:, 6:8], uv2=same[:, 8:10], faces=index.reshape(-1, 3)))
         if rubble is not None:
             ground = [(m, (np.asarray(m['points'], float) + offset)[np.asarray(m['faces'])], np.asarray(m['uv2'], float)[np.asarray(m['faces'])]) for m in meshes if m['texture'] == 'lrk_flr01']
             groups = {}
@@ -616,7 +658,7 @@ def build(export, mod):
         path.parent.mkdir(parents=True, exist_ok=True)
         room_file.write(path, sorted({m['kjk_index'] for m in meshes} | set(grit)), new, small=True)
         count = lambda name: sum(len(m['faces']) for m in new if m['texture'] == name)
-        print(room, len(c), 'triangles,', len(rings), 'round parts,', round(path.stat().st_size / 1e6, 1), 'MB', {k: count(k) for k in sorted(set(PAINT.values()))})
+        print(room, len(c), 'triangles,', len(rings), 'round parts,', round(path.stat().st_size / 1e6, 1), 'MB', {k: count(k) for k in sorted({m['texture'] for m in new})})
     print(light_file(mod / 'lights/danm15.toml', LEVELS), 'lamps')
 
 

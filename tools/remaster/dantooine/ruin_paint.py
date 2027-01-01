@@ -15,6 +15,7 @@ sys.path[:0] = [str(HERE.parent), str(HERE)]
 import near  # noqa: E402
 import paint  # noqa: E402
 import ruin  # noqa: E402
+import ruin_carving as carving  # noqa: E402
 
 PALE, WARM, DARK, STAIN = (np.array(c) for c in ((.60, .545, .515), (.47, .410, .380), (.27, .238, .222), (.135, .125, .125)))
 
@@ -49,6 +50,75 @@ def weather(size, seed, metres, level=True):
     return colour, relief, broken, crack
 
 
+def carved(size, metres, draw, deep, seed, cells=5, share=.20, ground=.45):
+    """Carves what `draw` draws. It gets three pictures: the sunk fields, the figures that stand in them and the cut lines.
+
+    Returns the height in metres, how deep a place lies from 0 to 1, the sharp upper edges, and the places where the stone has broken off.
+    `ground` says how dark the sunk ground behind the figures is."""
+    one = (metres, metres) if np.ndim(metres) == 0 else metres
+    field, figure, cut = (carving.Picture(size, one) for _ in range(3))
+    draw(field, figure, cut)
+    field, figure, cut = (x.done() for x in (field, figure, cut))
+    px = size / one[0]                                        # Dots in one metre.
+    body = .45 * blur(figure, .006 * px) + .55 * np.minimum(1, 1.5 * blur(figure, .035 * px) * figure)      # Figures are round and not cut out like paper.
+    shape = -blur(field, .005 * px) + .85 * body * field - .60 * blur(cut, .0035 * px)
+    gone, soft = carving.lost(size, seed, cells, max(share, .05))
+    gone = gone * (share > 0)
+    dull = blur(shape, .020 * px)
+    shape = (shape * (1 - soft) + (.35 * shape + .65 * dull) * soft) * (1 - gone) + (.30 * dull - .30) * gone
+    rubble = near.field(60, 60, seed + 9, size) * .55 + near.field(190, 190, seed + 10, size) * .25
+    shape = shape + gone * (rubble - .4) * .6 * min(1, one[0] / 5)
+    hole = np.clip((blur(shape, .030 * px) - shape) * 1.5, 0, 1) * (1 - gone)
+    hole = np.maximum(hole, ground * blur(field * (1 - np.minimum(1, 1.2 * figure)), .006 * px) * (1 - .55 * soft) * (1 - gone))
+    edge = np.clip((shape - blur(shape, .008 * px)) * 2.2, 0, 1)
+    return shape * deep, hole, edge, gone
+
+
+def cut_in(colour, high, work):
+    """Puts a carving on a painted stone. The depth shows by light and shade, so the paint only gets a little darker in it."""
+    shape, hole, edge, gone = work
+    colour = mix(mix(colour, DARK * .9, .60 * hole), PALE * 1.1, .30 * edge)
+    return mix(colour, WARM * 1.06, .30 * gone), high + shape, 1 - .50 * hole
+
+
+def wall_work(field, figure, cut):
+    """The walls and the columns: three lines of text, a row of figures, a band of hooks and a band of holes. Above them the stone is bare."""
+    rng = np.random.default_rng(31)
+    for y in (.20, .60, 1.00):
+        carving.writing(cut, 0, 6, y, .27, rng)
+    for y in (.08, .535, .935, 1.38, 4.42):
+        cut.line((0, y), (6, y), .018)
+    field.box(0, 6, 1.50, 3.00)
+    carving.march(figure, cut, 1.50, 1.44, ['forge', 'praise', 'left', 'left', 'staff', 'right', 'right', 'spire'])
+    carving.hooks(cut, 3.16, 3.68, 10, .045)
+    field.box(0, 6, 3.10, 3.74, 110)
+    carving.holes(field, 3.80, 4.36, 12)
+
+
+def sheet_work(name):
+    def a(field, figure, cut):
+        rng = np.random.default_rng(32)
+        y = lambda t: (1 - t) * 6
+        carving.writing(cut, 0, 6, y(.585), .40, rng)
+        carving.hooks(cut, y(.722), y(.632), 8, .048)
+        carving.writing(cut, 0, 6, y(.930), .36, rng), carving.writing(cut, 0, 6, y(.066), .24, rng)
+        carving.writing(cut, 0, 6, y(.285), .20, rng)
+
+    def b(field, figure, cut):
+        rng = np.random.default_rng(33)
+        y = lambda t: (1 - t) * 6
+        for k in range(4):
+            field.box((k + .22) * 1.5, (k + .80) * 1.5, y(.713), y(.541))
+            carving.mask(figure, cut, (k + .24) * 1.5, (k + .78) * 1.5, y(.710), y(.544), rng)
+            carving.sign(cut, int(rng.integers(0, 16)), (k + .09) * 1.5, y(.60), .20), carving.sign(cut, int(rng.integers(0, 16)), (k + .09) * 1.5, y(.66), .20)
+            carving.sign(cut, int(rng.integers(0, 16)), (k + .84) * 1.5, y(.60), .11), carving.sign(cut, int(rng.integers(0, 16)), (k + .84) * 1.5, y(.66), .11)
+        field.box(0, 6, y(.143), y(.046))
+        carving.bearers(figure, cut, y(.141), y(.048), 7)
+        carving.writing(cut, 0, 6, y(.527), .22, rng), carving.writing(cut, 0, 6, y(.031), .14, rng)
+        carving.hooks(cut, y(.853), y(.806), 18, .026), carving.writing(cut, 0, 6, y(.985), .17, rng)
+    return a if name.endswith('a') else b
+
+
 def sheet(folder, name, size=4096, metres=6.):
     """A sheet of carved bands. The large steps are real shapes, so the normal map only gets what the builder does not carve."""
     bands = ruin.SHEETS[dict(rui_trim_a='lrk_trim01', rui_trim_b='lrk_trim02')[name]]
@@ -64,17 +134,19 @@ def sheet(folder, name, size=4096, metres=6.):
     if name.endswith('a'):                                    # Soot-black stain covers the two round courses over the doors.
         stain = smooth(.488, .506, t) * (1 - smooth(.738, .750, t))
         colour = mix(colour, STAIN * (1 + .7 * (f(60, 60, 61) - .5))[..., None], stain * np.clip(.62 + .25 * (f(9, 9, 62) - .5), .4, .8))
-    else:                                                     # A fret of small lines covers the mask panels and the lowest blocks.
+    else:                                                     # A fret of small lines covers the lowest blocks.
         fret = frets(size, 9)
-        zone = np.maximum(box(t, .541, .713) * box(u * 4 % 1, .22, .80), np.maximum(box(t, .803, .857), box(t, .899, .943))) * (1 - .8 * broken)
+        zone = box(t, .899, .943) * (1 - .8 * broken)
         small = small - .0006 * fret * zone
         dirt = np.maximum(dirt, .12 * fret * zone)
     run = f(6, 90, 64) * smooth(.30, .75, f(4, 30, 65))
     colour = mix(colour, DARK, np.clip(.30 * hole + .22 * dirt + .06 * smooth(.35, .65, run), 0, .6))
     colour = mix(colour, PALE * 1.15, .40 * edge * (1 - broken))
     high = small * metres + fine
+    work = carved(size, metres, sheet_work(name), .030, 340 if name.endswith('a') else 360, ground=.45 if name.endswith('a') else .30 + .70 * box(t, .046, .143))
+    colour, high, shade = cut_in(colour, high, work)
     rough = .80 + .10 * (f(40, 40, 66) - .5) - .10 * edge + .05 * hole
-    paint.tile(folder, name, (metres, metres), np.clip(colour, 0, 1), high, np.clip(rough, .3, 1), cavity=np.clip(1 - .40 * hole - .12 * dirt, .4, 1))
+    paint.tile(folder, name, (metres, metres), np.clip(colour, 0, 1), high, np.clip(rough, .3, 1), cavity=np.clip(shade * (1 - .40 * hole - .12 * dirt), .4, 1))
 
 
 def box(x, low, high):
@@ -154,11 +226,26 @@ def floor(folder, size=4096, metres=7.5):
     colour = colour * (1 + .075 * lean[..., :1])
     colour = mix(colour, DARK, .62 * (1 - top))
     colour = mix(colour, [.45, .41, .39], .18 * dust)
+    def work(field, figure, cut):                             # Every sixth slab or so bears diamonds or a line of signs, as on the floors of Korriban.
+        rng = np.random.default_rng(34)
+        for k in rng.permutation(number)[:number // 5]:
+            i, j = np.nonzero(grid == k)
+            if np.ptp(i) > 8 or np.ptp(j) > 8:                # It runs over the edge of the picture.
+                continue
+            x0, x1, y0, y1 = j.min() * cell, (j.max() + 1) * cell, i.min() * cell, (i.max() + 1) * cell
+            c, r = np.array([(x0 + x1) / 2, (y0 + y1) / 2]), np.array([x1 - x0, y1 - y0]) / 2 - .07
+            for s in (.98, .74, .36):
+                p = [c + r * s * q for q in ((0, 1), (1, 0), (0, -1), (-1, 0))]
+                for a, b in zip(p, p[1:] + p[:1]):
+                    cut.line(a, b, .020)
+            carving.sign(cut, int(rng.integers(0, 16)), c[0] - .055, c[1] - .08, .15)
+    cutwork = carved(size, metres, work, .016, 380, 6, 0)
+    colour, high, shade = cut_in(colour, high, cutwork)
     step = .5 * smooth(.2, .9, f(3, 3, 97)) * top     # Thousands of feet have polished parts of the floor.
-    paint.tile(folder, 'rui_floor', (metres, metres), np.clip(colour * 1.20, 0, 1), high, np.clip(.84 - .30 * step - .05 * lean[..., 1], .32, 1), cavity=np.clip(.80 + .20 * top, 0, 1), depth=.02)
+    paint.tile(folder, 'rui_floor', (metres, metres), np.clip(colour * 1.20, 0, 1), high, np.clip(.84 - .30 * step - .05 * lean[..., 1], .32, 1), cavity=np.clip(shade * (.80 + .20 * top), 0, 1), depth=.02)
 
 
-def ashlar(folder, size=4096, metres=6.):
+def ashlar(folder, size=4096, metres=6., name='rui_ashlar', tint=1., work=wall_work):
     """Walls and shafts of long blocks in level courses. Thin layers run through every block."""
     rng = np.random.default_rng(12)
     colour, fine, broken, crack = weather(size, 120, metres)
@@ -178,10 +265,64 @@ def ashlar(folder, size=4096, metres=6.):
     colour = colour * (1 + .035 * tone)[..., None]
     run = smooth(.35, .7, f(3, 70, 124)) * smooth(.3, .6, f(5, 12, 125))
     colour = mix(mix(colour, DARK * 1.15, .40 * (1 - face)), DARK, .07 * run)
-    paint.tile(folder, 'rui_ashlar', (metres, metres), np.clip(colour, 0, 1), .006 * face + .001 * tone * face + fine, .84 + .10 * (f(30, 30, 126) - .5), cavity=np.clip(.80 + .20 * face, 0, 1))
+    colour, high, shade = cut_in(colour, .006 * face + .001 * tone * face + fine, carved(size, metres, work, .045, 320, 4)) if work else (colour, .006 * face + .001 * tone * face + fine, 1.)
+    paint.tile(folder, name, (metres, metres), np.clip(colour * tint, 0, 1), high, .84 + .10 * (f(30, 30, 126) - .5), cavity=np.clip(shade * (.80 + .20 * face), 0, 1))
 
 
-def glyph(folder, size=4096):
+def tall_work(field, figure, cut):
+    """The great columns. The scenes are as tall as a person and a half, so they can be read from the floor."""
+    rng = np.random.default_rng(36)
+    for y in (.10, .95, 3.72, 4.95, 7.72, 8.62):
+        cut.line((0, y), (ruin.TALL, y), .040)
+    carving.hooks(cut, .20, .85, 12, .070)
+    field.box(0, ruin.TALL, 1.05, 3.62)
+    carving.march(figure, cut, 1.05, 2.50, ['praise', 'forge', 'praise', 'left', 'left', 'staff', 'spire'])
+    for y in (3.86, 4.42):
+        carving.writing(cut, 0, ruin.TALL, y, .42, rng)
+    for k in range(4):                                        # Masks stand over the scenes, and a Builder with a staff stands between two of them.
+        x = (k + .5) * ruin.TALL / 4
+        field.box(x - 1.02, x + 1.02, 5.06, 7.62)
+        if k % 2:
+            carving.mask(figure, cut, x - .88, x + .88, 5.16, 7.54, rng)
+        else:
+            carving.builder(figure, cut, x, 5.06, 2.05, 'staff', 1 if k else -1)
+    carving.holes(field, 7.84, 8.50, 12)
+    carving.writing(cut, 0, ruin.TALL, 8.76, .46, rng)
+
+
+def tall(folder, size=4096, metres=ruin.TALL):
+    """The shafts of the great columns. Each drum of stone is a third of the picture high."""
+    colour, fine, broken, crack = weather(size, 130, metres)
+    f = lambda a, b, k: near.field(a, b, k, size)
+    v = ((np.arange(size) + .5) / size)[:, None] * np.ones((1, size))
+    up = abs((v * 3 + .003 * (f(6, 40, 131) - .5)) % 1 - .5)
+    face = smooth(.001, .012, (.5 - up) * metres / 3 + .005 * (f(60, 60, 132) - .5))
+    run = smooth(.35, .7, f(3, 80, 134)) * smooth(.3, .6, f(5, 12, 135))
+    colour = mix(mix(colour, DARK * 1.15, .35 * (1 - face)), DARK, .10 * run)
+    colour, high, shade = cut_in(colour, .006 * face + fine, carved(size, metres, tall_work, .075, 330, 4, .20, ground=.75))
+    paint.tile(folder, 'rui_tall', (metres, metres), np.clip(colour, 0, 1), high, .84 + .10 * (f(40, 40, 136) - .5), cavity=np.clip(shade * (.80 + .20 * face), 0, 1))
+
+
+def rib(folder, size=1024):
+    """The sloped stones beside the doors. The picture fits one slope exactly: a frame, a ball of stars and one column of signs."""
+    wide, long = ruin.RIB
+    colour, fine, broken, crack = weather(size, 140, 2.)
+    def work(field, figure, cut):
+        rng = np.random.default_rng(37)
+        for q in (.045, .085):
+            for a, b in (((q, q), (q, long - q)), ((wide - q, q), (wide - q, long - q)), ((q, q), (wide - q, q)), ((q, long - q), (wide - q, long - q))):
+                cut.line(a, b, .016)
+        field.box(.12, wide - .12, long - .68, long - .13)
+        carving.forge(figure, cut, wide / 2, long - .405, .145)
+        y = long - .78
+        while y > .32:
+            carving.sign(cut, int(rng.integers(0, 16)), wide / 2 - .085, y - .22, .235)
+            y -= .30
+    colour, high, shade = cut_in(colour, fine, carved(size, (wide, long), work, .035, 396, 2, .08))
+    paint.tile(folder, 'rui_rib', (wide, long), np.clip(colour, 0, 1), high, .86, cavity=np.clip(shade, 0, 1))
+
+
+def glyph(folder, size=4096, name='rui_glyph', tint=1.):
     """The lattice of the high walls. One panel has four deep square holes and a carved post between them. The picture holds 4 by 4 panels."""
     metres = (2.9, 4.75)
     colour, fine, broken, crack = weather(size, 150, 4.)
@@ -202,7 +343,7 @@ def glyph(folder, size=4096):
     h = h - .002 * block(.36, .60, .0, 1.) * frets(size, 21, 64) * (1 - broken)
     hole, edge = np.clip((blur(h, size * .010) - h) / .035, 0, 1), np.clip((h - blur(h, size * .0025)) / .010, 0, 1)
     colour = mix(mix(colour, DARK * .8, .60 * hole), PALE * 1.1, .30 * edge)
-    paint.tile(folder, 'rui_glyph', metres, np.clip(colour, 0, 1), h * .55 + fine, .84 + .08 * (f(30, 30, 151) - .5), cavity=np.clip(1 - .8 * hole, .15, 1), depth=.16)
+    paint.tile(folder, name, metres, np.clip(colour * tint, 0, 1), h * .55 + fine, .84 + .08 * (f(30, 30, 151) - .5), cavity=np.clip(1 - .8 * hole, .15, 1), depth=.16)
 
 
 def sky(folder):
@@ -367,7 +508,124 @@ def map_star(folder, size=1024):
     map_save(folder, 'rui_mapstar', (STAR_SIZE, STAR_SIZE), colour, high, pits, cloud, cut.done(size * .002), np.zeros((size, size)), gold.done(size * .0006) * worn)
 
 
-JOBS = dict(rui_map=star_map, rui_mapfoot=map_foot, rui_mapstar=map_star, rui_door=door, rui_sky=sky, rui_trim_a=lambda to: sheet(to, 'rui_trim_a'), rui_trim_b=lambda to: sheet(to, 'rui_trim_b'), rui_floor=floor, rui_ashlar=ashlar, rui_glyph=glyph)
+OLD = np.array([.84, .75, .65])     # The pillars and the obelisks are of a darker and browner stone than the walls.
+DARKER = .74                                  # The obelisks are darker still. A pale one draws the eye away from the Star Map.
+
+
+def rust(size, seed, cells):
+    """The brown metal of the computers. Rust lies on it in flat flakes, and long scratches run across."""
+    f = lambda a, b, k: near.field(a, b, seed + k, size)
+    cloud = .55 * f(cells, cells, 1) + .3 * f(cells * 3, cells * 3, 2) + .15 * f(cells * 9, cells * 9, 3)
+    flake = smooth(.50, .56, .6 * f(cells * 2, cells * 4, 4) + .4 * f(cells * 8, cells * 14, 5))
+    lines = smooth(.62, .8, f(cells, cells * 40, 6)) * smooth(.4, .6, f(cells * 2, cells * 2, 7))
+    colour = mix(np.ones((size, size, 3)) * [.315, .230, .180], [.49, .365, .290], smooth(.25, .75, cloud))
+    colour = mix(mix(colour, [.385, .240, .160], .50 * flake), [.24, .165, .12], .30 * lines)
+    return colour, .0005 * flake - .0003 * lines + .0002 * f(cells * 20, cells * 20, 8), np.clip(.50 + .25 * flake + .15 * (cloud - .5), .3, 1), .22 * (1 - .8 * flake)
+
+
+def rust_plain(folder, size=1024):
+    colour, high, rough, metal = rust(size, 400, 4)
+    paint.tile(folder, 'rui_rust', (.8, .8), colour, high, rough, metal=metal)
+
+
+def rust_bowl(folder, size=1024):
+    """One panel of the bowl. As in the original, a group of pressed ribs sits in the middle and a seam runs down the side."""
+    colour, high, rough, metal = rust(size, 420, 2)
+    v, u = np.meshgrid(*[(np.arange(size) + .5) / size] * 2, indexing='ij')
+    rib = np.zeros((size, size))
+    for k in range(5):
+        rib = np.maximum(rib, smooth(0, .010, .020 - abs(v - .33 - .085 * k)) * smooth(0, .015, .17 - abs(u - .5)))
+    seam = np.maximum(smooth(.008, .003, np.minimum(u, 1 - u)), smooth(.008, .003, np.minimum(v, 1 - v)))
+    edge = smooth(.004, 0, abs(np.minimum(np.minimum(u, 1 - u), np.minimum(v, 1 - v)) - .016))
+    colour = mix(mix(mix(colour, [.66, .48, .36], .35 * rib), [.17, .115, .085], .7 * seam), [.64, .46, .34], .30 * edge)
+    # Every second side is darker and has no ribs. The picture holds one side of each kind.
+    plain = mix(mix(rust(size, 450, 2)[0] * .58, [.17, .115, .085], .7 * seam), [.44, .33, .26], .30 * edge)
+    both = lambda a, b: np.concatenate([a, b], 1)
+    high = high - .004 * seam
+    paint.tile(folder, 'rui_rustbowl', (.68, .34), both(colour, plain), both(high + .007 * blur(rib, size * .003), high), both(rough, rough), metal=both(metal * (1 - seam), metal * (1 - seam)), cavity=both(1 - .5 * seam, 1 - .5 * seam))
+
+
+def screens(folder, size=2048):
+    """The three screens of a computer, in the rows and the colours of the original. The signs on them are made up."""
+    glow, green = Carving(size, (1, 1)), Carving(size, (1, 1))
+    for row in range(3):
+        rng, y = np.random.default_rng(60 + row), .26 + row * .25
+        x0, x1, y0, y1 = .035, .285, y + .03, y + .205
+        for x in np.arange(x0 + .01, x1 - .07, .0165):                     # Bars of different height, as on a plan of a building.
+            if rng.random() < .75:
+                glow.line([(x, y1), (x, y1 - rng.uniform(.03, .125))], .0045, int(rng.integers(150, 255)))
+        for _ in range(9):
+            a = np.array([rng.uniform(x0, x1 - .08), rng.uniform(y0 + .02, y1 - .01)])
+            b = a + [rng.uniform(.03, .08), 0]
+            glow.line([a, b, b + [0, rng.uniform(-.03, .03)]], .0035, int(rng.integers(120, 230)))
+        glow.signs((x0, y0 - .008), (x0 + .15, y0 - .008), .014, 70 + row)
+        middle, r = (x1 - .045, y0 + .035 + .06 * (row == 2)), .030 + .014 * (row == 2)
+        ring = lambda q, a=0, b=360: [(middle[0] + q * np.cos(np.radians(t)), middle[1] + q * np.sin(np.radians(t))) for t in np.linspace(a, b, 60)]
+        (glow if row == 2 else green).line(ring(r), .004)
+        green.line(ring(r * .55, 20, 290), .004)
+        green.signs((x1 - .085, y0 + .10), (x1 - .01, y0 + .10), .020, 80 + row)
+    a, b = glow.done(size * .0006), green.done(size * .0006)
+    soft = lambda x: np.maximum(x, .30 * np.clip(blur(x, size * .006) * 1.6, 0, 1))
+    line = .88 + .12 * np.cos((np.arange(size) + .5) * np.pi / 3)[:, None]
+    light = (soft(a)[..., None] * [.16, .72, .86] + soft(b)[..., None] * [.20, .85, .45]) * line[..., None]
+    light = np.clip(light + [.004, .012, .016], 0, 1)
+    dust = near.field(6, 6, 440, size)
+    paint.tile(folder, 'rui_screen', (1.2, 1.2), light * .5 + .012, np.zeros((size, size)), .22 + .25 * smooth(.4, .8, dust))
+    paint.tga(f'{folder}/rui_screen_e.tga', light)
+
+
+def flag_cloth(folder, size=2048):
+    """The cloth of the war flag. It is coarse, pale and stained, and the olive sign of the Rakata is dyed into it."""
+    from PIL import Image, ImageDraw
+    f = lambda a, b, k: near.field(a, b, 460 + k, size)
+    image = Image.new('L', (size, size), 0)
+    draw = ImageDraw.Draw(image)
+    def curve(a, b, c, n=24):
+        t = np.linspace(0, 1, n)[:, None]
+        return [tuple(p) for p in (1 - t) ** 2 * np.array(a, float) + 2 * t * (1 - t) * np.array(b, float) + t ** 2 * np.array(c, float)]
+    top = [(92, 52), (110, 52)] + curve((110, 52), (115, 138), (94, 190)) + [(45, 190)] + curve((45, 190), (88, 130), (92, 52))
+    low = [(33, 228), (90, 228)] + curve((90, 228), (96, 268), (115, 300)) + curve((115, 300), (109, 345), (118, 448)) + [(103, 448)] + curve((103, 448), (80, 330), (33, 228))
+    place = lambda x, y: ((x - 5) / 240 * size, y / 497 * size)
+    for shape in (top, low):
+        draw.polygon([place(x, y) for x, y in shape], fill=255)
+        draw.polygon([place(250 - x, y) for x, y in shape], fill=255)
+    for x in (62, 160):                                       # The two small parts beside the middle have round outer ends.
+        draw.rounded_rectangle([place(x, 197), place(x + 28, 221)], radius=size * .030, fill=255)
+    draw.ellipse([place(87, 150), place(163, 277)], fill=0)
+    draw.ellipse([place(92, 155), place(158, 272)], fill=255)
+    sign = blur(np.asarray(image, float) / 255, size * .0012)
+    v, u = np.meshgrid(*[(np.arange(size) + .5) / size] * 2, indexing='ij')
+    warp, weft = (.5 + .5 * np.cos(2 * np.pi * n * x) for n, x in ((130, u + .0008 * f(4, 60, 1)), (350, v + .0005 * f(60, 4, 2))))
+    over = (np.floor(u * 130) + np.floor(v * 350)) % 2
+    weave = np.where(over > 0, warp, weft)
+    thread = .5 * f(130, 6, 3) + .5 * f(5, 350, 4)
+    colour = mix(np.ones((size, size, 3)) * [.70, .66, .55], [.88, .84, .73], smooth(.2, .8, thread))
+    faded = sign * (.90 - .25 * smooth(.5, .75, f(9, 14, 5)) - .12 * thread)
+    colour = mix(colour, [.175, .180, .090], faded)
+    stain = np.clip(.5 * smooth(.50, .75, .6 * f(3, 5, 6) + .4 * f(11, 18, 7)) + .75 * smooth(.78, 1.02, v + .12 * (f(7, 5, 8) - .5)), 0, 1)
+    hem = smooth(.006, .002, abs(np.minimum(u, 1 - u) - .035)) * smooth(.3, .5, np.cos(2 * np.pi * v * 90) * .5 + .5)
+    colour = mix(colour * (.80 + .20 * weave)[..., None], [.40, .31, .21], .50 * stain)
+    colour = mix(colour, [.45, .40, .30], .5 * hem)
+    turn = lambda x: x[::-1]
+    paint.tile(folder, 'rui_flag', (.48, 1.30), turn(colour), turn(.0006 * weave - .0008 * hem), .92, cavity=turn(.75 + .25 * weave))
+
+
+def flag_frame(folder, size=1024):
+    """The grey frame of the war flag. U runs across it and V along it. A row of small sunk squares follows the inner side."""
+    f = lambda a, b, k: near.field(a, b, 480 + k, size)
+    v, u = np.meshgrid(*[(np.arange(size) + .5) / size] * 2, indexing='ij')
+    t = v * 6 % 1
+    hole = smooth(0, .03, .13 - abs(u - .30)) * smooth(0, .06, .33 - abs(t - .5))
+    line = smooth(.014, .006, abs(u - .60))
+    worn = smooth(.55, .75, .5 * f(6, 6, 1) + .5 * f(22, 22, 2))
+    colour = mix(np.ones((size, size, 3)) * [.46, .445, .43], [.60, .585, .565], smooth(.25, .8, .6 * f(4, 4, 3) + .4 * f(16, 16, 4)))
+    colour = mix(mix(colour, [.34, .29, .25], .45 * worn), [.27, .255, .245], .60 * np.maximum(hole, .7 * line))
+    high = -.005 * blur(hole, size * .004) - .002 * line - .0004 * worn + .0002 * f(60, 60, 5)
+    paint.tile(folder, 'rui_flagframe', (.14, .6), colour, high, .62 + .25 * worn, cavity=1 - .3 * hole)
+
+
+JOBS = dict(rui_tall=tall, rui_rib=rib, rui_plain=lambda to: ashlar(to, 2048, 3., 'rui_plain', work=None), rui_dark=lambda to: ashlar(to, 2048, 6., 'rui_dark', OLD * DARKER), rui_darkglyph=lambda to: glyph(to, 2048, 'rui_darkglyph', OLD * DARKER), rui_old=lambda to: ashlar(to, 2048, 6., 'rui_old', OLD), rui_oldglyph=lambda to: glyph(to, 2048, 'rui_oldglyph', OLD), rui_rust=rust_plain, rui_rustbowl=rust_bowl, rui_screen=screens, rui_flag=flag_cloth, rui_flagframe=flag_frame,
+            rui_map=star_map, rui_mapfoot=map_foot, rui_mapstar=map_star, rui_door=door, rui_sky=sky, rui_trim_a=lambda to: sheet(to, 'rui_trim_a'), rui_trim_b=lambda to: sheet(to, 'rui_trim_b'), rui_floor=floor, rui_ashlar=ashlar, rui_glyph=glyph)
 
 
 def job(name, folder):
