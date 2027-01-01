@@ -99,9 +99,9 @@ def floor(folder):
 
 
 # Of each crystal: the colour of its depth, its pale body, and the other colour that plays in it. The original's are pale like mother-of-pearl.
-SKINS = dict(cav_blue=((.05, .36, .46), (.66, .88, .86), (.82, .86, .62)), cav_green=((.14, .44, .09), (.76, .88, .58), (.62, .84, .78)),
-             cav_red=((.56, .10, .05), (.94, .74, .56), (.92, .84, .56)), cav_yellow=((.50, .36, .05), (.92, .88, .56), (.70, .86, .66)),
-             cav_violet=((.40, .07, .44), (.90, .74, .88), (.94, .84, .68)))
+SKINS = dict(cav_blue=((.10, .38, .44), (.66, .88, .86), (.82, .86, .62)), cav_green=((.20, .50, .12), (.78, .90, .56), (.90, .92, .56)),
+             cav_red=((.52, .17, .10), (.94, .74, .56), (.92, .84, .56)), cav_yellow=((.46, .45, .06), (.92, .92, .52), (.72, .90, .58)),
+             cav_violet=((.42, .18, .44), (.92, .80, .88), (.94, .87, .70)))
 
 
 def crystals(folder):
@@ -125,7 +125,7 @@ def crystals(folder):
         milk = np.clip(1.05 - v * 2.9, 0, 1) * (.35 + .65 * cloud)
         light = .05 + .30 * bright + .24 * (plane - .4) * (.5 + bright) + .26 * (cloud - .3) * (.5 + bright) + .26 * milk + .22 * ramp(v, .55, 1) * (.4 + .6 * bright) + .30 * sheet
         light = np.clip(light, .015, 1)
-        tint = mix(colour(*deep), colour(*pale), np.clip(light * 1.5, 0, 1))
+        tint = mix(colour(*deep), colour(*pale), np.clip(light * 2.1, 0, 1))
         tint = mix(tint, colour(*other), .60 * ramp(f(5, 6, 8) * .7 + plane * .3, .48, .66) * np.clip(light * 2, 0, 1))
         foot = ramp(v, 0, .08) * np.ones_like(cloud)
         glow = tint ** 2.2 * (light[..., None] * 1.05 + .45 * fleck[..., None]) * (.30 + .70 * foot[..., None])

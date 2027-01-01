@@ -96,11 +96,12 @@ The first version of the cave was too bright. This one starts from darkness, as 
 | The crystals are pale, and each of their faces has its own tone. | The paint has a dark half and a bright half, and the faces of a crystal take them in turn. The pattern lies 10 centimetres under the surface. |
 | Mist lies on the floor. | The fog grid is dense at the floor and thin above it. |
 | Pale lichen grows on the walls. | The rock material draws the lichen. |
+| The kinrath eggs are olive domes with ring marks, and a ribbed red-brown collar holds each one. | `egg.py` builds and paints them with the same size and outline. Every kinrath egg in the game shares this model. |
 
 `cave.py` builds the rooms and the lamps, and `cave_paint.py` paints the rock, the mud and the crystals. The settings are in `surface/danm14ae.materials.toml`, `looks/danm14ae.toml` and `water/danm14ae.toml`. The collision of the original stays.
 
 Three things to know before changing it:
 
-- The look file sets `wet_highlight` to 0.7. At the default of 4 the shine of the crystals on the mud turns white.
+- The look file sets `wet_highlight` to 0.3. At the default of 4 the shine of the crystals on the mud turns white.
 - The tiling by hexagons is off. It cut straight lines through the layers of the rock.
 - The bake needs no sky, so `bake.sh` of the grassland does not fit. `KJK_BAKE_TEXEL=0.05` gives the shadows their shape.

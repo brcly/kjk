@@ -3,22 +3,22 @@ damp = 0.75
 wet_darken = 0.55
 wet_streaks = 1.2
 # A higher number turns the coloured shine of the crystals on the mud white.
-wet_highlight = 0.7
+wet_highlight = 0.3
 emissive_strength = 1.1
 
 [weather]
 air = "mist"
 density = 0.060
 height_floor = 6.9
-height_scale = 0.9
-wisps = 0.8
-wind = [0.10, 0.06]
+height_scale = 1.3
+wisps = 1.0
+wind = [0.30, 0.18]
 ambient = [0.0, 0.0, 0.0]
 colour = [0.95, 0.97, 1.0]
 
 [fog_grid]
 density = 0.060
-gain = 1.0
+gain = 2.4
 reach = 1.6
 core = 0.35
 anisotropy = 0.35

@@ -22,7 +22,7 @@ ROCK, FLOOR = 'lko_cliff01', 'lrk_flr03'
 GONE = ('lko_moss01', 'lda_ultimate1', 'lda_ultimate2', 'lda_ultimate3')     # Flat pictures of lichen and of crystal dust. Real ones take their place.
 CRYSTALS = dict(lda_crystalblue='cav_blue', lda_crystalgrn='cav_green', lda_crystalred='cav_red', lda_crystalylw='cav_yellow', lda_crystalprpl='cav_violet')
 # The light that each kind of crystal gives, linear. The original's light textures show these colours on its rock.
-SHED = dict(cav_blue=(.16, .66, .76), cav_green=(.42, .74, .24), cav_red=(1., .27, .09), cav_yellow=(.95, .72, .28), cav_violet=(.70, .22, .68))
+SHED = dict(cav_blue=(.11, .44, .51), cav_green=(.42, .74, .24), cav_red=(1., .27, .09), cav_yellow=(.95, .72, .28), cav_violet=(.70, .22, .68))
 WATER = 7.05                # The height of the pool.
 
 
@@ -233,7 +233,17 @@ def spires(points, faces):
     place = np.zeros((len(key), 3))
     place[name] = points
     used = np.unique(corner)
-    return place[rim].mean(0), place[np.setdiff1d(used[turn[used] < 195], rim)]
+    foot = place[rim].mean(0)
+    near_ = {k: set() for k in used}
+    for a, b in edge:
+        near_[a].add(b), near_[b].add(a)
+    out = np.linalg.norm(place - foot, axis=1)
+    tips = []                                                 # A blade ends in a sharp point or in a blunt one, which lies farther out than all the corners round it.
+    for k in sorted(np.setdiff1d(used, rim), key=lambda k: -out[k]):
+        if turn[k] < 195 or (turn[k] < 330 and out[k] > .30 * out[used].max() and all(out[k] >= out[j] for j in near_[k])):
+            if all(np.linalg.norm(place[k] - t) > .16 * out[used].max() for t in tips):
+                tips.append(place[k])
+    return foot, np.array(tips).reshape(-1, 3)
 
 
 def clusters(rng, export, near):
@@ -253,7 +263,7 @@ def clusters(rng, export, near):
                 for tip in tips:
                     start = foot + unit(rng.normal(0, 1, 3)) * tall * .07
                     way, long = unit(tip - start), np.linalg.norm(tip - start)
-                    wide = tall * rng.uniform(.080, .115) * (.45 + .55 * long / tall)
+                    wide = tall * rng.uniform(.100, .135) * (.45 + .55 * long / tall) * min(1.12 / tall ** .40, 1.15)      # The blades of a tall cluster are slimmer.
                     made.append((skin, number, shard(rng, start - way * tall * .12, way, long + tall * .12, wide)))
                     for _ in range(rng.integers(3, 7) if long > .4 else rng.integers(0, 3)):      # Young crystals crowd round the foot of each large one.
                         lean, off = unit(way + rng.normal(0, .45, 3)), unit(np.cross(way, unit(rng.normal(0, 1, 3))))
@@ -402,7 +412,7 @@ def light_file(path, lamps, along):
         text += f'\n[[level]]\nroom = "{room}"\nlevel = {level}\n'
     lit = []
     for g in groups:
-        power = POWER * g['size'] ** .55
+        power = POWER * min(g['size'], 5.) ** .50
         lit.append(dict(at=g['at'] + unit(g['way']) * .12, colour=np.array(SHED[g['skin']]) * power, radius=float(np.clip(3.2 + 2.2 * np.sqrt(g['size']), 3.4, 9.)), aim=unit(g['way']), cone=-1., air=.6))
     lit += MOUTH + [dict(at=p, colour=DIM, radius=15., aim=(0, 0, -1), cone=-1., air=1.) for p in along]
     for x, y, z in HIDDEN:                                   # The original's own lamps at the crystals and over the mouth give way to ours.
