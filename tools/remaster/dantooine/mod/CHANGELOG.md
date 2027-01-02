@@ -29,3 +29,7 @@
 - Fix grass growing through paving, arches and the bridge
 - Fix speckled clay beside the waterfall
 - Fix stutter in the Matale grounds while the time of day changes
+- New rooms inside the Jedi Enclave, with new doors, chairs and a new repair table
+- New courtyard in the Jedi Enclave, with lawns, tree crowns and ivy
+- New Ebon Hawk on its landing pad, with its cockpit behind the glass
+- New trees in the chamber of the Jedi Council

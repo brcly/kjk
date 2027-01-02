@@ -11,6 +11,12 @@ name = "edge"
 from = "mesh"
 textures = ["dan_moss"]
 
+# The original's ivy covers the whole roof edge of the courtyard.
+[[hosts]]
+name = "yard"
+from = "mesh"
+textures = ["dan_yardmoss"]
+
 [[kinds]]
 name = "ivy mat"
 shape = "mesh"
@@ -41,6 +47,24 @@ leaf_bare_share = 0.05
 leaf_back = 0.8
 leaf_sheen = 0.25
 
+[[kinds]]
+name = "thick ivy"
+shape = "strand"
+mesh = "flora/hanging/ivy_strand.obj"
+picture = "flora/hanging/ivy.png"
+normal_map = "flora/hanging/ivy_n.png"
+color = [0.27, 0.21, 0.14]
+radius_m = 0.004
+length_m = [0.9, 2.9]
+lean = -1.0
+leaf_spacing_m = 0.034
+leaf_scale = [1.1, 1.7]
+leaf_start = 0.0
+leaf_tip_density = 1.0
+leaf_bare_share = 0.0
+leaf_back = 0.8
+leaf_sheen = 0.25
+
 [[layers]]
 name = "mats"
 kind = "ivy mat"
@@ -56,4 +80,21 @@ host = "edge"
 when = "0.35 + 0.65 * thick"
 density = 22.0
 spacing_m = 0.07
+clearance_m = 2.0
+
+[[layers]]
+name = "yard mats"
+kind = "ivy mat"
+host = "yard"
+when = "0.9 + 0.1 * thick"
+density = 26.0
+spacing_m = 0.12
+
+[[layers]]
+name = "yard curtains"
+kind = "thick ivy"
+host = "yard"
+when = "0.75 + 0.25 * thick"
+density = 46.0
+spacing_m = 0.045
 clearance_m = 2.0

@@ -109,7 +109,8 @@ def tidy(nodes):
 def mesh(path, node):
     found = [m for m in room_file.read(path)[1] if m['node'].lower() == node.lower()]
     assert found, f'{path} has no mesh {node}.'
-    return np.asarray(found[0]['points'], float), np.asarray(found[0]['faces']).reshape(-1, 3)
+    used, faces = np.unique(np.asarray(found[0]['faces']), return_inverse=True)            # Half a mesh still has the points of the other half.
+    return np.asarray(found[0]['points'], float)[used], faces.reshape(-1, 3)
 
 
 if __name__ == '__main__':

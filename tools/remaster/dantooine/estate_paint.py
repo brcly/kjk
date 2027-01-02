@@ -44,12 +44,17 @@ def gap(folder, name='est_gap'):
     wood(folder, name, 512, (.060, .034, .026), .80)
 
 
-def rug(folder, name='est_rug', side=1024):
+def mat(folder):
+    """The brick red mat of the training room."""
+    rug(folder, 'est_mat', colour=(.415, .225, .140), blotches=.07)
+
+
+def rug(folder, name='est_rug', side=1024, colour=(.460, .250, .135), blotches=.22):
     """A woven mat of red-brown fibre."""
     x = np.arange(side) / side * 2 * np.pi * 120
     weave = (np.sin(x)[None] * np.sin(x)[:, None] * .5 + .5)
     large, fine = noise(side, 4, 511), noise(side, 300, 512)
-    tile(folder, name, (1.5, 1.5), np.array([.460, .250, .135]) * (1 + .22 * (weave - .5) + .22 * (large - .5) + .18 * (fine - .5))[..., None], .0012 * weave, .93)
+    tile(folder, name, (1.5, 1.5), np.array(colour) * (1 + .22 * (weave - .5) + blotches * (large - .5) + .18 * (fine - .5))[..., None], .0012 * weave, .93)
 
 
 def metal(folder, name='est_metal', side=1024):
@@ -116,17 +121,17 @@ def pebble(folder, name='est_pebble'):
     tga(picture, np.clip(c * (1 + .75 * line), 0, 1))
 
 
-def cloth(folder, name='est_cloth', side=1024, colour=(.480, .478, .462)):
+def cloth(folder, name='est_cloth', side=1024, colour=(.400, .400, .380), rough=.58):
     """A woven blanket."""
     x = np.arange(side) / side * 2 * np.pi * 160
     weave = np.sin(x[None] + x[:, None]) * .5 + .5
     large, fine = noise(side, 5, 551), noise(side, 330, 552)
-    tile(folder, name, (1.2, 1.2), np.asarray(colour) * (1 + .12 * (weave - .5) + .12 * (large - .5) + .16 * (fine - .5))[..., None], .0005 * weave + .0003 * fine, .90)
+    tile(folder, name, (1.2, 1.2), np.asarray(colour) * (1 + .12 * (weave - .5) + .12 * (large - .5) + .16 * (fine - .5))[..., None], .0005 * weave + .0003 * fine, rough)
 
 
 def linen(folder, name='est_linen'):
     """The sheet and the pillows."""
-    cloth(folder, name, 1024, (.720, .705, .660))
+    cloth(folder, name, 1024, (.720, .705, .660), .90)
 
 
 def lamp(folder, name='est_lamp', side=512):
@@ -185,6 +190,18 @@ def boxes(side, seed, count, low, high):
     return [(int(x * side), int(y * side), int((x + w) * side), int((y + h) * side)) for (x, y), (w, h) in zip(at, size)]
 
 
+def window(folder, name='est_window', side=1024):
+    """The glass of the crates with level bars behind it. Only the strip of the picture between a quarter and a half of its height is used. It has no light of its own."""
+    y = (np.arange(side) + .5) / side
+    U, V = np.meshgrid(y, y)
+    t = np.clip((V - .25) * 4, 0, 1)                            # From the lower edge of the glass to the upper one.
+    bar = np.clip(1.6 * np.sin(t * 14 * 2 * np.pi) + .2, 0, 1)
+    frame = ((abs(U % .5 - .25) > .238) | (t < .04) | (t > .95)) * 1.
+    shade = (.15 + .70 * t ** 1.5) * (.55 + .45 * bar) * (1 + .3 * (noise(side, 9, 595) - .5))
+    colour = np.array([.330, .440, .415]) * shade[..., None] * (1 - frame)[..., None] + np.array([.03, .035, .035]) * frame[..., None]
+    tile(folder, name, (1, 1), colour, .003 * bar * (1 - frame) + .006 * frame, .22 + .2 * frame, cavity=1 - .3 * (1 - bar))
+
+
 def pipes(folder, name='est_pipes', side=1024):
     """Machines behind the walls: a dark post on the left, and rows of level pipes with sleeves beside it. V runs over two repeats."""
     y = (np.arange(side) + .5) / side
@@ -218,32 +235,113 @@ def pipes(folder, name='est_pipes', side=1024):
     tile(folder, name, (1, 1), colour * (.25 + .75 * deep)[..., None], high * .5, .48 + .2 * (large - .5), metal=.45, cavity=.3 + .7 * deep)
 
 
+def steel(folder, name='est_steel', side=2048):
+    """Pale blue steel with pressed lines along it, in the places where the original's picture has them."""
+    y = ((np.arange(side) + .5) / side)[:, None]                # From the top of the picture.
+    large, middle, fine = noise(side, 5, 601), noise(side, 26, 602), noise(side, 300, 603)
+    brushed, chips = noise(side, 60, 604, stretch=9), np.clip((noise(side, 70, 605) + .5 * middle - 1.1) * 6, 0, 1)
+    high, dark = np.zeros((side, side)), np.ones((side, side))
+    for a, w, depth in ((.06, .004, .0015), (.14, .005, .002), (.315, .006, .0025), (.41, .004, .0015), (.455, .004, .0015), (.575, .018, .006), (.635, .010, .005), (.73, .005, .002), (.77, .005, .002), (.84, .016, .006), (.93, .006, .003)):
+        line = np.clip(1.4 - abs(y - a) / w, 0, 1)
+        high, dark = high - depth * line, dark * (1 - .62 * line)
+    colour = np.array([.455, .525, .560]) * (1 + .16 * (large - .5) + .10 * (middle - .5) + .10 * (brushed - .5) + .05 * (fine - .5))[..., None] * dark[..., None]
+    colour = colour * (1 - .45 * chips[..., None]) + .45 * chips[..., None] * np.array([.17, .16, .15])
+    up = lambda x: x[::-1]
+    tile(folder, name, (1, 1), up(np.clip(colour, 0, 1)), up(high - .0004 * chips), up(.40 + .20 * (brushed - .5) + .22 * chips), metal=.20, cavity=up(dark))
+
+
+def coil(folder, name='est_coil', side=1024):
+    """The head of a claw: a stack of worn pale plates between dark gaps, with thin rods across."""
+    u = (np.arange(side) + .5) / side
+    U, V = np.meshgrid(u, u)
+    row, at = np.floor(V * 14).astype(int), V * 14 % 1
+    tone = np.random.default_rng(611).uniform(.62, 1.1, 14)[row]
+    plate = np.clip((.36 - abs(at - .5)) / .05, 0, 1)
+    rods = np.clip((.014 - np.min([abs(U - x) for x in (.12, .30, .62, .86)], 0)) / .004, 0, 1)
+    middle, fine = noise(side, 30, 612), noise(side, 240, 613)
+    colour = np.array([.52, .52, .49]) * (tone * (1 + .22 * (middle - .5) + .10 * (fine - .5)) * (.07 + .93 * plate))[..., None]
+    colour = colour * (1 - rods[..., None]) + rods[..., None] * np.array([.24, .26, .27])
+    tile(folder, name, (.3, .5), np.clip(colour, 0, 1), .007 * plate + .004 * rods, .48 + .15 * (middle - .5), metal=.25, cavity=.35 + .65 * np.maximum(plate, rods))
+
+
+def hose(folder, name='est_hose', side=512):
+    """Dark blue-grey rubber, dusty in places."""
+    large, middle, fine = noise(side, 4, 621), noise(side, 20, 622), noise(side, 160, 623)
+    dust = np.clip((large + .4 * middle - .75) * 2, 0, 1)
+    colour = np.array([.135, .170, .180]) * (1 + .18 * (middle - .5) + .12 * (fine - .5))[..., None]
+    tile(folder, name, (.5, .5), colour * (1 - .35 * dust[..., None]) + .35 * dust[..., None] * np.array([.30, .30, .27]), .0003 * fine, .66 + .16 * dust)
+
+
+def copper(folder, name='est_copper', side=1024):
+    """Red-brown metal with a worn, spotted skin. The benches are made of it."""
+    large, middle, fine, wipe = noise(side, 4, 651), noise(side, 18, 652), noise(side, 240, 653), noise(side, 30, 654, stretch=6)
+    spot = np.clip((noise(side, 70, 655) + .5 * middle - 1.) * 5, 0, 1)
+    colour = np.array([.400, .255, .200]) * (1 + .18 * (large - .5) + .20 * (middle - .5) + .08 * (fine - .5) + .10 * (wipe - .5))[..., None]
+    colour = colour * (1 - .35 * spot)[..., None] + .35 * np.array([.42, .36, .32]) * spot[..., None]
+    tile(folder, name, (1.5, 1.5), colour, .0003 * middle + .0001 * fine - .0002 * spot, .48 + .20 * (middle - .5) + .15 * (wipe - .5) + .1 * spot, metal=.35)
+
+
+def strip(folder, name='est_strip', side=1024):
+    """Four long tubes of light in metal holders, two to a width, as on the original."""
+    y = (np.arange(side) + .5) / side
+    U, V = np.meshgrid(y, y)
+    v, u = V * 4 % 1, U * 2 % 1
+    tube = np.clip((.36 - abs(v - .50)) / .05, 0, 1) * np.clip((.47 - abs(u - .5)) / .01, 0, 1)
+    core = np.sqrt(np.clip(1 - ((v - .5) / .36) ** 2, 0, 1))
+    glass = np.array([.86, 1., .97]) * (.62 + .38 * core)[..., None]
+    metal = np.array([.16, .26, .28]) * (.6 + .4 * np.cos((v - .0) * 2 * np.pi))[..., None]
+    picture = glass * tube[..., None] + metal * (1 - tube)[..., None]
+    tga(f'{folder}/{name}.tga', np.clip(picture, 0, 1))
+    tga(f'{folder}/{name}_e.tga', np.clip(glass * tube[..., None], 0, 1))
+
+
 def crate(folder, name='est_crate', side=1024):
-    """The cream plates of the crates. A dark ribbed edge is on the left and a yellow band beside it, as on the original."""
+    """The cream plates of the crates. A dark ribbed edge is on the left and a yellow band beside it, as on the original. Two rows of small grey plates cross each crate."""
     u = (np.arange(side) + .5) / side
     U, V = np.meshgrid(u, u)
     large, middle, fine = noise(side, 5, 581), noise(side, 24, 582), noise(side, 300, 583)
-    line, tone = np.zeros((side, side)), np.zeros((side, side))
+    line, tone, grey = np.zeros((side, side)), np.zeros((side, side)), np.zeros((side, side))
     rng = np.random.default_rng(584)
-    for a, b, c, d in boxes(side, 585, 26, .05, .34):            # Plates with fine joints.
-        a, c = max(a, int(.42 * side)), min(c, side - 1)
-        d = min(d, side - 1)
-        if c - a < 30 or d - b < 30:
-            continue
-        tone[b:d, a:c] += rng.uniform(-.5, .5)
-        line[b:b + 3, a:c] = line[d - 3:d, a:c] = 1
-        line[b:d, a:a + 3] = line[b:d, c - 3:c] = 1
+
+    def plate(a, b, c, d, shade, dark=0.):
+        a, b, c, d = (int(x * side) for x in (a, b, c, d))
+        tone[b:d, a:c] = shade
+        grey[b:d, a:c] = dark
+        for at in (slice(b, b + 2), slice(d - 2, d)):
+            line[at, a:c] = 1
+        for at in (slice(a, a + 2), slice(c - 2, c)):
+            line[b:d, at] = 1
+    for a, c in ((.42, .69), (.69, .90), (.90, .998)):           # Broad plates.
+        for b, d in ((.002, .33), (.33, .66), (.66, .998)):
+            plate(a, b, c, d, rng.uniform(-.6, .6))
+    for top in (.20, .70):                                       # The rows of small plates.
+        x = .43
+        while x < .84:
+            w = rng.uniform(.025, .085)
+            plate(x, top, min(x + w, .87), top + rng.choice([.06, .09, .12]), rng.uniform(-.5, .5), rng.uniform(.25, 1.))
+            x += w + rng.choice([0, 0, .015])
     edge, band = U < .205, (U > .27) & (U < .385)
-    patch = (abs(U - .775) < .095) & (abs(V - .52) < .06)
-    chip = np.clip((noise(side, 70, 586) + .5 * middle - 1.02) * 7, 0, 1)
-    colour = np.where((band | patch)[..., None], np.array([.560, .385, .140]), np.where(edge[..., None], np.array([.200, .215, .215]), np.array([.660, .645, .580])))
-    colour = colour * (1 + .05 * tone + .16 * (large - .5) + .10 * (middle - .5) + .05 * (fine - .5) - .55 * line)[..., None]
-    colour = colour * (1 - chip)[..., None] + np.array([.20, .19, .17]) * chip[..., None]
+    patch = (abs(U - .775) < .095) & (abs(V - .47) < .055)
+    chip = np.clip((noise(side, 34, 586) + .35 * middle - 1.0) * 7, 0, 1) * np.clip(noise(side, 3, 587) * 2 - .9, 0, 1)
+    colour = np.array([.690, .700, .640]) * (1 - grey)[..., None] + np.array([.430, .475, .480]) * grey[..., None]
+    colour = np.where((band | patch)[..., None], np.array([.590, .470, .225]), np.where(edge[..., None], np.array([.235, .250, .250]), colour))
+    colour = colour * (1 + .05 * tone + .16 * (large - .5) + .10 * (middle - .5) + .05 * (fine - .5) - .45 * line)[..., None]
+    colour = colour * (1 - .7 * chip)[..., None] + .7 * np.array([.30, .29, .26]) * chip[..., None]
     rib = (.5 + .5 * np.cos(U * 2 * np.pi * 24)) * edge
-    tile(folder, name, (1, 1), colour, -.0020 * blur(line, 1) + .003 * blur(rib, 1) + .0004 * tone - .0006 * chip, .56 + .16 * (middle - .5) + .12 * chip, cavity=1 - .5 * line)
+    tile(folder, name, (1, 1), colour, -.0020 * blur(line, 1) + .003 * blur(rib, 1) + .0012 * blur(grey, 1) + .0004 * tone - .0004 * chip, .56 + .16 * (middle - .5) + .12 * chip, cavity=1 - .5 * line)
 
 
-JOBS = dict(est_wood=wood, est_slat=slat, est_stone=stone, est_gap=gap, est_rug=rug, est_metal=metal, est_concrete=concrete, est_plaster=plaster, est_panel=panel, est_tiles=tiles, est_pebble=pebble, est_cloth=cloth, est_linen=linen, est_lamp=lamp, est_black=black, est_root=root, est_pipes=pipes, est_crate=crate)
+def planter(folder):
+    """The brown and pink stone of the planters in the courtyard."""
+    materials.redstone(folder, 'est_planter', tint=(.560, .475, .365), seed=40)
+
+
+def yard_moss(folder):
+    """The moss on the roof of the courtyard. The ivy grows more densely from it than from the moss of the round garden."""
+    materials.moss(folder, 'dan_yardmoss')
+
+
+JOBS = dict(est_planter=planter, dan_yardmoss=yard_moss, est_wood=wood, est_slat=slat, est_stone=stone, est_gap=gap, est_rug=rug, est_mat=mat, est_metal=metal, est_concrete=concrete, est_plaster=plaster, est_panel=panel, est_tiles=tiles, est_pebble=pebble, est_cloth=cloth, est_linen=linen, est_lamp=lamp, est_black=black, est_root=root, est_pipes=pipes, est_window=window, est_copper=copper, est_steel=steel, est_coil=coil, est_hose=hose, est_strip=strip, est_crate=crate)
 
 
 def job(name, folder):

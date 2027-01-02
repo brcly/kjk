@@ -15,15 +15,17 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE)]
 import building  # noqa: E402
+import courtyard  # noqa: E402
 import land  # noqa: E402
 import room_file  # noqa: E402
 from building import cut, flat_normals, metres, push, smooth_normals, whole  # noqa: E402
 
-BEVEL = dict(lts_unwal07=.016, lda_trim02=.010, lda_wall04=.009, lda_trim01=.003, lda_trim03=.008, lda_stone02=.012, lda_wall02=.010, lda_window01=.002, lda_wall05=.010)
-FLAT = ('lda_wall03', 'lda_grate02', 'lda_flr05', 'lda_flr09')
-TILE = dict(est_wood=2.4, est_gap=2.4, est_rug=1.5, est_metal=2.0, est_concrete=4.0, est_plaster=4.0, est_slat=2.4, est_stone=3.0, dan_red_a=4.0, est_cloth=1.2, est_linen=1.2)
-SHEET = ('est_tiles', 'est_pebble', 'est_pipes', 'est_crate', 'est_panel', 'dan_window')       # These lie where the original's picture lies.
-GLOW = ('est_lamp', 'dan_window', 'est_black')
+BEVEL = dict(lts_unwal07=.016, lda_trim02=.010, lda_wall04=.009, lda_trim01=.003, lda_trim03=.008, lda_stone02=.012, lda_wall02=.010, lda_window01=.002, lda_wall05=.010, lda_trim04=.006, thin_pipes=.003, claw=.007)
+BACK = ('lts_unwal07', 'lda_trim02', 'lda_wall02', 'lda_stone02')
+FLAT = ('coil', 'lda_wall03', 'lda_grate02', 'lda_flr05', 'lda_flr09', 'lda_lite01')
+TILE = dict(est_wood=2.4, est_gap=2.4, est_rug=1.5, est_mat=1.5, est_metal=2.0, est_concrete=4.0, est_plaster=4.0, est_slat=2.4, est_stone=3.0, dan_red_a=4.0, est_planter=4.0, est_cloth=1.2, est_linen=1.2, est_copper=1.5, est_hose=.5)
+SHEET = ('est_tiles', 'est_pebble', 'est_pipes', 'est_crate', 'est_panel', 'dan_window', 'est_window', 'est_strip', 'est_steel')       # These lie where the original's picture lies.
+GLOW = ('est_lamp', 'est_strip', 'dan_window', 'est_black')
 
 
 def rows_of(c, axis, marks, per=1.):
@@ -126,7 +128,7 @@ def mixed(c, o, meshes):
     clamp = (abs(low - .04) < .012) & (high > .6)
     strip = (high - low < .2) & (low > .5)
     louvre = ~clamp & ~strip & (v > .5) & (v < .752)
-    paint = np.select([clamp & (v < .5), clamp | strip, v > .752, v > .5, v > .25, u < .5], ['est_metal', 'est_wood', 'dan_red_a', 'est_wood', 'dan_window', 'est_pipes'], 'est_crate').astype(object)
+    paint = np.select([clamp & (v < .5), clamp | strip, v > .752, v > .5, v > .25, u < .5], ['est_metal', 'est_wood', 'dan_red_a', 'est_wood', 'est_window', 'est_pipes'], 'est_crate').astype(object)
     a, b, h, skin = louvres(c[louvre], o[louvre], .750, .0405, 0) if louvre.any() else (c[:0], o[:0], np.zeros((0, 3)), paint[:0])
     return np.concatenate([a, c[~louvre]]), np.concatenate([b, o[~louvre]]), np.concatenate([h, np.zeros((int((~louvre).sum()), 3))]), np.concatenate([skin, paint[~louvre]])
 
@@ -212,11 +214,24 @@ def sheet_triangles(grid, way):
 def fold(x, y, seed):
     """Soft folds of cloth, about 1 cm high."""
     rng, out = np.random.default_rng(seed), 0
-    for _ in range(16):
-        a, k = rng.uniform(0, 2 * np.pi), rng.uniform(4, 15)
-        s = (x * np.cos(a) + y * np.sin(a)) * k + rng.uniform(0, 7) + .8 * np.sin((y * np.cos(a) - x * np.sin(a)) * rng.uniform(2, 5) + rng.uniform(0, 7))
+    for _ in range(30):
+        a, k = rng.uniform(0, 2 * np.pi), rng.uniform(7, 24)
+        s = (x * np.cos(a) + y * np.sin(a)) * k + rng.uniform(0, 7) + .8 * np.sin((y * np.cos(a) - x * np.sin(a)) * rng.uniform(3, 7) + rng.uniform(0, 7))
         out = out + (1 - abs(np.sin(s / 2))) ** 3 / k * rng.uniform(.3, 1)
     return out * .14
+
+
+def wrinkles(x, y, seed, count=26):
+    """Long wrinkles of a heavy blanket. Each one is a curved ridge that is steep on one side and fades at its ends."""
+    rng, out = np.random.default_rng(seed + 5), 0
+    for _ in range(count):
+        a, bend = rng.normal(.75, .45) * rng.choice([1, 1, -1]), rng.uniform(-.9, .9)
+        dx, dy = x - rng.uniform(x.min(), x.max()), y - rng.uniform(y.min(), y.max())
+        along, off = dx * np.cos(a) + dy * np.sin(a), dy * np.cos(a) - dx * np.sin(a)
+        off = off - bend * along ** 2
+        steep, soft, long = rng.uniform(.012, .022), rng.uniform(.035, .075), rng.uniform(.16, .42)
+        out = out + rng.uniform(.006, .015) * np.exp(-(off / np.where(off > 0, steep, soft)) ** 2 - (along / long) ** 4)
+    return out
 
 
 def bed(points, seed):
@@ -238,7 +253,7 @@ def bed(points, seed):
     parts, up = [], np.array([0, 0, 1.])
     deck = low[2] + .17
 
-    def cover(start, end, lift, paint, folds, hang):
+    def cover(start, end, lift, paint, folds, hang, out=0.):
         """A cloth over the mattress. Its sides hang down by `hang`."""
         r = .055
         w = np.r_[np.full(8, -wide / 2) + 0, np.linspace(-wide / 2 + r, wide / 2 - r, 61), np.full(8, wide / 2)]
@@ -248,15 +263,16 @@ def bed(points, seed):
         S, W = np.meshgrid(s, w, indexing='ij')
         A, B = np.meshgrid(foot, side, indexing='ij')
         down = np.maximum(A, B)
-        bump = folds * fold(S, W, seed) if folds else 0
+        calm = np.clip(np.minimum(end - S, wide / 2 - abs(W)) / .10, .15, 1)            # The edges lie flat.
+        bump = folds * (wrinkles if paint == 'est_cloth' else fold)(S, W, seed) * calm if folds else 0
         drop = np.where(down > 0, r * .35 + down * hang, 0)
         swell = np.where(down > 0, (.012 + .5 * bump) * np.sin(np.clip(down, 0, 1) * np.pi * .8), 0)
         z = deck + lift + .020 * (1 - (2 * W / wide) ** 4) * (down == 0) + np.where(down > 0, 0, bump) - drop
-        g = place(S + swell * (A > 0), W + np.sign(W) * swell * (B > 0), z)
+        g = place(S + swell * (A > 0), W + np.sign(W) * (swell + out) * (B > 0), z)
         parts.append(dict(points=g, way=up, paint=paint))
-    cover(.0, long - .004, .0, 'est_linen', .25, .165)
-    cover(.58, long, .018, 'est_cloth', 1., .175)
-    cover(.52, .76, .027, 'est_linen', 1., .10)
+    cover(.0, .76, .0, 'est_linen', .25, .165)
+    cover(.58, long, .018, 'est_cloth', 1., .175, .008)
+    cover(.52, .76, .027, 'est_linen', 1., .10, .014)
     for k in (-1, 1):                                          # The pillows.
         a, b = np.meshgrid(np.linspace(-1, 1, 33), np.linspace(-1, 1, 33), indexing='ij')
         rise = (np.clip(1 - abs(a) ** 2.6, 0, 1) * np.clip(1 - abs(b) ** 2.6, 0, 1)) ** .55
@@ -267,9 +283,22 @@ def bed(points, seed):
     return parts
 
 
-WORK = {'lda_wall03': slats, 'lda_grate02': louvres, 'lda_trim02': mouldings, 'lda_trim03': beams, 'lda_wall02': joined}
-PLAIN = dict(lts_unwal07='est_concrete', lda_wall04='est_wood', lda_stone02='est_stone', lda_flr05='est_pebble', lda_flr09='est_tiles', lda_wall05='est_plaster')
+def copper(c, o):
+    """The red-brown metal of the benches, with a lip along each edge."""
+    marks = [(0, .002), (.03, .006), (.20, .006), (.225, -.004), (.25, -.004), (.28, 0), (.74, 0), (.78, .005), (.97, .005), (1, .002)]
+    c, o = cut(c, o, lambda x: x[..., 4], [t + 1 - a for t in whole(c[..., 4].min() - 1, c[..., 4].max()) for a, _ in marks])
+    at, high = np.array(marks).T
+    return c, o, np.interp(np.floor(c[..., 4].mean(1))[:, None] + 1 - c[..., 4], at, high), np.full(len(c), 'est_copper', object)
+
+
+# The Enclave has the same pictures under other names.
+SAME = dict(lda_flr11='lda_flr05', lda_flr12='lda_flr09', lda_unwal07='lts_unwal07', lda_grate01='lda_grate02')
+WORK = {'lda_trim04': copper, 'lda_wall03': slats, 'lda_grate02': louvres, 'lda_trim02': mouldings, 'lda_trim03': beams, 'lda_wall02': joined}
+PLAIN = dict(lts_unwal07='est_concrete', lda_wall04='est_wood', lda_stone02='est_stone', lda_flr05='est_pebble', lda_flr09='est_tiles', lda_wall05='est_plaster', lda_lite01='est_strip', thin_pipes='est_metal', claw='est_steel', coil='est_coil')
 SKY_LAMP = (.62, .55, .43)
+DIM = [((45.4, 55.9, 9.8), (0., -.93, -.37), 2.6, 5.5), ((45.4, 67.9, 9.8), (0., .93, -.37), 2.6, 5.5), ((43.4, 63.3, 9.9), (-.8, 0., -.6), 3.2, 5.)]      # The doors and the chests of the control room, which the original's hidden lamps light.
+# The claws of the droid workshop. Their heads are stacks of plates.
+CLAWS = ('clamp1center', 'clamp1holder', 'clamp1r', 'clamp1l', 'clamp2center', 'clamp2holder', 'clamp2', 'object5007', 'otherclamps', 'object5010')
 GONE = ('lkofx_clouds', 'lda_gobo1')                         # Painted light. The engine now draws the real light in the air.
 
 
@@ -277,7 +306,7 @@ def place_on(name, a, flat, grain):
     """Where the paint lies on each corner."""
     if name == 'est_crate':
         return np.stack([(a[..., 3] - .5) * 2, a[..., 4] * 4], -1)
-    if name == 'est_pipes':
+    if name in ('est_pipes', 'est_coil'):
         return a[..., 3:5] * 2
     if name in SHEET:
         return a[..., 3:5]
@@ -296,6 +325,12 @@ def place_on(name, a, flat, grain):
     return uv / TILE[name]
 
 
+def scale_of(c):
+    """How many metres one repeat of the picture covers."""
+    a, b = c[:, 1, 3:5] - c[:, 0, 3:5], c[:, 2, 3:5] - c[:, 0, 3:5]
+    return (2 * flat_normals(c)[1].sum() / max(abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]).sum(), 1e-9)) ** .5
+
+
 def room(job):
     export, mod, file = job
     head, all_ = room_file.read(file)
@@ -306,15 +341,22 @@ def room(job):
         f = np.asarray(m['faces'])
         if not len(f):
             continue
-        picture = m['texture'].lower()
+        picture = str(m['texture']).lower()
+        picture = SAME.get(picture, picture)
         if picture in GONE:
             hide.append(m['kjk_index'])
+        if m['node'].split(':')[-1] in CLAWS and picture in ('lda_trim03', 'lda_window01'):
+            picture = {'lda_trim03': 'claw', 'lda_window01': 'coil'}[picture]
+        if m['node'].endswith('loft31'):                        # The hoses are built new.
+            continue
         if picture in BEVEL or picture in FLAT:
             c = np.concatenate([np.asarray(m['points'], float)[f] + offset, np.asarray(m['uv'], float)[f], np.asarray(m['uv2'], float)[f] if m['uv2'] is not None else np.zeros((len(f), 3, 2))], 2)
             good = flat_normals(c)[1] > 1e-7
             c = c[good]
             if np.ptp(c[..., 3:5].reshape(-1, 2), axis=0).max() > 40:       # The bars of the cell have a picture that repeats 906 times.
                 c[..., 3:5] = .05
+            if picture == 'lda_trim03' and scale_of(c) < .3:                          # Thin pipes stay smooth.
+                picture = 'thin_pipes'
             meshes.append(dict(m=m, picture=picture, corners=c))
             hide.append(m['kjk_index'])
     made = [(m, x) for m in all_ for x in new_parts(m, offset)]
@@ -329,15 +371,29 @@ def room(job):
         a, b = c[kind == picture], o[kind == picture]
         if picture == 'lda_trim01':
             a, b, h, paint = mixed(a, b, meshes)
+            if file.stem == courtyard.ROOM:                  # The planters, with a joint between their plates.
+                rows = paint == 'dan_red_a'
+                p, q = cut(a[rows], b[rows], lambda x: x[..., 3], [x + d for x in whole(a[rows][..., 3].min(), a[rows][..., 3].max()) for d in (-.006, -.003, .003, .006)])
+                a, b = np.concatenate([a[~rows], p]), np.concatenate([b[~rows], q])
+                h = np.concatenate([h[~rows], np.where(abs((p[..., 3] + .5) % 1 - .5) < .0045, -.016, 0)])
+                paint = np.concatenate([paint[~rows], np.full(len(p), 'est_planter', object)])
         elif picture == 'lda_window01':
             a, b = cut(a, b, lambda x: x[..., 4], [t + .5 for t in whole(a[..., 4].min(), a[..., 4].max())] + list(whole(a[..., 4].min(), a[..., 4].max())))
             h, paint = None, np.where(a[..., 4].mean(1) % 1 > .5, 'dan_window', 'est_pipes').astype(object)
+            crate = (paint == 'dan_window') & np.array([len(x['m']['faces']) > 100 for x in meshes])[b]
+            dark = (paint == 'dan_window') & np.array([x['corners'][..., 4].max() > 1.3 for x in meshes])[b]
+            paint[crate | dark] = 'est_window'              # The windows of the crates and the slots in the Enclave's ceilings have no light of their own.
+            base = np.floor(a[crate][..., 4].mean(1))[:, None]
+            a[crate, :, 4] = (a[crate][..., 4] - base - .5) / 2 + .25
         elif picture in WORK:
             a, b, h, paint = WORK[picture](a, b)
+            if picture == 'lda_grate02':                     # The vents of the towers are plain concrete.
+                paint[(paint == 'est_wood') & np.array([x['m']['node'].endswith('vents') for x in meshes])[b]] = 'est_concrete'
         else:
             h, paint = None, np.full(len(a), PLAIN[picture], object)
             if picture == 'lda_wall04':                      # The red mat on the floor of the cell.
                 paint[(flat_normals(a)[0][:, 2] > .9) & (a[..., 2].max(1) < 7.56)] = 'est_rug'
+                paint[(paint == 'est_rug') & (a[..., 2].max(1) < 4.95)] = 'est_mat'        # The mat of the Enclave's training room.
         flat = flat_normals(a)[0]
         # Boards: the grain follows the longer side of each piece. Louvres always lie level.
         up = np.ptp(a[..., 2], 1)
@@ -359,17 +415,49 @@ def room(job):
             for k in np.unique(b[rows]):
                 w = b[rows] == k
                 groups[k, name] = a[rows][w], n[rows][w], uv[w]
+    # The rounded edges leave thin slits where two parts meet. The old faces stand behind them, just deeper than the rounding, and close the slits.
+    for k, x in enumerate(meshes):
+        if x['picture'] in BACK:
+            a = x['corners']
+            a = a[flat_normals(a)[1] > 1e-6]
+            if not len(a):
+                continue
+            flat = flat_normals(a)[0]
+            a = a.copy()
+            a[..., :3] -= flat[:, None] * (BEVEL[x['picture']] * 1.05 + .001)
+            behind = a, np.repeat(flat[:, None], 3, 1), place_on('est_concrete', a, flat, np.zeros(len(a), bool))
+            old = groups.get((k, 'est_concrete'))
+            groups[k, 'est_concrete'] = behind if old is None else tuple(np.concatenate(y) for y in zip(old, behind))
     lit = [x for x in meshes if x['m']['lightmap']]
     for (k, name), (a, n, uv) in groups.items():
-        add(new, meshes[k]['m'], name, a[..., :3] - offset, n, uv, None if name in GLOW else a[..., 5:7])
+        m, uv2 = meshes[k]['m'], a[..., 5:7]
+        if not m['lightmap'] and name not in GLOW:              # The engine lights such a mesh as if it stood in the dark. It takes the light of the nearest wall.
+            light = near_light(a[..., :3], lit)
+            m, uv2 = light['m'], light_places(a[..., :3], light)
+        add(new, m, name, a[..., :3] - offset, n, uv, None if name in GLOW else uv2)
+    for m in all_:
+        if m['texture'] is None and len(m['faces']) and not file.stem.startswith('m16') and file.stem != courtyard.ROOM:
+            # The black box round the room. The bake and the sun's shadow do not see a mesh without a picture, so its sides stand here again. They stop the evening sun behind the walls.
+            a = np.asarray(m['points'], float)[np.asarray(m['faces'])]
+            a = a[(flat_normals(a)[1] > 1e-7)]
+            a = a[abs(flat_normals(a)[0][:, 2]) < .5]
+            add(new, meshes[0]['m'], 'est_black', a, np.repeat(flat_normals(a)[0][:, None], 3, 1), np.zeros((len(a), 3, 2)), None)
     for m, part in made:
-        a = sheet_triangles(part['points'], part['way'])
+        a = part['triangles'] if 'triangles' in part else sheet_triangles(part['points'], part['way'])
         light = m if m['lightmap'] else near_light(a, lit)
         uv2 = None if part['paint'] in GLOW else light_places(a, light)
         owner = m if m['lightmap'] or part['paint'] in GLOW else light['m']
         uv = metres(a, flat_normals(a)[0]) / TILE.get(part['paint'], .5)
         add(new, owner, part['paint'], a - offset, smooth_normals(a, 60), uv, uv2)
-    if file.stem.endswith('01a'):
+    if file.stem == courtyard.ROOM:
+        more, gone = courtyard.parts(Path(export), all_, offset)
+        new += more
+        hide += gone
+    if file.stem == courtyard.COUNCIL:
+        more, gone = courtyard.grown(Path(export), file.stem, offset)
+        new += more
+        hide += gone
+    if file.stem == 'm16aa_01a':
         new.append(shell(export, all_, offset))
         tree, number = trunks(export, offset)
         new.append(tree)
@@ -387,12 +475,20 @@ def room(job):
     new = merged(new)
     path = Path(mod) / 'rooms' / f'{file.stem}.glb'
     path.parent.mkdir(parents=True, exist_ok=True)
+    if file.stem == courtyard.ROOM:                         # A file can have 32 MB at most, so the ship has a file of its own.
+        ship = [m for m in new if m['texture'].startswith(('eh_', 'leh_'))]
+        new = [m for m in new if not m['texture'].startswith(('eh_', 'leh_'))]
+        (path.parent / file.stem).mkdir(exist_ok=True)
+        # Classic lighting does not read this file. The original ship is therefore hidden here and not in the room's file, or there would be no ship.
+        old = {m['kjk_index'] for m in all_ if m['node'].split(':')[-1] in courtyard.hawk.REPLACED}
+        room_file.write(path.parent / file.stem / 'hawk.glb', sorted(old), ship, small=True)
+        hide = [k for k in hide if k not in old]
     room_file.write(path, sorted(set(hide)), new, small=True)
     return file.stem, sum(len(m['faces']) for m in new), round(path.stat().st_size / 1e6, 1)
 
 
-def build(export, mod, only=()):
-    jobs = [(export, mod, file) for file in sorted(Path(export).glob('m16aa_*.glb')) if not file.stem.endswith('set') and (not only or file.stem[-3:] in only)]
+def build(export, mod, only=(), rooms='m16aa_*.glb'):
+    jobs = [(export, mod, file) for file in sorted(Path(export).glob(rooms)) if not file.stem.endswith('set') and (not only or file.stem[-3:] in only)]
     with ProcessPoolExecutor(5) as pool:
         for name, count, size in pool.map(room, jobs):
             print(name, count, 'triangles,', size, 'MB', flush=True)
@@ -432,6 +528,7 @@ def sky_lamps(export, mod):
                     # The opening of the hall lies above the trees. A second, weaker row below the eave reaches the pools.
                     lamps.append((np.array([at[0], 39.7, 12.9]), .52, 13., (0., -.45, -.89), .1))
                     lamps.append((np.array([at[0], 36.6, 10.9]), .34, 7.5, (0., -.2, -.98), .1))
+    lamps += [(np.array(at), power, radius, aim, .35) for at, aim, power, radius in DIM]
     for at, power, radius, aim, cone in lamps:
         text += f"\n[[placed]]\nat = {np.round(at, 2).tolist()}\ncolour = {np.round(np.array(SKY_LAMP) * power, 3).tolist()}\nradius = {radius}\naim = {list(aim)}\ncone = {cone}\nair = 0.4\nreason = \"The light that falls through a skylight.\"\n"
     path = Path(mod) / 'lights/danm16.toml'
@@ -450,19 +547,79 @@ def new_parts(m, offset):
             if parts is None:
                 print('  a lamp of another shape in', m['node'], len(rows))
             yield from parts or []
+    elif m['node'].endswith('loft31'):
+        yield from hoses(np.asarray(m['points'], float) + offset, f, np.asarray(m['uv'], float)[:, 1])
     elif m['texture'] == 'lmi_bed01':
         p = np.asarray(m['points'], float) + offset
         yield from bed(p[np.unique(f)], int(abs(p.sum())) % 1000)
+
+
+def hoses(p, f, along):
+    """The hoses of the droid workshop. Each follows the middle of the old one, with round ribs and a metal collar every 40 cm."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    spots, place = np.unique(p.round(3), axis=0, return_inverse=True)
+    for rows in islands(f, p):
+        # An old hose is a chain of rings with five points each. The points of a ring have the same place along the picture and lie close together.
+        t = f[rows]
+        e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
+        ring_edge = (abs(along[e[:, 0]] - along[e[:, 1]]) < 1e-3) & (np.linalg.norm(p[e[:, 0]] - p[e[:, 1]], axis=1) < .09)
+        g = place.ravel()[e]
+        ring = connected_components(coo_matrix((np.ones(ring_edge.sum()), g[ring_edge].T), (len(spots),) * 2), directed=False)[1]
+        used = np.unique(ring[g])
+        number = {r: k for k, r in enumerate(used)}
+        centres = np.array([spots[np.unique(g[ring[g] == r])].mean(0) for r in used])
+        radius = np.median([np.linalg.norm(spots[np.unique(g[ring[g] == r])] - c, axis=1).mean() for r, c in zip(used, centres)])
+        beside = {k: set() for k in range(len(used))}
+        for a, b in ring[g]:
+            if a != b:
+                beside[number[a]].add(number[b]), beside[number[b]].add(number[a])
+        chain = [min(k for k in beside if len(beside[k]) == 1)]
+        while len(chain) < len(used):
+            chain.append(next(k for k in beside[chain[-1]] if k not in chain))
+        middle = centres[chain]
+        q = np.concatenate([2 * middle[:1] - middle[1:2], middle, 2 * middle[-1:] - middle[-2:-1]])
+        t = np.linspace(0, 1, 24, endpoint=False)[:, None]
+        line = np.concatenate([.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t ** 2 + (3 * b - a - 3 * c + d) * t ** 3) for a, b, c, d in zip(q, q[1:], q[2:], q[3:])] + [middle[-1:]])
+        way = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
+        ribs = int(way[-1] / .045)
+        # Each rib has four rings. Every ninth rib is a collar.
+        at, size = [], []
+        for k in range(ribs):
+            collar = k % 9 == 4
+            at += [(k + x) / ribs for x in ((0, .06, .94, 1) if collar else (0, .30, .70, 1))]
+            size += [1.02, 1.32, 1.32, 1.02] if collar else [.86, 1.04, 1.04, .86]
+        at = np.array(at) * way[-1]
+        centre = np.stack([np.interp(at, way, line[:, k]) for k in range(3)], 1)
+        ahead = np.stack([np.interp(at + .02, way, line[:, k]) - np.interp(at - .02, way, line[:, k]) for k in range(3)], 1)
+        ahead /= np.linalg.norm(ahead, axis=1)[:, None]
+        side = np.empty_like(ahead)                             # A frame that does not twist along the hose.
+        side[0] = np.cross(ahead[0], [0, 0, 1] if abs(ahead[0][2]) < .9 else [1, 0, 0])
+        for k in range(len(ahead)):
+            x = side[max(k - 1, 0)]
+            x = x - ahead[k] * (x @ ahead[k])
+            side[k] = x / np.linalg.norm(x)
+        turn = np.linspace(0, 2 * np.pi, 13)
+        ring = side[:, None] * np.cos(turn)[None, :, None] + np.cross(ahead, side)[:, None] * np.sin(turn)[None, :, None]
+        grid = centre[:, None] + ring * (radius * np.array(size))[:, None, None]
+        for collar in (False, True):
+            a = np.concatenate([tube_triangles(grid[4 * k:4 * k + 4], centre[4 * k:4 * k + 4]) for k in range(ribs) if (k % 9 == 4) == collar])
+            yield dict(triangles=a, paint='est_metal' if collar else 'est_hose')
+
+
+def tube_triangles(grid, centre):
+    k = np.arange(grid.shape[0] * grid.shape[1]).reshape(grid.shape[:2])
+    f = np.concatenate([np.stack([k[:-1, :-1], k[1:, :-1], k[1:, 1:]], -1).reshape(-1, 3), np.stack([k[:-1, :-1], k[1:, 1:], k[:-1, 1:]], -1).reshape(-1, 3)])
+    c = grid.reshape(-1, 3)[f]
+    out = (flat_normals(c)[0] * (c.mean(1) - centre.mean(0))).sum(1)
+    return c if out.sum() > 0 else c[:, ::-1]
 
 
 def trunks(export, offset):
     """The trunks and arms of the two trees in the hall, rounder and with lumps, as the trees outside have them."""
     points, faces, extra, owner, meshes = land.gather(Path(export), 'm16aa_01a', 'lda_bark04')
     points, faces, extra, owner, rim = land.divide(points, faces, extra, owner, .15, .7, lambda p: np.zeros(len(p), bool), None)
-    normals = land.normals_of(points, faces)
-    free = land.away(points, faces, rim, .8) / .8
-    push_ = .045 * land.lumps(points * [1, 1, .35], .55, 7) + .018 * land.lumps(points * [1, 1, .5], .2, 8)
-    points = points + normals * (push_ * free * free * (3 - 2 * free))[:, None]
+    points = land.shaped('dan_bark', points, faces, extra, owner, rim)
     normals = land.normals_of(points, faces)
     e = extra.reshape(len(faces), 3, 7)
     m = meshes[0]

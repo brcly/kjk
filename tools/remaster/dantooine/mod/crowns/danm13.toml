@@ -1,4 +1,4 @@
-# The two trees in the round garden. Their trunks and arms are the original's.
+# The two trees in the round garden, the six in the courtyard and the two in the Council. Two meshes of the courtyard and the one of the Council hold two trees each, so each tree replaces one of their two pictures of leaves. Their trunks and arms are the original's.
 [[crown]]
 file = "garden-small.crown"
 kind = "broadtree"
@@ -10,3 +10,51 @@ file = "garden-great.crown"
 kind = "broadtree"
 room = "m13aa_02a"
 replaces = ["branchie240", "branchie251"]
+
+[[crown]]
+file = "yard-west-a.crown"
+kind = "broadtree"
+room = "m13aa_01a"
+replaces = ["branchie252"]
+
+[[crown]]
+file = "yard-west-b.crown"
+kind = "broadtree"
+room = "m13aa_01a"
+replaces = ["branchie255"]
+
+[[crown]]
+file = "yard-west-c.crown"
+kind = "broadtree"
+room = "m13aa_01a"
+replaces = ["branchie253", "branchie254"]
+
+[[crown]]
+file = "yard-east-a.crown"
+kind = "broadtree"
+room = "m13aa_01a"
+replaces = ["branchie256"]
+
+[[crown]]
+file = "yard-east-b.crown"
+kind = "broadtree"
+room = "m13aa_01a"
+replaces = ["branchie257"]
+
+[[crown]]
+file = "yard-east-c.crown"
+kind = "broadtree"
+room = "m13aa_01a"
+replaces = ["branchie258", "branchie259"]
+
+[[crown]]
+file = "yard-council-a.crown"
+kind = "broadtree"
+room = "m13aa_04a"
+replaces = ["branchie260"]
+
+[[crown]]
+file = "yard-council-b.crown"
+kind = "broadtree"
+room = "m13aa_04a"
+replaces = ["branchie261"]

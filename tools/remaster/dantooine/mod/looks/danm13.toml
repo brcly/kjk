@@ -1,0 +1,11 @@
+# The air and the small life of the Enclave. The grass of the courtyard moves in the same light evening wind as the grassland.
+[weather]
+wind = [2.0, 2.0]
+gust_length = 26.0
+gust_calm = 0.35
+
+[small_life]
+ground = ["dan_meadow"]
+seeds = 0.10
+butterflies = 0.008
+glow = 0.0

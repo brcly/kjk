@@ -225,6 +225,30 @@ def under(export, rooms, points, reach=1.3):
     return covered
 
 
+def shaped(paint, points, faces, extra, owner, rim):
+    """Gives clay, bark and stone their dents. Borders stay where they are."""
+    normals = normals_of(points, faces)
+    free = away(points, faces, rim, .8) / .8
+    free = free * free * (3 - 2 * free)
+    corner = faces.reshape(-1)
+    uv = extra[..., :2].reshape(-1, 2)
+    if paint == 'dan_cliff':
+        field, _ = wild.folds()
+        push = sampled(wild.shape_of(field, wild.CLIFF), uv[:, 0] / wild.REPEAT, uv[:, 1])
+        push = np.bincount(corner, push, len(points)) / np.maximum(np.bincount(corner, minlength=len(points)), 1) - .10
+    elif paint == 'dan_bark':
+        push = .045 * lumps(points * [1, 1, .35], .55, 7) + .018 * lumps(points * [1, 1, .5], .2, 8)
+    else:
+        push = .07 * lumps(points, 1.9, 1) + .035 * lumps(points, .55, 3)
+        for size_m, deep, seed in ((1.6, .13, 4), (.75, .06, 5)):      # Broken faces with sharp hollows between them.
+            push += deep * (np.minimum(abs(lumps(points * [1, 1, .55], size_m, seed)) * 2.5, 1) - .7)
+        size = np.bincount(owner, np.linalg.norm(np.cross(points[faces[:, 1]] - points[faces[:, 0]], points[faces[:, 2]] - points[faces[:, 0]]), axis=1) / 2)
+        small = np.zeros(len(points))
+        small[corner] = np.repeat(np.clip(np.sqrt(size) / 6, .12, 1)[owner], 3)      # A small stone gets small dents.
+        push *= small
+    return points + normals * (push * free)[:, None]
+
+
 def build(area, export, mod, outline):
     pattern, bridges = AREAS[area]
     rooms, hide = {}, {}
@@ -249,25 +273,7 @@ def build(area, export, mod, outline):
             points = relaxed(points, faces, rim, 14)
         normals = normals_of(points, faces)
         if paint != 'dan_meadow':
-            free = away(points, faces, rim, .8) / .8
-            free = free * free * (3 - 2 * free)
-            corner = faces.reshape(-1)
-            uv = extra[..., :2].reshape(-1, 2)
-            if paint == 'dan_cliff':
-                field, _ = wild.folds()
-                push = sampled(wild.shape_of(field, wild.CLIFF), uv[:, 0] / wild.REPEAT, uv[:, 1])
-                push = np.bincount(corner, push, len(points)) / np.maximum(np.bincount(corner, minlength=len(points)), 1) - .10
-            elif paint == 'dan_bark':
-                push = .045 * lumps(points * [1, 1, .35], .55, 7) + .018 * lumps(points * [1, 1, .5], .2, 8)
-            else:
-                push = .07 * lumps(points, 1.9, 1) + .035 * lumps(points, .55, 3)
-                for size_m, deep, seed in ((1.6, .13, 4), (.75, .06, 5)):      # Broken faces with sharp hollows between them.
-                    push += deep * (np.minimum(abs(lumps(points * [1, 1, .55], size_m, seed)) * 2.5, 1) - .7)
-                size = np.bincount(owner, np.linalg.norm(np.cross(points[faces[:, 1]] - points[faces[:, 0]], points[faces[:, 2]] - points[faces[:, 0]]), axis=1) / 2)
-                small = np.zeros(len(points))
-                small[corner] = np.repeat(np.clip(np.sqrt(size) / 6, .12, 1)[owner], 3)      # A small stone gets small dents.
-                push *= small
-            points = points + normals * (push * free)[:, None]
+            points = shaped(paint, points, faces, extra, owner, rim)
             normals = normals_of(points, faces)
         up = normals[faces].mean(1)[:, 2]
         v = extra[..., 1].mean(1) % 1

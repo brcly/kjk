@@ -2,7 +2,7 @@
 
 This mod gives Dantooine new rooms, trees, plants, a new sky and new light. It changes only what the player sees. The layout, the collision and the characters are those of the original game.
 
-The mod is not finished. So far it changes the grassland outside the Jedi Enclave, the Matale grounds, the Grove, the Sandral grounds and the round garden of the Enclave.
+The mod is not finished. So far it changes the grassland outside the Jedi Enclave, the Matale grounds, the Grove, the Sandral grounds, the whole Jedi Enclave with the Ebon Hawk in its courtyard, the inside of the Sandral estate, the Crystal Cave and the ancient ruins.
 
 The open land is alive. Seeds drift in the wind, and swarms of midges and butterflies fly over the grass by day. Flocks of birds circle high in the sky. Insects glow in the grass at night. Mist lies over the low ground from about 4 to 9 in the morning.
 

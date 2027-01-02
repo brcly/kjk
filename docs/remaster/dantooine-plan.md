@@ -143,7 +143,7 @@ The original draws the slats, the blocks and the ivy as flat pictures. Its light
 
 - `tools/remaster/dantooine/estate.py` builds all 20 rooms. Slats, louvres, mouldings and raised blocks become real shapes. It also builds new lamps and beds, rounds the two trees and writes the lamps below the skylights.
 - `tools/remaster/dantooine/estate_paint.py` paints the wood, the concrete, the stone, the tiles, the pebbles, the metal, the cloth, the pipes and the crates.
-- `tools/remaster/dantooine/estate_doors.py` builds the round door, the front door and the footlocker. The front door also stands outside the Matale and Sandral estates. The footlocker also stands on the Sandral grounds.
+- `tools/remaster/dantooine/estate_doors.py` builds the round door, the front door, the footlocker, the computer panel, the large locker and the two power units. The front door also stands outside the Matale and Sandral estates. The footlocker also stands on the Sandral grounds.
 - `tools/remaster/dantooine/levels/danm16.txt` holds the brightness of each room for the bake.
 
 What we learned:
@@ -158,8 +158,33 @@ What we learned:
 
 What is left:
 
-- The computer panel, the large locker and the two power units are still the original models.
-- The far end of the control room and the chests in it are darker than in the original.
-- The blanket on the beds is flatter than the one in the original.
-- The baked light of this area takes 540 MB, which is more than any other area.
+- The baked light of this area takes 589 MB, which is more than any other area.
 - On the Sandral grounds, tall grass hides the lower part of the footlocker beside the crashed swoop bikes.
+
+## The rooms inside the Enclave
+
+The Enclave is where the player becomes a Jedi. Corridors lead from the round garden to the training room, the chamber of the Jedi Council, three bedrooms and a droid workshop. These things must survive: the brick red mat under the wide shaft of the training room, the hanging wooden ring and the pool of light in the Council, the two trees behind glass, the grey concrete walls with their small lamps, and the red-brown slatted wood.
+
+- `tools/remaster/dantooine/enclave.py` builds 18 rooms, which are the 17 inner rooms and the courtyard. The Enclave uses the same pictures as the Sandral estate, so `estate.py` does the work. The script also writes the 74 soft lamps of the area. Run it with `lamps` at the end to write only the lamps.
+- `tools/remaster/dantooine/estate_doors.py` also builds the sliding door, the chairs and the repair table. The sliding door also stands 3 times on the grassland outside the Enclave.
+- `tools/remaster/dantooine/courtyard.py` adds the trees, the rocks, the lawns, the ivy and the Ebon Hawk of the courtyard. It also shapes the two trees of the Council.
+- `tools/remaster/dantooine/hawk.py` builds the Ebon Hawk, `hull_kit.py` holds the shapes it uses, and `hawk_paint.py` paints it. They come from the first version on the branch `kotor-remaster`. That ship was approved there, and it passed the checks again here. Its white and its red are lighter now, because the new evening light is darker.
+- The ship needs two more files in the folder of the exported rooms. `m12aa_01p.glb` with its `.json` is the cockpit, which `kjk export-room ebo_m12aa --game k1` writes. `lda_ehawk01.png` is the original picture of the hull, which `kjk texture k1 lda_ehawk01` writes.
+- `tools/remaster/dantooine/split_trees.py` splits a mesh that holds two trees. Without it, the crown of one tree grows across to the other one.
+- `tools/remaster/dantooine/levels/danm13.txt` holds the brightness of each room for the bake.
+
+What we learned:
+
+- The original corridors are almost black, and their light comes from no lamp. Soft lamps stand for it. Compare the brightness with the original after each change, because lamps that looked modest on paper made the corridors 30 times as bright.
+- Our rooms are between 1.1 and 3.7 times as bright as the original. The darkest corridors are raised the most.
+- Rounded edges leave slits of about a millimetre where two parts meet at a T, and the sky shines through them. The old faces now stand 1 to 2 centimetres behind the new ones and close the slits. The search for holes does not see such slits, because it only counts patches of 10 centimetres.
+- The search for holes must also load the original meshes that the room file does not hide.
+- The sun used to shine through the walls for up to 6 seconds after loading, because the engine showed the area before its ray tracing structures held the rooms. The engine now waits for them. The branch `dantooine-engine` has this change.
+- The shadow map of the grass knows no walls. The lawns of the courtyard lie higher than the inner rooms, so their shadow darkened every inner room to less than half. The grass of this area has no shadow map now.
+- A file of a room can have 32 MB at most. The Ebon Hawk therefore has its own file, `rooms/m13aa_01a/hawk.glb`.
+
+What is left:
+
+- The stone benches in the round garden are redder than in the original.
+- The paving of the courtyard is darker and redder in the evening than in the original.
+- The ivy in the courtyard covers less of the wall than the painted ivy of the original.

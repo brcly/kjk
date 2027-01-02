@@ -112,3 +112,4 @@ murk = 0.10
 refract = 0.05
 edge_fade_m = 0.04
 reflect = 0.7
+sky_colour = [0.36, 0.35, 0.32]
