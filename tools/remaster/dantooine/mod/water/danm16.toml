@@ -1,0 +1,5 @@
+# The two pools in the hall of the Sandral estate. Their water is still, clear and 38 centimetres deep.
+# The role is "river" because the engine's "pool" always draws foam and light nets. The liquid has no current.
+[texture.lda_water01]
+role = "river"
+liquid = "estate_pool"

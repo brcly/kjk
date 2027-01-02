@@ -3,6 +3,7 @@
     shared.py <mod folder>
 
 The original paints the same evening over all outdoor areas, with the sun at 270 degrees. The Enclave has another north, so its sky is turned by 137.5 degrees.
+The rooms of the Sandral estate are turned by 180 degrees. Its front door is in the north wall on the grounds and in the south wall inside.
 """
 import math
 import re
@@ -11,7 +12,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 AREAS = {'danm13': (137.5, 'm13aa_99z', 'the Enclave'), 'danm14ab': (0, 'm14ab_02e', 'the Matale grounds'),
-         'danm14ac': (0, 'm14ac_10g', 'the Grove'), 'danm14ad': (0, 'm14ad_05g', 'the Sandral grounds')}
+         'danm14ac': (0, 'm14ac_10g', 'the Grove'), 'danm14ad': (0, 'm14ad_05g', 'the Sandral grounds'), 'danm16': (180, 'm16aa_set', 'the Sandral estate')}
+INSIDE = ('danm13', 'danm16')                                         # These take only the sky.
 
 FLOOR = {'danm14ab': 5.0, 'danm14ac': 59.5, 'danm14ad': 54.5}          # The height of the river or of the lowest ground.
 
@@ -38,7 +40,7 @@ if __name__ == '__main__':
         assert count == 1
         mood = HERE / f'moods/{area}.toml'                            # Only the Grove has one.
         (mod / f'sky/{area}.toml').write_text(note(f'The sky over {name}', 'sky') + text + (mood.read_text() if mood.exists() else ''))
-        if area == 'danm13':
+        if area in INSIDE:
             continue
         for kind in ('flora', 'ground', 'shading', 'distance', 'looks', 'hanging'):
             file = f'flora/{{}}.hanging.toml' if kind == 'hanging' else f'{kind}/{{}}.toml'

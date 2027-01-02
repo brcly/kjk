@@ -95,3 +95,20 @@ murk = 0.35
 refract = 0.06
 edge_fade_m = 0.10
 reflect = 1.6
+
+# The pools in the hall of the Sandral estate. They are clear down to the concrete.
+[liquid.estate_pool]
+absorption = [0.9, 0.42, 0.36]
+colour_from = "given"
+colour = [0.030, 0.060, 0.062]
+roughness = 0.03
+current_mps = 0.0
+bed_colour = [0.42, 0.42, 0.38]
+ripples = 0.0
+wave_scale = 0.25
+wave_length_m = 0.6
+glints = 0.3
+murk = 0.10
+refract = 0.05
+edge_fade_m = 0.04
+reflect = 0.7

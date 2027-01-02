@@ -1,0 +1,61 @@
+# The ivy inside the Sandral estate. It roots in narrow strips of moss below the skylights and hangs down over the concrete.
+# `drift` makes thick and thin places, so that some panels stay nearly bare.
+sample_density = 400.0
+
+vars = [
+  "thick = smooth(0.30, 0.72, drift(4.5, 3))",
+]
+
+[[hosts]]
+name = "edge"
+from = "mesh"
+textures = ["est_root"]
+
+[[kinds]]
+name = "ivy mat"
+shape = "mesh"
+mesh = "flora/hanging/ivy_mat.obj"
+picture = "flora/hanging/ivy.png"
+normal_map = "flora/hanging/ivy_n.png"
+scale = [0.8, 1.35]
+lean = 0.0
+standoff_m = 0.0
+leaf_back = 0.8
+leaf_tint = [1.25, 1.2, 0.9]
+leaf_sheen = 0.25
+
+[[kinds]]
+name = "ivy curtain"
+shape = "strand"
+mesh = "flora/hanging/ivy_strand.obj"
+picture = "flora/hanging/ivy.png"
+normal_map = "flora/hanging/ivy_n.png"
+color = [0.27, 0.21, 0.14]
+radius_m = 0.004
+length_m = [0.45, 1.5]
+lean = -1.0
+leaf_spacing_m = 0.05
+leaf_scale = [0.55, 0.95]
+leaf_start = 0.02
+leaf_tip_density = 0.7
+leaf_bare_share = 0.05
+leaf_back = 0.8
+leaf_tint = [1.25, 1.2, 0.9]
+leaf_sheen = 0.25
+
+[[layers]]
+name = "mats"
+kind = "ivy mat"
+host = "edge"
+when = "0.55 + 0.45 * thick"
+density = 90.0
+spacing_m = 0.10
+
+[[layers]]
+name = "curtains"
+kind = "ivy curtain"
+host = "edge"
+when = "0.55 + 0.45 * thick"
+density = 200.0
+spacing_m = 0.03
+clearance_m = 2.0

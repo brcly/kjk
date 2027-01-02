@@ -19,6 +19,7 @@
 - New clay walls, standing stones, terraces, towers, houses, tanks and bridges in the Matale grounds, the Grove and the Sandral grounds
 - New hull for the freighter on the roof of the Sandral estate
 - New waterfall in the Grove, which grows dark at night
+- New rooms, doors, lamps, beds, trees, ivy and pools inside the Sandral estate
 - Distant hills with the look of grass
 - Drifting seeds, midges, butterflies, flocks of birds and glowing insects
 - Morning mist and evening haze over the grass

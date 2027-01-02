@@ -1,0 +1,7 @@
+# The two old trees in the hall of the Sandral estate. Their trunks and arms are the original's.
+
+[[crown]]
+file = "estate-hall.crown"
+kind = "broadtree"
+room = "m16aa_01a"
+replaces = ["branchie120", "branchie121", "branchie122", "branchie123", "branchie124", "branchie125", "branchie126", "branchie127", "branchie128", "branchie129", "branchie130", "branchie131", "branchie132", "branchie133", "branchie134", "branchie135", "branchie136", "branchie137", "branchie138", "branchie139", "branchie140", "branchie141", "branchie142", "branchie143", "branchie144", "branchie145", "branchie146", "branchie147", "branchie148", "branchie149", "branchie150", "branchie151", "branchie152", "branchie153"]

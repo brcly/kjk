@@ -134,3 +134,32 @@ The ruins are a temple of the Builders, and the first Star Map stands in them. F
 - The ruins use only one kind of door, `dor_lrk04`.
 - After a change to the rooms, bake the light again. Without a matching bake the game shows the original props.
 - The party screen opens when the player enters. A script must press `BTN_ACCEPT` and then `BTN_DONE` before it takes a picture.
+
+## The inside of the Sandral estate
+
+The estate is the home of Nurik Sandral. A ring of corridors with open skylights runs round a hall, six bedrooms, three storage rooms, a control room and a cell. These things must survive: the red-brown slatted wood, the grey concrete with its rows of raised blocks, the large white lamps in pairs, the two old trees in the hall, and the pale floor tiles between river pebbles.
+
+The original draws the slats, the blocks and the ivy as flat pictures. Its light comes from painted beams below the skylights.
+
+- `tools/remaster/dantooine/estate.py` builds all 20 rooms. Slats, louvres, mouldings and raised blocks become real shapes. It also builds new lamps and beds, rounds the two trees and writes the lamps below the skylights.
+- `tools/remaster/dantooine/estate_paint.py` paints the wood, the concrete, the stone, the tiles, the pebbles, the metal, the cloth, the pipes and the crates.
+- `tools/remaster/dantooine/estate_doors.py` builds the round door, the front door and the footlocker. The front door also stands outside the Matale and Sandral estates. The footlocker also stands on the Sandral grounds.
+- `tools/remaster/dantooine/levels/danm16.txt` holds the brightness of each room for the bake.
+
+What we learned:
+
+- The skylights show the sky of the hour. The area is turned by 180 degrees against the grounds outside, so its sky is turned too.
+- 39 soft lamps below the skylights take the place of the painted beams. The lamps of the hall must hang above the trees. Farther forward they are above the ceiling and light nothing.
+- The pools have the water role `river` without a current. The role `pool` always draws foam and nets of light, and it ignores most numbers of its liquid.
+- The lamps need a glow map. Without one they look grey in Enhanced lighting.
+- Ivy takes its light from the wall 70 centimetres below its root. The wall right under the ceiling is almost black.
+- After a change to the rooms, bake the ivy and then the light again.
+- The player meets Nurik Sandral in the hall. The conversation starts by itself when a character stands there.
+
+What is left:
+
+- The computer panel, the large locker and the two power units are still the original models.
+- The far end of the control room and the chests in it are darker than in the original.
+- The blanket on the beds is flatter than the one in the original.
+- The baked light of this area takes 540 MB, which is more than any other area.
+- On the Sandral grounds, tall grass hides the lower part of the footlocker beside the crashed swoop bikes.

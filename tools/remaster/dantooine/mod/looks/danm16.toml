@@ -1,0 +1,10 @@
+# The air inside the Sandral estate. It is clean, and only a little dust shows in the light below the skylights.
+emissive_strength = 9.0
+
+[fog_grid]
+density = 0.006
+gain = 1.0
+reach = 1.2
+core = 0.35
+anisotropy = 0.45
+far = 60

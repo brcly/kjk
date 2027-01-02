@@ -1,0 +1,39 @@
+# The lamps inside the Sandral estate.
+
+[[change]]
+texture = "lda_light03"
+near = [45.0, 58.0, 9.0]
+within = 90.0
+strength = 1.5
+reach = 5.0
+colour = [0.410, 0.398, 0.362]
+reason = "The large white lamps light the rooms, as they seem to in the original. Their light is almost white."
+
+[[change]]
+texture = "hidden lamp"
+near = [45.0, 58.0, 9.0]
+within = 90.0
+strength = 3.2
+colour = [0.420, 0.395, 0.340]
+reason = "These lamps hang below the ceiling in the original and light its floors."
+
+[[change]]
+texture = "lda_dor02"
+near = [45.0, 58.0, 9.0]
+within = 90.0
+strength = 0.45
+reason = "The lamp over each door drowned the red wood in orange."
+
+[[change]]
+texture = "lda_leaf04"
+near = [45.0, 40.0, 11.0]
+within = 30.0
+strength = 0.0
+reason = "Leaves are no lamps."
+
+[[change]]
+texture = "lda_ivy02"
+near = [45.0, 58.0, 9.0]
+within = 90.0
+strength = 0.0
+reason = "Ivy is no lamp."
