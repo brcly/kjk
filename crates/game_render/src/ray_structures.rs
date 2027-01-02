@@ -313,6 +313,10 @@ const MATRIX_BYTES: u64 = 48;
 /// come a few at a time while it streams in.
 const STABLE_FRAMES: u32 = 30;
 
+/// The loading screen waits at most this many frames for the structures of
+/// an area's rooms.
+const ROOMS_WAIT_FRAMES: u32 = 600;
+
 /// A placeable's mesh joins a merged chunk only after it has stood still for
 /// this many frames. New settled meshes are merged at most once in this many
 /// frames.
@@ -1088,6 +1092,8 @@ struct SlotMergedRooms {
     seen: u64,
     /// The listed room meshes in this slot that could not be merged.
     unfit: usize,
+    /// A build for this slot has ended, whether or not it got its memory.
+    tried: bool,
 }
 
 /// All active `StreamSlot`s' merged room structures.
@@ -2376,6 +2382,7 @@ fn settle_rooms(
             continue;
         };
         entry.since = frame;
+        entry.tried = true;
         if keep_old {
             to_build.retain(|&(building, ..)| building != slot);
             next.give_up(table);
@@ -2417,7 +2424,10 @@ fn settle_rooms(
 pub(crate) fn build(
     structures: Option<ResMut<RayStructures>>,
     queries: Res<RayQueries>,
-    ready: Option<Res<Ready>>,
+    (ready, compiled): (
+        Option<Res<Ready>>,
+        Option<Res<kjk_game::pipelines::Compiled>>,
+    ),
     skin: Option<Res<SkinOnce>>,
     (meshes, allocator): (Res<RenderAssets<RenderMesh>>, Res<MeshAllocator>),
     device: Res<RenderDevice>,
@@ -2774,6 +2784,15 @@ pub(crate) fn build(
         (&device, &queue),
         (&structures.room_geoms, &mut structures.room_tris),
     );
+    // Until the area's rooms are in the structures, the sun's rays pass
+    // through every wall. The loading screen stays up until then.
+    let rooms_missing = structures.rooms_since.get(&primary_slot).is_some_and(|since| {
+        frame.wrapping_sub(since.1) < ROOMS_WAIT_FRAMES
+            && (structures.merged_rooms.slots.get(&primary_slot)).is_some_and(|slot| !slot.tried)
+    });
+    if rooms_missing && let Some(compiled) = compiled.as_deref() {
+        compiled.unfinished();
+    }
     for (&slot, slot_merged) in &structures.merged_rooms.slots {
         let origin = structures.slot_origin(slot);
         let xf = if origin.is_identity() {

@@ -51,6 +51,9 @@ struct Counts {
     /// How many times in this render frame a pass found a pipeline it draws
     /// with still compiling.
     asked: AtomicUsize,
+    /// A part of the picture is not built yet this render frame, such as the
+    /// rooms in the ray structures (`Compiled::unfinished`).
+    unfinished: std::sync::atomic::AtomicBool,
     /// Render frames in a row in which no pass found its pipeline still
     /// compiling.
     passes_ready: AtomicU64,
@@ -155,6 +158,13 @@ impl Compiled {
     pub fn pass_over_stuck(&self, cache: &mut PipelineCache) {
         let stuck = self.0.stuck.lock().unwrap_or_else(PoisonError::into_inner);
         cache.set_stuck(stuck.iter().copied());
+    }
+
+    /// Keeps the loading screen up for another frame, because something the
+    /// area's first picture needs is not built yet. The scene is still drawn
+    /// behind the screen, unlike while a pass waits for its pipeline.
+    pub fn unfinished(&self) {
+        self.0.unfinished.store(true, Ordering::Relaxed);
     }
 
     /// How many render frames the render world has drawn.
@@ -518,7 +528,8 @@ fn watch(
     // A mesh or a texture that waits for its upload is missing from the picture
     // (`load_memory::UPLOAD_PER_FRAME`).
     let uploaded = bevy::render::render_asset::uploads_held() == 0;
-    if new == 0 && !busy && cleared && uploaded {
+    let finished = !counts.unfinished.swap(false, Ordering::Relaxed);
+    if new == 0 && !busy && cleared && uploaded && finished {
         counts.quiet.fetch_add(1, Ordering::Relaxed);
     } else {
         counts.quiet.store(0, Ordering::Relaxed);
